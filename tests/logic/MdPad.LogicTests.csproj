@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 창을 띄우지 않고 편집 논리만 확인하므로 포커스를 가져가지 않는다. 실행 방법은 README를 본다. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <Compile Include="..\..\Documents.cs" Link="Documents.cs" />
+    <Compile Include="..\..\EditorBuffer.cs" Link="EditorBuffer.cs" />
+    <Compile Include="..\..\FileSidebar.cs" Link="FileSidebar.cs" />
+    <Compile Include="..\..\FileTree.cs" Link="FileTree.cs" />
+    <Compile Include="..\..\Finder.cs" Link="Finder.cs" />
+    <Compile Include="..\..\Folds.cs" Link="Folds.cs" />
+    <Compile Include="..\..\KeyGuide.cs" Link="KeyGuide.cs" />
+    <Compile Include="..\..\Outline.cs" Link="Outline.cs" />
+    <Compile Include="..\..\RecoveryStore.cs" Link="RecoveryStore.cs" />
+    <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
+    <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />
+  </ItemGroup>
+
+</Project>

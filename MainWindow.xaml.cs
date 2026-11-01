@@ -1,0 +1,1496 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ICSharpCode.AvalonEdit.Document;
+using Markdig;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+
+namespace MdPad;
+
+public partial class MainWindow : Window, IVimHost, IFileSidebarHost
+{
+    const string AppName = "MdPad";
+    const string FileFilter = "Markdown (*.md;*.markdown)|*.md;*.markdown|모든 파일 (*.*)|*.*";
+    const int DefaultFontSize = 15;
+    const int MinFontSize = 8;
+    const int MaxFontSize = 48;
+
+    // 문서와 같은 폴더의 상대 경로 이미지를 미리보기에서 이 가상 호스트로 불러온다.
+    const string DocHost = "mdpad.local";
+
+    // 마크다운 속 HTML이 스크립트를 실행하지 못하게 CSP로 막고, 본문은 앱이 보내는 메시지로만 바꾼다.
+    // 페이지를 다시 불러오지 않으므로 입력할 때마다 미리보기 스크롤이 맨 위로 튀지 않는다.
+    const string PreviewShell = """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'; script-src 'nonce-mdpad'">
+        <base href="https://mdpad.local/">
+        <style>
+          :root { color-scheme: light; background: #fff; }
+          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Segoe UI", "Malgun Gothic", sans-serif; color: #1f2328; overflow-wrap: break-word; }
+          h1, h2 { padding-bottom: .3em; border-bottom: 1px solid #d1d9e0; }
+          a { color: #0969da; }
+          code, pre { font-family: "Cascadia Mono", Consolas, "Malgun Gothic", monospace; background: #f6f8fa; border-radius: 6px; }
+          code { padding: .2em .4em; font-size: 85%; }
+          pre { padding: 16px; overflow: auto; }
+          pre code { padding: 0; font-size: 100%; }
+          blockquote { margin: 0; padding: 0 1em; color: #59636e; border-left: .25em solid #d1d9e0; }
+          table { border-collapse: collapse; }
+          th, td { padding: 6px 13px; border: 1px solid #d1d9e0; }
+          img { max-width: 100%; }
+          hr { border: 0; border-top: 1px solid #d1d9e0; }
+          .task-list-item { list-style: none; }
+        </style>
+        <script nonce="mdpad">
+          chrome.webview.addEventListener('message', e => { document.body.innerHTML = e.data; });
+          document.addEventListener('click', e => {
+            const link = e.target.closest('a[href]');
+            if (!link) return;
+            e.preventDefault();
+            chrome.webview.postMessage(link.getAttribute('href'));
+          });
+        </script>
+        </head>
+        <body></body>
+        </html>
+        """;
+
+    // CJK 옵션이 없으면 문장부호로 끝난 강조 뒤에 조사가 붙을 때(**"인용"**을) 별표가 그대로 보인다.
+    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().UseCjkFriendlyEmphasis().Build();
+
+    // 테스트가 사용자의 설정을 건드리지 않도록 MDPAD_DATA_DIR로 폴더를 바꿀 수 있다.
+    static readonly string DataFolder = Environment.GetEnvironmentVariable("MDPAD_DATA_DIR")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+
+    static readonly string FontSizeFile = Path.Combine(DataFolder, "font-size.txt");
+
+    static readonly string VimModeFile = Path.Combine(DataFolder, "vim-mode.txt");
+
+    static readonly string SidebarRootFile = Path.Combine(DataFolder, "sidebar-root.txt");
+
+    // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
+    static readonly string? TestTrashFolder = Environment.GetEnvironmentVariable("MDPAD_TRASH_DIR");
+
+    static readonly string RecoveryFolder = Path.Combine(DataFolder, "recovery");
+
+    static readonly string RecentFilesFile = Path.Combine(DataFolder, "recent-files.txt");
+
+    // 집중 모드에서 글이 차지하는 폭. 글자 크기의 배수다.
+    const double ZenTextWidth = 48;
+
+    readonly DispatcherTimer _renderTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    readonly DocumentList<OpenDocument> _documents = new();
+    OpenDocument _current;
+    List<DocumentTab> _tabs = [];
+    readonly RecentFiles _recentFiles = new(RecentFilesFile);
+    string? _mappedFolder;
+    bool _shellLoading;
+    bool _previewReady;
+    int _fontSize;
+    readonly EditorBuffer _buffer;
+    readonly ImeComposition _composition;
+
+    // 글을 고치는 동안에도 2초마다 복사본을 남긴다. 마지막으로 쓴 내용은 2초 안에 복사본에 들어간다.
+    readonly DispatcherTimer _recoveryTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    bool _closeConfirmed;
+    readonly FileSidebar _sidebar;
+    readonly ObservableCollection<FileTreeItem> _sidebarItems = [];
+    double _sidebarWidth = 240;
+    bool _syncingSidebar;
+    Action<string>? _sidebarAccept;
+    VimMode? _vim;
+    char _commandPrompt;
+    bool _vimCursorQueued;
+    bool _isZen;
+    bool _isZenFullscreen;
+    bool _sidebarBeforeZen;
+    GridLength _editorWidthBeforeZen;
+    GridLength _previewWidthBeforeZen;
+    WindowState _windowStateBeforeZen;
+    WindowStyle _windowStyleBeforeZen;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        _buffer = new EditorBuffer(Editor);
+        _current = AddDocument(_buffer.Current);
+        _documents.Use(_current);
+        _composition = new ImeComposition(Editor.TextArea);
+        _recoveryTimer.Tick += (_, _) =>
+        {
+            _recoveryTimer.Stop();
+            SaveRecoveryCopy();
+        };
+        _pickerSearchTimer.Tick += async (_, _) =>
+        {
+            _pickerSearchTimer.Stop();
+            await RunPickerSearch();
+        };
+        _keyHintTimer.Tick += (_, _) =>
+        {
+            _keyHintTimer.Stop();
+            ShowKeyHint();
+        };
+        _sidebar = new FileSidebar(this);
+        _sidebar.Changed += SyncSidebar;
+        SidebarList.ItemsSource = _sidebarItems;
+        Activated += (_, _) =>
+        {
+            // 다른 프로그램에서 파일을 바꿨을 수 있다.
+            if (!IsSidebarOpen) return;
+
+            _sidebar.Tree.Refresh();
+            SyncSidebar();
+        };
+        SourceInitialized += (_, _) => _composition.Attach(new WindowInteropHelper(this).Handle);
+        AutomationProperties.SetAutomationId(Editor.TextArea, "EditorText");
+        _fontSize = LoadFontSize();
+        ApplyFontSize();
+        _renderTimer.Tick += (_, _) =>
+        {
+            _renderTimer.Stop();
+            RenderPreview();
+        };
+        _buffer.NarrowChanged += () =>
+        {
+            UpdateTitle();
+            ScheduleRender();
+            QueueVimCursorUpdate();
+        };
+        Editor.TextArea.Caret.PositionChanged += (_, _) => QueueVimCursorUpdate();
+        Editor.TextArea.SelectionChanged += (_, _) => QueueVimCursorUpdate();
+        Editor.TextArea.TextView.VisualLinesChanged += (_, _) => QueueVimCursorUpdate();
+        Editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => QueueVimCursorUpdate()));
+        Editor.SizeChanged += (_, _) =>
+        {
+            ApplyZenLayout();
+            QueueVimCursorUpdate();
+        };
+        Loaded += async (_, _) =>
+        {
+            Editor.Focus();
+            _ = Dispatcher.BeginInvoke(CheckRecovery, DispatcherPriority.ApplicationIdle);
+            await InitPreviewAsync();
+        };
+
+        foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
+        UpdateTitle();
+        if (LoadVimMode()) SetVimMode(true);
+    }
+
+    bool IsDirty => _current.IsDirty;
+
+    void UpdateTitle()
+    {
+        var recoveryFailed = _documents.Items.Any(document => document.Recovery.LastError is not null);
+        Title = $"{(IsDirty ? "*" : "")}{_current.Name}{(_buffer.IsNarrowed ? " [구역만 보기]" : "")}{(recoveryFailed ? " [자동 복구 저장 실패]" : "")} - {AppName}";
+        UpdateTabs();
+    }
+
+    // 문서가 둘 이상일 때만 탭을 보여 준다. 글을 칠 때마다 불리므로 내용이 같으면 다시 만들지 않는다.
+    void UpdateTabs()
+    {
+        var tabs = _documents.Items.Select(document => new DocumentTab(document, (document.IsDirty ? "*" : "") + document.Name, document == _current)).ToList();
+        if (!tabs.SequenceEqual(_tabs))
+        {
+            _tabs = tabs;
+            DocTabs.ItemsSource = tabs;
+        }
+        DocTabs.Visibility = tabs.Count >= 2 && !_isZen ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void DocTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is DocumentTab tab) GoToDocument(tab.Document);
+        Editor.Focus();
+    }
+
+    void DocTabClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is DocumentTab tab) CloseDocument(tab.Document);
+        Editor.Focus();
+    }
+
+    void ScheduleRecoveryCopy()
+    {
+        if (!_recoveryTimer.IsEnabled) _recoveryTimer.Start();
+    }
+
+    void SaveRecoveryCopy() => SaveRecoveryCopy(_current);
+
+    static void SaveRecoveryCopy(OpenDocument document)
+    {
+        if (document.IsDirty) document.Recovery.Save(document.State.Document.Text, new RecoveryInfo(document.Path, document.Newline, document.BaseHash));
+        else document.Recovery.Clear();
+    }
+
+    // 지난번에 저장하지 못하고 꺼진 글이 있으면 복구할지 묻는다. 복구한 글은 모두 이 창의 문서가 된다.
+    void CheckRecovery()
+    {
+        foreach (var orphan in RecoveryStore.FindOrphans(RecoveryFolder))
+        {
+            if (orphan.HasNothingNew())
+            {
+                orphan.Discard();
+                continue;
+            }
+
+            var answer = MessageBox.Show(this, RecoveryQuestion(orphan), AppName,
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.Yes) RestoreDocument(orphan);
+            else if (answer == MessageBoxResult.No) orphan.Discard(((IFileSidebarHost)this).SendToTrash);
+            else orphan.Release();
+        }
+    }
+
+    static string RecoveryQuestion(RecoveredDocument orphan)
+    {
+        var name = orphan.Info.Path is { } path ? Path.GetFileName(path) : "제목 없음";
+        var firstLine = orphan.Text.Split('\n').FirstOrDefault(line => line.Trim().Length > 0)?.Trim() ?? "";
+        if (firstLine.Length > 60) firstLine = firstLine[..60] + "…";
+
+        var warning = orphan.OriginalChanged()
+            ? "\n원본 파일이 그 뒤로 바뀌었습니다. 그 내용을 덮어쓰지 않도록 제목 없는 글로 복구합니다.\n"
+            : "";
+        return $"저장하지 않은 글을 찾았습니다.\n\n문서: {name}\n마지막 기록: {orphan.SavedAt:yyyy-MM-dd HH:mm:ss}\n길이: {orphan.Text.Length:N0}자\n시작: {firstLine}\n{warning}\n"
+            + "예: 복구합니다.\n아니요: 휴지통으로 버립니다.\n취소: 다음 실행 때 다시 묻습니다.";
+    }
+
+    void RestoreDocument(RecoveredDocument orphan)
+    {
+        // 원본이 바뀌었으면 저장이 그 변경을 덮어쓰지 않도록 제목 없는 글로 연다.
+        var path = orphan.OriginalChanged() ? null : orphan.Info.Path;
+        var original = path is null ? null : orphan.ReadOriginal();
+
+        // 같은 파일을 벌써 열어서 고치고 있으면 그 글을 덮어쓰지 않도록 따로 연다.
+        var open = path is null ? null : FindDocument(path);
+        if (open is { IsDirty: true })
+        {
+            (open, path, original) = (null, null, null);
+        }
+
+        ShowDocument(open ?? BlankOrNewDocument());
+        SetDocument(path, orphan.Text);
+        _current.Newline = orphan.Info.Newline;
+        _current.SavedText = original ?? "";
+        _current.BaseHash = original is null ? null : RecoveryStore.Hash(original);
+        UpdateTitle();
+
+        // 새 복사본을 다 쓴 뒤에 옛 복사본을 지운다. 글이 어느 쪽에도 없는 순간을 만들지 않는다.
+        SaveRecoveryCopy();
+        _current.Recovery.Flush();
+        if (_current.Recovery.LastError is null) orphan.Discard();
+        else orphan.Release();
+    }
+
+    // 화면을 그리다 오류가 나면 숨긴 줄부터 없앤다. 문서는 그대로다.
+    public void ShowEverything() => _buffer.ShowEverything();
+
+    OpenDocument AddDocument(DocumentState state)
+    {
+        var document = new OpenDocument(state, new RecoveryStore(RecoveryFolder));
+        document.Recovery.ErrorChanged += () => Dispatcher.BeginInvoke(UpdateTitle);
+        _documents.Add(document);
+        return document;
+    }
+
+    // 파일이 들어갈 자리. 지금 문서가 손대지 않은 빈 문서면 그 자리를 쓴다.
+    OpenDocument BlankOrNewDocument() => _current.IsBlank ? _current : AddDocument(new DocumentState(new TextDocument()));
+
+    OpenDocument? FindDocument(string path) =>
+        _documents.Items.FirstOrDefault(document => document.Path is { } open && FileTree.SamePath(open, path));
+
+    // 편집기에 문서를 올린다. 내린 문서의 커서, 접힘, 구역만 보기, 실행 취소 기록은 그대로 남는다.
+    void ShowDocument(OpenDocument document)
+    {
+        if (document == _current) return;
+
+        // 찾기 창의 후보는 지금 문서의 것이므로 다른 문서로 가면 닫는다.
+        if (IsPickerOpen) ClosePicker();
+
+        // 조합 중인 글자가 다른 문서로 들어가지 않게 지금 문서에 넣는다.
+        _composition.Commit();
+        SaveRecoveryCopy();
+        _recoveryTimer.Stop();
+        _current = document;
+        _documents.Use(document);
+        _buffer.Switch(document.State);
+        _vim?.AfterDocumentSwitch();
+        AfterDocumentShown();
+    }
+
+    // 사용자가 다른 문서로 갈 때. Ctrl+O로 돌아올 수 있다.
+    void GoToDocument(OpenDocument document)
+    {
+        if (document == _current) return;
+
+        _vim?.RecordJump();
+        ShowDocument(document);
+    }
+
+    void AfterDocumentShown()
+    {
+        UpdateTitle();
+        MapDocFolder();
+        ScheduleRender();
+        RefreshSidebarDocument();
+        if (!IsFindOpen) return;
+
+        _findCurrent = -1;
+        UpdateFindResults(jumpFromOrigin: false);
+    }
+
+    void SetDocument(string? path, string text)
+    {
+        _current.Path = path;
+        _current.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        _buffer.Load(text);
+
+        _current.SavedText = Editor.Text;
+        _current.BaseHash = path is null ? null : RecoveryStore.Hash(text);
+        ScheduleRecoveryCopy();
+        _vim?.Reset();
+        AfterDocumentShown();
+    }
+
+    void OpenNewDocument()
+    {
+        if (_current.IsBlank) return;
+
+        _vim?.RecordJump();
+        ShowDocument(AddDocument(new DocumentState(new TextDocument())));
+    }
+
+    void OpenFile(string path)
+    {
+        _vim?.RecordJump();
+        if (OpenPath(path) is { } problem) MessageBox.Show(this, problem, AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    // 파일을 연다. 이미 열려 있으면 그 문서로 간다. 열지 못한 이유가 있으면 돌려준다.
+    string? OpenPath(string path)
+    {
+        string? text;
+        try
+        {
+            path = Path.GetFullPath(path);
+            if (FindDocument(path) is { } open)
+            {
+                ShowDocument(open);
+                return null;
+            }
+            text = TextFile.Read(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return $"파일을 열 수 없습니다. {ex.Message}";
+        }
+
+        // 다른 인코딩을 열어 저장하면 원본이 망가질 수 있다.
+        if (text is null) return "UTF-8 텍스트 파일이 아니라 열지 않았습니다.";
+
+        ShowDocument(BlankOrNewDocument());
+        SetDocument(path, text);
+        _recentFiles.Add(path);
+        return null;
+    }
+
+    // Vim의 :e처럼, 없는 파일이면 그 이름의 빈 문서를 연다. 파일은 저장할 때 생긴다.
+    string? OpenOrCreate(string path)
+    {
+        string full;
+        try
+        {
+            full = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return $"파일을 열 수 없습니다. {ex.Message}";
+        }
+        if (File.Exists(full) || Directory.Exists(full) || FindDocument(full) is not null) return OpenPath(full);
+
+        ShowDocument(BlankOrNewDocument());
+        SetDocument(full, "");
+        return null;
+    }
+
+    bool Save() => Save(_current);
+
+    bool Save(OpenDocument document) => document.Path is null ? SaveAs(document) : WriteFile(document, document.Path);
+
+    bool SaveAs() => SaveAs(_current);
+
+    bool SaveAs(OpenDocument document)
+    {
+        // 어느 글을 저장하는지 보이도록 그 문서를 올린다.
+        ShowDocument(document);
+        var dialog = new SaveFileDialog
+        {
+            Filter = FileFilter,
+            DefaultExt = ".md",
+            FileName = document.Path is null ? "제목 없음.md" : Path.GetFileName(document.Path),
+            InitialDirectory = document.Path is null ? "" : Path.GetDirectoryName(document.Path) ?? "",
+        };
+        if (dialog.ShowDialog(this) != true) return false;
+
+        // 다른 문서에 열려 있는 파일을 덮어쓰면 그 문서의 글과 파일이 어긋난다.
+        if (FindDocument(dialog.FileName) is { } taken && taken != document)
+        {
+            MessageBox.Show(this, $"'{taken.Name}'은 다른 문서로 열려 있어 덮어쓰지 않았습니다. 그 문서를 먼저 닫으세요.", AppName,
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        return WriteFile(document, dialog.FileName);
+    }
+
+    bool WriteFile(OpenDocument document, string path)
+    {
+        var text = document.State.Document.Text;
+
+        // 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
+        var content = text.Replace("\r\n", "\n");
+        if (document.Newline == "\r\n") content = content.Replace("\n", "\r\n");
+
+        try
+        {
+            if (Path.GetDirectoryName(path) is { } folder) Directory.CreateDirectory(folder);
+            File.WriteAllText(path, content);
+        }
+        catch (Exception ex)
+        {
+            ShowError("파일을 저장할 수 없습니다.", ex);
+            return false;
+        }
+
+        if (path != document.Path)
+        {
+            document.Path = path;
+            _recentFiles.Add(path);
+            if (document == _current)
+            {
+                MapDocFolder();
+                ScheduleRender();
+                RefreshSidebarDocument();
+            }
+        }
+        document.SavedText = text;
+        document.BaseHash = RecoveryStore.Hash(text);
+        document.Recovery.Clear();
+        if (document == _current) MapDocFolder();
+        UpdateTitle();
+        return true;
+    }
+
+    // 저장하지 않은 변경이 있으면 저장 여부를 묻는다. 하던 동작을 계속해도 되면 true.
+    bool ConfirmDiscard(OpenDocument document)
+    {
+        if (!document.IsDirty) return true;
+
+        // 어느 글을 묻는지 보이도록 그 문서를 올린다.
+        ShowDocument(document);
+        var answer = MessageBox.Show(this, $"변경 내용을 '{document.Name}'에 저장할까요?", AppName,
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+        return answer switch
+        {
+            MessageBoxResult.Yes => Save(document),
+            MessageBoxResult.No => true,
+            _ => false,
+        };
+    }
+
+    void CloseDocument(OpenDocument document)
+    {
+        if (ConfirmDiscard(document)) RemoveDocument(document);
+    }
+
+    // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
+    void RemoveDocument(OpenDocument document)
+    {
+        if (document == _current) ShowDocument(_documents.Other ?? AddDocument(new DocumentState(new TextDocument())));
+
+        document.State.IsClosed = true;
+        document.Recovery.Clear();
+        document.Recovery.Dispose();
+        _documents.Remove(document);
+        UpdateTabs();
+    }
+
+    void CycleDocument(int direction)
+    {
+        if (_documents.Next(direction) is { } next) GoToDocument(next);
+        else _vim?.ShowMessage("열린 문서가 하나뿐입니다.");
+    }
+
+    void GoToOtherDocument()
+    {
+        if (_documents.Other is { } other) GoToDocument(other);
+        else _vim?.ShowMessage("열린 문서가 하나뿐입니다.");
+    }
+
+    // 막지 않고 알린다. Vim 상태 표시줄이 없으면 작은 창으로 알린다.
+    void ShowNotice(string message)
+    {
+        if (_vim is not null) _vim.ShowMessage(message);
+        else MessageBox.Show(this, message, AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    void ShowError(string message, Exception ex) =>
+        MessageBox.Show(this, $"{message}\n{ex.Message}", AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+
+    static int LoadFontSize()
+    {
+        try
+        {
+            if (int.TryParse(File.ReadAllText(FontSizeFile), out var size)) return Math.Clamp(size, MinFontSize, MaxFontSize);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 저장된 크기를 못 읽으면 기본 크기로 시작한다.
+        }
+        return DefaultFontSize;
+    }
+
+    void SetFontSize(int size)
+    {
+        _fontSize = Math.Clamp(size, MinFontSize, MaxFontSize);
+        ApplyFontSize();
+        ApplyZenLayout();
+        RenderPreview();
+        QueueVimCursorUpdate();
+        SaveSetting(FontSizeFile, _fontSize.ToString());
+    }
+
+    void ApplyFontSize()
+    {
+        Editor.FontSize = _fontSize;
+
+        // AvalonEdit은 글자 크기를 UI Automation으로 알려 주지 않아서 UI 테스트가 여기서 읽는다.
+        AutomationProperties.SetItemStatus(Editor, _fontSize.ToString());
+    }
+
+    static void SaveSetting(string file, string value)
+    {
+        try
+        {
+            Directory.CreateDirectory(DataFolder);
+            File.WriteAllText(file, value);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 설정을 기억하지 못해도 편집에는 지장이 없다.
+        }
+    }
+
+    static bool LoadVimMode()
+    {
+        try
+        {
+            return File.ReadAllText(VimModeFile).Trim() == "on";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    void SetVimMode(bool enabled)
+    {
+        VimMenuItem.IsChecked = enabled;
+        VimBar.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        if (enabled)
+        {
+            _vim = new VimMode(_buffer, this);
+            _vim.Changed += UpdateVimStatus;
+        }
+        else
+        {
+            _vim = null;
+            CloseCommandLine();
+            _buffer.Highlight(null);
+            Editor.TextArea.Caret.CaretBrush = null;
+        }
+        UpdateVimStatus();
+    }
+
+    void VimMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        SetVimMode(VimMenuItem.IsChecked);
+        SaveSetting(VimModeFile, VimMenuItem.IsChecked ? "on" : "off");
+        Editor.Focus();
+    }
+
+    void UpdateVimStatus()
+    {
+        if (_vim is not null)
+        {
+            // Insert에서는 평소 커서를, 그 밖에서는 글자를 덮는 네모 커서를 보여 준다.
+            Editor.TextArea.Caret.CaretBrush = _vim.State == VimState.Insert ? null : Brushes.Transparent;
+            VimStatus.Text = string.Join("   ", new[] { _vim.ModeLabel, _vim.PendingKeys, _vim.Message }.Where(part => part.Length > 0));
+        }
+        UpdateKeyHint();
+        QueueVimCursorUpdate();
+    }
+
+    void QueueVimCursorUpdate()
+    {
+        if (_vimCursorQueued) return;
+
+        _vimCursorQueued = true;
+        Dispatcher.BeginInvoke(UpdateVimCursor, DispatcherPriority.Loaded);
+    }
+
+    void UpdateVimCursor()
+    {
+        _vimCursorQueued = false;
+
+        // Ctrl+Z처럼 Vim 밖에서 글이 바뀌었으면 커서부터 맞춘다. 마우스로 고르는 중에는 건드리지 않는다.
+        if (Mouse.LeftButton != MouseButtonState.Pressed) _vim?.SyncFromEditor();
+
+        var text = _buffer.Text;
+        var index = _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, text.Length) : -1;
+        var rect = index >= 0 ? _buffer.CharacterRect(index) : Rect.Empty;
+        if (rect.IsEmpty || rect.Bottom <= 0 || rect.Top >= Editor.ActualHeight)
+        {
+            VimCursor.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var width = Editor.FontSize * 0.6;
+        if (index < text.Length && text[index] is not ('\r' or '\n'))
+        {
+            var next = _buffer.CharacterRect(index + 1);
+            if (Math.Abs(next.Top - rect.Top) < 1 && next.Left > rect.Left) width = next.Left - rect.Left;
+        }
+
+        VimCursor.Margin = new Thickness(rect.Left, rect.Top, 0, 0);
+        VimCursor.Width = width;
+        VimCursor.Height = rect.Height;
+        VimCursor.Visibility = Visibility.Visible;
+    }
+
+    bool IsSidebarOpen => SidebarPanel.Visibility == Visibility.Visible;
+
+    void ToggleSidebar()
+    {
+        if (IsSidebarOpen) CloseSidebar();
+        else OpenSidebar();
+    }
+
+    void OpenSidebar()
+    {
+        var tree = _sidebar.Tree;
+        var path = _current.Path;
+        tree.Current = path;
+        if (path is null)
+        {
+            if (tree.Root.Length == 0) tree.SetRoot(LastSidebarRoot());
+            else tree.Refresh();
+        }
+        else if (!tree.Reveal(path))
+        {
+            tree.SetRoot(FileTree.ProjectRoot(Path.GetDirectoryName(path)!));
+            tree.Reveal(path);
+        }
+
+        SidebarColumn.MinWidth = 120;
+        SidebarColumn.Width = new GridLength(_sidebarWidth);
+        SidebarSplitterColumn.Width = GridLength.Auto;
+        SidebarPanel.Visibility = Visibility.Visible;
+        SyncSidebar();
+        SidebarList.UpdateLayout();
+        if (SidebarList.SelectedItem is { } selected) SidebarList.ScrollIntoView(selected);
+        SidebarList.Focus();
+    }
+
+    void CloseSidebar()
+    {
+        _sidebarWidth = SidebarColumn.ActualWidth;
+        CloseSidebarPrompt();
+        SidebarPanel.Visibility = Visibility.Collapsed;
+        SidebarColumn.MinWidth = 0;
+        SidebarColumn.Width = new GridLength(0);
+        SidebarSplitterColumn.Width = new GridLength(0);
+        Editor.Focus();
+    }
+
+    static string LastSidebarRoot()
+    {
+        try
+        {
+            var saved = File.ReadAllText(SidebarRootFile).Trim();
+            if (Directory.Exists(saved)) return saved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 기억한 곳을 못 읽으면 문서 폴더에서 시작한다.
+        }
+        return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    }
+
+    void RefreshSidebarDocument()
+    {
+        _sidebar.Tree.Current = _current.Path;
+        if (!IsSidebarOpen) return;
+
+        _sidebar.Tree.Refresh();
+        SyncSidebar();
+    }
+
+    // 폴더를 펴고 접어도 스크롤이 튀지 않도록 달라진 줄만 바꾼다.
+    void SyncSidebar()
+    {
+        var tree = _sidebar.Tree;
+        var hadFocus = SidebarList.IsKeyboardFocusWithin;
+        var items = tree.Items;
+        var first = 0;
+        while (first < items.Count && first < _sidebarItems.Count && items[first] == _sidebarItems[first]) first++;
+
+        var oldEnd = _sidebarItems.Count;
+        var newEnd = items.Count;
+        while (oldEnd > first && newEnd > first && items[newEnd - 1] == _sidebarItems[oldEnd - 1])
+        {
+            oldEnd--;
+            newEnd--;
+        }
+
+        _syncingSidebar = true;
+        for (var i = oldEnd - 1; i >= first; i--) _sidebarItems.RemoveAt(i);
+        for (var i = first; i < newEnd; i++) _sidebarItems.Insert(i, items[i]);
+        SidebarList.SelectedIndex = tree.Selected;
+        _syncingSidebar = false;
+
+        if (SidebarList.SelectedItem is { } selected) SidebarList.ScrollIntoView(selected);
+        if (hadFocus && !SidebarList.IsKeyboardFocusWithin && IsSidebarOpen) SidebarList.Focus();
+
+        SidebarStatus.Text = _sidebar.Message;
+        SidebarStatus.Visibility = _sidebar.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (tree.Root.Length > 0) SaveSetting(SidebarRootFile, tree.Root);
+    }
+
+    void CloseSidebarPrompt()
+    {
+        _sidebarAccept = null;
+        SidebarPrompt.Visibility = Visibility.Collapsed;
+        SidebarInput.Visibility = Visibility.Collapsed;
+    }
+
+    void SidebarList_PreviewKeyDown(object sender, KeyEventArgs e) =>
+        e.Handled = _sidebar.OnKeyDown(RealKey(e), Keyboard.Modifiers);
+
+    void SidebarList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncingSidebar && SidebarList.SelectedIndex >= 0) _sidebar.Tree.Select(SidebarList.SelectedIndex);
+    }
+
+    void SidebarList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(SidebarList, source) is ListBoxItem)
+        {
+            _sidebar.Process(FileSidebar.EnterKey);
+        }
+    }
+
+    void SidebarMenu_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var c in (string)((MenuItem)sender).Tag) _sidebar.Process(c);
+    }
+
+    void SidebarInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = RealKey(e);
+        if (key != Key.Return && key != Key.Escape) return;
+
+        var accept = _sidebarAccept;
+        var input = SidebarInput.Text;
+        CloseSidebarPrompt();
+        SidebarList.Focus();
+        if (key == Key.Return) accept?.Invoke(input);
+        e.Handled = true;
+    }
+
+    void ToggleSidebar_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleSidebar();
+
+    string? IFileSidebarHost.OpenDocument(string path)
+    {
+        _vim?.RecordJump();
+        var problem = OpenPath(path);
+        if (problem is null) Editor.Focus();
+        return problem;
+    }
+
+    void IFileSidebarHost.CloseSidebar() => CloseSidebar();
+
+    void IFileSidebarHost.FocusEditor() => Editor.Focus();
+
+    void IFileSidebarHost.AskForText(string label, string initial, int selectionLength, Action<string> accept)
+    {
+        _sidebarAccept = accept;
+        SidebarPrompt.Text = label;
+        SidebarPrompt.Visibility = Visibility.Visible;
+        SidebarInput.Text = initial;
+        SidebarInput.Visibility = Visibility.Visible;
+        SidebarInput.Select(0, selectionLength);
+        SidebarInput.Focus();
+    }
+
+    // 지우는 파일이나 폴더에 든 문서를 모두 묻는다.
+    bool IFileSidebarHost.BeforeDeleting(string path) =>
+        _documents.Items.Where(document => document.IsInside(path)).ToList().All(ConfirmDiscard);
+
+    void IFileSidebarHost.AfterDeleted(string path)
+    {
+        foreach (var document in _documents.Items.Where(document => document.IsInside(path)).ToList()) RemoveDocument(document);
+    }
+
+    void IFileSidebarHost.DocumentMoved(string from, string to)
+    {
+        foreach (var document in _documents.Items.Where(document => document.IsInside(from)))
+        {
+            document.Path = to + document.Path![from.Length..];
+
+            // 복구 정보에 경로가 들어 있다.
+            SaveRecoveryCopy(document);
+        }
+        _sidebar.Tree.Current = _current.Path;
+        UpdateTitle();
+        MapDocFolder();
+        ScheduleRender();
+    }
+
+    bool IFileSidebarHost.SendToTrash(string path)
+    {
+        if (TestTrashFolder is null) return RecycleBin.Send(path);
+
+        Directory.CreateDirectory(TestTrashFolder);
+        var target = Path.Combine(TestTrashFolder, Path.GetFileName(path));
+        if (Directory.Exists(path)) Directory.Move(path, target);
+        else File.Move(path, target);
+        return true;
+    }
+
+    void IFileSidebarHost.CopyText(string text) => ((IVimHost)this).WriteClipboard(text);
+
+    void IFileSidebarHost.ShowKeys() => OpenKeySearch();
+
+    void IVimHost.ToggleSidebar() => ToggleSidebar();
+
+    bool IVimHost.FocusSidebar()
+    {
+        if (!IsSidebarOpen) return false;
+
+        SidebarList.Focus();
+        return true;
+    }
+
+    bool IVimHost.IsDirty => IsDirty;
+
+    bool IVimHost.Save() => Save();
+
+    // :q는 지금 문서를 닫고, 마지막 문서면 창을 닫는다.
+    void IVimHost.CloseWindow(bool discardChanges)
+    {
+        if (_documents.Items.Count > 1)
+        {
+            RemoveDocument(_current);
+            return;
+        }
+
+        if (discardChanges) _current.SavedText = Editor.Text;
+        Close();
+    }
+
+    void IVimHost.Run(HostCommand command)
+    {
+        switch (command)
+        {
+            case HostCommand.FindFile: PickFile(); break;
+            case HostCommand.RecentFiles: PickRecentFile(); break;
+            case HostCommand.SearchFolder: PickFolderSearch(); break;
+            case HostCommand.Headings: PickHeading(); break;
+            case HostCommand.SearchLines: PickLine(); break;
+            case HostCommand.Documents: PickDocument(); break;
+            case HostCommand.OtherDocument: GoToOtherDocument(); break;
+            case HostCommand.NextDocument: CycleDocument(1); break;
+            case HostCommand.PreviousDocument: CycleDocument(-1); break;
+            case HostCommand.CloseDocument: CloseDocument(_current); break;
+            case HostCommand.DiscardDocument: RemoveDocument(_current); break;
+            case HostCommand.NewDocument: OpenNewDocument(); break;
+            case HostCommand.InsertLink: InsertLink(); break;
+            case HostCommand.FindReplace: OpenFind(replace: true); break;
+            case HostCommand.ToggleZen: ToggleZen(fullscreen: false); break;
+            case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;
+            case HostCommand.SaveAs: SaveAs(); break;
+            case HostCommand.KeySearch: OpenKeySearch(); break;
+        }
+    }
+
+    string? IVimHost.FollowLink(string target) => FollowLink(target);
+
+    string? IVimHost.OpenPath(string path)
+    {
+        _vim?.RecordJump();
+        var folder = _current.Path is { } current ? Path.GetDirectoryName(current)! : Environment.CurrentDirectory;
+        return OpenOrCreate(Path.Combine(folder, path));
+    }
+
+    void IVimHost.SwitchTo(DocumentState document)
+    {
+        if (_documents.Items.FirstOrDefault(open => open.State == document) is { } found) ShowDocument(found);
+    }
+
+    void IVimHost.Pick(string title, List<PickerItem> items, Action<PickerItem> accept) => Pick(title, items, accept);
+
+    bool IVimHost.SaveAll()
+    {
+        var shown = _current;
+        foreach (var document in _documents.Items.Where(document => document.IsDirty).ToList())
+        {
+            if (!Save(document)) return false;
+        }
+        ShowDocument(shown);
+        return true;
+    }
+
+    string? IVimHost.CloseAll(bool discardChanges)
+    {
+        var dirty = _documents.Items.Where(document => document.IsDirty).ToList();
+        if (dirty.Count > 0 && !discardChanges)
+        {
+            return $"저장하지 않은 문서가 있습니다: {string.Join(", ", dirty.Select(document => document.Name))}. 저장은 :wa, 버리고 닫기는 :qa!";
+        }
+
+        foreach (var document in dirty) document.SavedText = document.State.Document.Text;
+        Close();
+        return null;
+    }
+
+    string? IVimHost.ReadClipboard()
+    {
+        try
+        {
+            return Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        }
+        catch (ExternalException)
+        {
+            return null;
+        }
+    }
+
+    void IVimHost.WriteClipboard(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch (ExternalException)
+        {
+            // 다른 프로그램이 클립보드를 잡고 있으면 MdPad 안에서만 붙여 넣을 수 있다.
+        }
+    }
+
+    void IVimHost.OpenCommandLine(char prompt)
+    {
+        _commandPrompt = prompt;
+        VimPrompt.Text = prompt.ToString();
+        VimPrompt.Visibility = Visibility.Visible;
+        VimStatus.Visibility = Visibility.Collapsed;
+        VimCommand.Text = "";
+        VimCommand.Visibility = Visibility.Visible;
+
+        // : 명령은 한글 입력 상태여도 영문으로 받고, 찾기는 한글을 쓸 수 있게 둔다.
+        InputMethod.SetIsInputMethodEnabled(VimCommand, prompt != ':');
+        VimCommand.Focus();
+    }
+
+    void CloseCommandLine()
+    {
+        VimPrompt.Visibility = Visibility.Collapsed;
+        VimCommand.Visibility = Visibility.Collapsed;
+        VimStatus.Visibility = Visibility.Visible;
+        Editor.Focus();
+    }
+
+    void CancelCommandLine()
+    {
+        CloseCommandLine();
+        if (_commandPrompt != ':') _vim?.RestoreSearch();
+    }
+
+    void VimCommand_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = RealKey(e);
+        if (key == Key.Return)
+        {
+            var input = VimCommand.Text;
+            CloseCommandLine();
+            _vim?.ExecuteCommandLine(_commandPrompt, input);
+            e.Handled = true;
+        }
+        else if (key == Key.Escape || (key == Key.Back && VimCommand.Text.Length == 0))
+        {
+            CancelCommandLine();
+            e.Handled = true;
+        }
+        else if (_commandPrompt == ':' && e.Key == Key.ImeProcessed && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        {
+            // 한글 입력 상태에서도 : 명령은 영문으로 받는다. 입력기가 조합하기 전에 눌린 키의 글자를 넣는다.
+            var c = VimMode.ToChar(key, Keyboard.Modifiers == ModifierKeys.Shift);
+            if (c == '\0') return;
+
+            VimCommand.SelectedText = c.ToString();
+            VimCommand.Select(VimCommand.SelectionStart + 1, 0);
+            e.Handled = true;
+        }
+    }
+
+    // / 입력 중에는 입력하는 대로 찾은 곳을 표시한다.
+    void VimCommand_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (VimCommand.Visibility == Visibility.Visible && _commandPrompt != ':') _vim?.PreviewSearch(VimCommand.Text, _commandPrompt == '/');
+    }
+
+    Key RealKey(KeyEventArgs e) => e.Key switch
+    {
+        Key.ImeProcessed => e.ImeProcessedKey != Key.ImeProcessed ? e.ImeProcessedKey : _composition.PhysicalKey(),
+        Key.System => e.SystemKey,
+        Key.DeadCharProcessed => e.DeadCharProcessedKey,
+        _ => e.Key,
+    };
+
+    void Editor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = RealKey(e);
+        if (key == Key.Escape && IsFindOpen)
+        {
+            CloseFind();
+            e.Handled = true;
+            return;
+        }
+
+        if (_vim is not null)
+        {
+            e.Handled = _vim.OnKeyDown(key, Keyboard.Modifiers);
+        }
+        else if (key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            // org-mode처럼 제목에서 Tab은 접기다. 다른 곳에서는 탭 문자를 넣는다.
+            e.Handled = ToggleFoldOnHeading();
+        }
+        else if (key == Key.Tab && Keyboard.Modifiers == ModifierKeys.Shift)
+        {
+            CycleFolds();
+            e.Handled = true;
+        }
+        else if (key == Key.W && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CloseDocument(_current);
+            e.Handled = true;
+        }
+        else if (key == Key.Escape && _isZen)
+        {
+            ToggleZen(fullscreen: false);
+            e.Handled = true;
+        }
+    }
+
+    void Editor_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (_vim is { State: not VimState.Insert }) e.Handled = true;
+    }
+
+    bool ToggleFoldOnHeading()
+    {
+        var text = _buffer.Text;
+        var line = Outline.Locate(text, _buffer.SelectionStart).Line;
+        var isHeading = Outline.Headings(text).Any(heading => heading.Line == line);
+        if (!isHeading || !_buffer.Folds.Toggle(_buffer.SelectionStart)) return false;
+
+        _buffer.Folds.MoveCaretOutOfFold();
+        return true;
+    }
+
+    void ToggleFold_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        _buffer.Folds.Toggle(_buffer.SelectionStart);
+        AfterFolding();
+    }
+
+    void CycleFolds_Executed(object sender, ExecutedRoutedEventArgs e) => CycleFolds();
+
+    void CycleFolds()
+    {
+        _buffer.Folds.CycleAll();
+        AfterFolding();
+    }
+
+    void AfterFolding()
+    {
+        _buffer.Folds.MoveCaretOutOfFold();
+        _vim?.AfterExternalEdit(enterInsert: false);
+        Editor.Focus();
+    }
+
+    void ToggleNarrow_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (_buffer.IsNarrowed)
+        {
+            _buffer.Widen();
+        }
+        else
+        {
+            var text = _buffer.Text;
+            var line = Outline.Locate(text, _buffer.SelectionStart).Line;
+            if (Outline.SectionLines(text, line, includeTrailingBlanks: false) is { } section)
+            {
+                var spans = Outline.LineSpans(text);
+                _buffer.Narrow(spans[section.First].Start, spans[section.Last].End);
+            }
+        }
+        _buffer.ScrollIntoView(_buffer.SelectionStart);
+        _vim?.AfterExternalEdit(enterInsert: false);
+        Editor.Focus();
+    }
+
+    void Editor_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) =>
+        Dispatcher.BeginInvoke(() => _vim?.SyncFromEditor(), DispatcherPriority.Background);
+
+    void New_Executed(object sender, ExecutedRoutedEventArgs e) => OpenNewDocument();
+
+    void Open_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = FileFilter };
+        if (dialog.ShowDialog(this) == true) OpenFile(dialog.FileName);
+    }
+
+    void Save_Executed(object sender, ExecutedRoutedEventArgs e) => Save();
+
+    void SaveAs_Executed(object sender, ExecutedRoutedEventArgs e) => SaveAs();
+
+    void Close_Executed(object sender, ExecutedRoutedEventArgs e) => Close();
+
+    void IncreaseFontSize_Executed(object sender, ExecutedRoutedEventArgs e) => SetFontSize(_fontSize + 1);
+
+    void DecreaseFontSize_Executed(object sender, ExecutedRoutedEventArgs e) => SetFontSize(_fontSize - 1);
+
+    void ResetFontSize_Executed(object sender, ExecutedRoutedEventArgs e) => SetFontSize(DefaultFontSize);
+
+    void ToggleBold_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleEmphasis(EmphasisToggle.Bold);
+
+    void ToggleItalic_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleEmphasis(EmphasisToggle.Italic);
+
+    void ToggleEmphasis(int stars)
+    {
+        var hadSelection = _buffer.SelectionLength > 0;
+        EmphasisToggle.Apply(_buffer, stars);
+        _vim?.AfterExternalEdit(enterInsert: !hadSelection);
+        Editor.Focus();
+    }
+
+    void AddHeading_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        Outline.AddHeading(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: true);
+        Editor.Focus();
+    }
+
+    void AddSibling_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        Outline.AddSibling(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: true);
+        Editor.Focus();
+    }
+
+    void AddAbove_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        Outline.AddAbove(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: true);
+        Editor.Focus();
+    }
+
+    void AddSubheading_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        Outline.AddSubheading(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: true);
+        Editor.Focus();
+    }
+
+    void AddCheckboxItem_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        Outline.AddCheckboxItem(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: true);
+        Editor.Focus();
+    }
+
+    void ToggleCheckbox_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        var newEmptyItem = Outline.ToggleCheckbox(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: newEmptyItem);
+        Editor.Focus();
+    }
+
+    void MoveUp_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.Move(_buffer, -1));
+
+    void MoveDown_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.Move(_buffer, 1));
+
+    void MoveLineUp_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.MoveLines(_buffer, -1));
+
+    void MoveLineDown_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.MoveLines(_buffer, 1));
+
+    void MoveBlock(Func<bool> move)
+    {
+        move();
+        _vim?.AfterExternalEdit(enterInsert: false);
+        Editor.Focus();
+    }
+
+    void ToggleListItem_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        var newEmptyItem = Outline.ToggleListItem(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: newEmptyItem);
+        Editor.Focus();
+    }
+
+    void ToggleHeading_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        var newEmptyHeading = Outline.ToggleHeading(_buffer);
+        _vim?.AfterExternalEdit(enterInsert: newEmptyHeading);
+        Editor.Focus();
+    }
+
+    void Promote_Executed(object sender, ExecutedRoutedEventArgs e) => ChangeLevel(-1, withChildren: false);
+
+    void Demote_Executed(object sender, ExecutedRoutedEventArgs e) => ChangeLevel(1, withChildren: false);
+
+    void PromoteWithChildren_Executed(object sender, ExecutedRoutedEventArgs e) => ChangeLevel(-1, withChildren: true);
+
+    void DemoteWithChildren_Executed(object sender, ExecutedRoutedEventArgs e) => ChangeLevel(1, withChildren: true);
+
+    void ChangeLevel(int delta, bool withChildren)
+    {
+        Outline.ChangeLevel(_buffer, delta, withChildren);
+        _vim?.AfterExternalEdit(enterInsert: false);
+        Editor.Focus();
+    }
+
+    void Find_Executed(object sender, ExecutedRoutedEventArgs e) => OpenFind(replace: false);
+
+    void FindReplace_Executed(object sender, ExecutedRoutedEventArgs e) => OpenFind(replace: true);
+
+    void FindFile_Executed(object sender, ExecutedRoutedEventArgs e) => PickFile();
+
+    void RecentFiles_Executed(object sender, ExecutedRoutedEventArgs e) => PickRecentFile();
+
+    void SearchFolder_Executed(object sender, ExecutedRoutedEventArgs e) => PickFolderSearch();
+
+    void Headings_Executed(object sender, ExecutedRoutedEventArgs e) => PickHeading();
+
+    void InsertLink_Executed(object sender, ExecutedRoutedEventArgs e) => InsertLink();
+
+    void ToggleZen_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleZen(fullscreen: true);
+
+    void Documents_Executed(object sender, ExecutedRoutedEventArgs e) => PickDocument();
+
+    void NextDocument_Executed(object sender, ExecutedRoutedEventArgs e) => CycleDocument(1);
+
+    void PreviousDocument_Executed(object sender, ExecutedRoutedEventArgs e) => CycleDocument(-1);
+
+    void CloseDocument_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        CloseDocument(_current);
+        Editor.Focus();
+    }
+
+    // Doom Emacs의 집중 모드: 메뉴와 탭, 사이드바, 미리보기를 치우고 글만 가운데에 남긴다.
+    void ToggleZen(bool fullscreen)
+    {
+        if (_isZen) ExitZen();
+        else EnterZen(fullscreen);
+        Editor.Focus();
+    }
+
+    void EnterZen(bool fullscreen)
+    {
+        _isZen = true;
+        _isZenFullscreen = fullscreen;
+        _sidebarBeforeZen = IsSidebarOpen;
+        if (IsSidebarOpen) CloseSidebar();
+
+        _editorWidthBeforeZen = EditorColumn.Width;
+        _previewWidthBeforeZen = PreviewColumn.Width;
+        EditorColumn.Width = new GridLength(1, GridUnitType.Star);
+        PreviewColumn.MinWidth = 0;
+        PreviewColumn.Width = new GridLength(0);
+        PreviewSplitter.Visibility = Visibility.Collapsed;
+        Preview.Visibility = Visibility.Collapsed;
+        MainMenu.Visibility = Visibility.Collapsed;
+        UpdateTabs();
+
+        if (fullscreen)
+        {
+            _windowStateBeforeZen = WindowState;
+            _windowStyleBeforeZen = WindowStyle;
+            WindowStyle = WindowStyle.None;
+
+            // 이미 최대화된 창은 다시 최대화해야 작업 표시줄까지 덮는다.
+            if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+            WindowState = WindowState.Maximized;
+        }
+        ApplyZenLayout();
+        _vim?.ShowMessage("집중 모드입니다. Space t z로 나갑니다.");
+    }
+
+    void ExitZen()
+    {
+        _isZen = false;
+        if (_isZenFullscreen)
+        {
+            WindowStyle = _windowStyleBeforeZen;
+            WindowState = _windowStateBeforeZen;
+        }
+
+        EditorColumn.Width = _editorWidthBeforeZen;
+        PreviewColumn.MinWidth = 200;
+        PreviewColumn.Width = _previewWidthBeforeZen;
+        PreviewSplitter.Visibility = Visibility.Visible;
+        Preview.Visibility = Visibility.Visible;
+        MainMenu.Visibility = Visibility.Visible;
+        UpdateTabs();
+        ApplyZenLayout();
+        if (_sidebarBeforeZen) OpenSidebar();
+    }
+
+    void ApplyZenLayout()
+    {
+        var side = _isZen ? Math.Max(12, (Editor.ActualWidth - Editor.FontSize * ZenTextWidth) / 2) : 12;
+        var ends = _isZen ? 32 : 12;
+        Editor.Padding = new Thickness(side, ends, side, ends);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // 지금 문서부터 묻는다. 하나라도 취소하면 창을 닫지 않고, 그때까지 고친 글도 모두 남는다.
+        var documents = _documents.Items.Where(document => document != _current).Prepend(_current).ToList();
+        if (documents.All(ConfirmDiscard)) _closeConfirmed = true;
+        else e.Cancel = true;
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _recoveryTimer.Stop();
+        foreach (var document in _documents.Items)
+        {
+            // 사용자가 닫기를 확인했을 때만 복사본을 지운다. Windows 종료처럼 묻지 않고 닫히면 다음 실행 때 복구할 수 있게 남긴다.
+            if (_closeConfirmed) document.Recovery.Clear();
+            else if (document.IsDirty) SaveRecoveryCopy(document);
+            document.Recovery.Dispose();
+        }
+        base.OnClosed(e);
+    }
+
+    void Editor_TextChanged(object? sender, EventArgs e)
+    {
+        UpdateTitle();
+        ScheduleRender();
+        ScheduleRecoveryCopy();
+        if (IsFindOpen) UpdateFindResults(jumpFromOrigin: false);
+    }
+
+    async Task InitPreviewAsync()
+    {
+        try
+        {
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: DataFolder);
+            await Preview.EnsureCoreWebView2Async(environment);
+        }
+        catch (Exception ex)
+        {
+            ShowError("미리보기를 시작할 수 없습니다.", ex);
+            return;
+        }
+
+        var core = Preview.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.NavigationStarting += Preview_NavigationStarting;
+        core.WebMessageReceived += (_, e) => FollowPreviewLink(e.TryGetWebMessageAsString());
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            OpenInBrowser(e.Uri);
+        };
+        core.NavigationCompleted += (_, e) =>
+        {
+            if (!e.IsSuccess) return;
+            _previewReady = true;
+            RenderPreview();
+        };
+
+        MapDocFolder();
+        _shellLoading = true;
+        core.NavigateToString(PreviewShell);
+    }
+
+    // 미리보기 셸 말고 다른 페이지로 이동하는 것은 막고, 사용자가 누른 웹 링크는 기본 브라우저로 연다.
+    void Preview_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (_shellLoading)
+        {
+            _shellLoading = false;
+            return;
+        }
+        e.Cancel = true;
+        if (e.IsUserInitiated) OpenInBrowser(e.Uri);
+    }
+
+    static void OpenInBrowser(string uri)
+    {
+        if (Uri.TryCreate(uri, UriKind.Absolute, out var target)
+            && target.Host != DocHost
+            && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps))
+        {
+            Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
+        }
+    }
+
+    void MapDocFolder()
+    {
+        var core = Preview.CoreWebView2;
+        var folder = _current.Path is null ? null : Path.GetDirectoryName(_current.Path);
+
+        // 새 폴더의 새 문서는 저장하기 전까지 폴더가 없고, 다른 프로그램이 폴더를 지웠을 수도 있다.
+        if (folder is not null && !Directory.Exists(folder)) folder = null;
+        if (core is null || folder == _mappedFolder) return;
+
+        if (_mappedFolder is not null) core.ClearVirtualHostNameToFolderMapping(DocHost);
+        if (folder is not null) core.SetVirtualHostNameToFolderMapping(DocHost, folder, CoreWebView2HostResourceAccessKind.DenyCors);
+        _mappedFolder = folder;
+    }
+
+    void ScheduleRender()
+    {
+        _renderTimer.Stop();
+        _renderTimer.Start();
+    }
+
+    void RenderPreview()
+    {
+        if (!_previewReady) return;
+
+        // 미리보기 글자는 편집기보다 1 크게 둔다.
+        var fontSizeStyle = $"<style>body {{ font-size: {_fontSize + 1}px; }}</style>";
+        Preview.CoreWebView2.PostWebMessageAsString(fontSizeStyle + Markdown.ToHtml(_buffer.Text, Pipeline));
+    }
+}

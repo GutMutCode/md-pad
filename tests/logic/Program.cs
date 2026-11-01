@@ -1,0 +1,2969 @@
+using System.IO;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Document;
+using MdPad;
+
+namespace MdPad.LogicTests;
+
+// 문자열의 | 는 커서, « » 는 선택 범위를 뜻한다.
+static class Program
+{
+    const string E = "\u001b";
+    static readonly string CtrlR = VimMode.CtrlR.ToString();
+
+    static int _passed;
+    static int _failed;
+
+    sealed class FakeHost : IVimHost
+    {
+        public bool Dirty;
+        public bool SaveResult = true;
+        public int Saves;
+        public bool Closed;
+        public bool Discarded;
+        public char Prompt;
+        public string? Clipboard;
+        public int ClipboardWrites;
+
+        public bool IsDirty => Dirty;
+
+        public bool Save()
+        {
+            Saves++;
+            return SaveResult;
+        }
+
+        public void CloseWindow(bool discardChanges)
+        {
+            Closed = true;
+            Discarded = discardChanges;
+        }
+
+        public void OpenCommandLine(char prompt) => Prompt = prompt;
+
+        public string? ReadClipboard() => Clipboard;
+
+        public void WriteClipboard(string text)
+        {
+            Clipboard = text;
+            ClipboardWrites++;
+        }
+
+        public int SidebarToggles;
+        public bool SidebarOpen;
+        public int SidebarFocuses;
+
+        public void ToggleSidebar() => SidebarToggles++;
+
+        public bool FocusSidebar()
+        {
+            SidebarFocuses++;
+            return SidebarOpen;
+        }
+
+        public List<HostCommand> Commands = [];
+        public List<string> FollowedLinks = [];
+        public string? LinkProblem;
+        public List<string> OpenedPaths = [];
+        public List<DocumentState> SwitchedTo = [];
+        public string? PickTitle;
+        public List<PickerItem> PickItems = [];
+        public Action<PickerItem>? PickAccept;
+        public bool SaveAllResult = true;
+        public int SaveAlls;
+        public string? CloseAllProblem;
+        public List<bool> CloseAlls = [];
+
+        public void Run(HostCommand command) => Commands.Add(command);
+
+        public string? FollowLink(string target)
+        {
+            FollowedLinks.Add(target);
+            return LinkProblem;
+        }
+
+        public string? OpenPath(string path)
+        {
+            OpenedPaths.Add(path);
+            return null;
+        }
+
+        public void SwitchTo(DocumentState document)
+        {
+            SwitchedTo.Add(document);
+            Editor.Switch(document);
+        }
+
+        public void Pick(string title, List<PickerItem> items, Action<PickerItem> accept)
+        {
+            PickTitle = title;
+            PickItems = items;
+            PickAccept = accept;
+        }
+
+        public bool SaveAll()
+        {
+            SaveAlls++;
+            return SaveAllResult;
+        }
+
+        public string? CloseAll(bool discardChanges)
+        {
+            CloseAlls.Add(discardChanges);
+            return CloseAllProblem;
+        }
+    }
+
+    sealed class FakeSidebarHost : IFileSidebarHost
+    {
+        public string? Opened;
+        public string? OpenProblem;
+        public bool Closed;
+        public int EditorFocuses;
+        public string? PromptLabel;
+        public string? PromptInitial;
+        public int PromptSelection;
+        public Action<string>? Accept;
+        public bool AllowDelete = true;
+        public bool TrashWorks = true;
+        public List<string> Trashed = [];
+        public List<string> Deleted = [];
+        public List<(string From, string To)> Moved = [];
+        public string? Copied;
+
+        public string? OpenDocument(string path)
+        {
+            if (OpenProblem is not null) return OpenProblem;
+            Opened = path;
+            return null;
+        }
+
+        public void CloseSidebar() => Closed = true;
+
+        public void FocusEditor() => EditorFocuses++;
+
+        public void AskForText(string label, string initial, int selectionLength, Action<string> accept)
+        {
+            PromptLabel = label;
+            PromptInitial = initial;
+            PromptSelection = selectionLength;
+            Accept = accept;
+        }
+
+        public bool BeforeDeleting(string path) => AllowDelete;
+
+        public void AfterDeleted(string path) => Deleted.Add(path);
+
+        public void DocumentMoved(string from, string to) => Moved.Add((from, to));
+
+        public bool SendToTrash(string path)
+        {
+            if (!TrashWorks) return false;
+            Trashed.Add(path);
+            if (Directory.Exists(path)) Directory.Delete(path, true);
+            else File.Delete(path);
+            return true;
+        }
+
+        public void CopyText(string text) => Copied = text;
+
+        public int KeySearches;
+
+        public void ShowKeys() => KeySearches++;
+    }
+
+    [STAThread]
+    static int Main()
+    {
+        OutlineAddSibling();
+        OutlineAddHeading();
+        OutlineAddAbove();
+        OutlineAddSubheading();
+        OutlineCheckbox();
+        OutlineMove();
+        OutlineToggleListItem();
+        OutlineToggleHeading();
+        OutlineChangeLevel();
+        VimMotions();
+        VimInsert();
+        VimDelete();
+        VimChange();
+        VimYankAndPaste();
+        VimOtherEdits();
+        VimRepeat();
+        VimVisual();
+        VimShift();
+        VimLeader();
+        VimHeadingMotions();
+        VimLineObjects();
+        VimSearch();
+        VimCommandLine();
+        VimRobustness();
+        VimSurround();
+        VimFolding();
+        VimNarrow();
+        SidebarTree();
+        SidebarFileManagement();
+        SidebarVimKeys();
+        TextFileReading();
+        Recovery();
+        SearchText();
+        FuzzyMatching();
+        PickerState();
+        ProjectFileSearch();
+        RecentFileList();
+        MarkdownLinkReading();
+        DocumentModel();
+        JumpHistory();
+        DocumentSwitching();
+        VimSearchWord();
+        VimSubstitute();
+        VimMarksAndJumps();
+        VimLinks();
+        VimHostCommands();
+        KeySearchList();
+        KeyGuideMatchesTheWindow();
+        KeyGuideMatchesVim();
+        KeyHints();
+
+        Console.WriteLine($"{_passed} passed, {_failed} failed");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    // 실행 취소 같은 기능은 편집기가 창에 올라가야 동작한다. 숨은 창이라 화면에 나타나지 않고 포커스도 가져가지 않는다.
+    static readonly EditorBuffer Editor = CreateHostedEditor();
+
+    static EditorBuffer CreateHostedEditor()
+    {
+        var editor = new TextEditor { WordWrap = true };
+        Hosted = editor;
+        var source = new HwndSource(new HwndSourceParameters("MdPad.LogicTests") { Width = 800, Height = 600, WindowStyle = 0 });
+        source.RootVisual = editor;
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        return new EditorBuffer(editor);
+    }
+
+    static EditorBuffer MakeEditor(string marked)
+    {
+        var editor = Editor;
+        // 표처럼 글에 | 가 있으면 빈 « » 로 커서를 표시한다.
+        var start = marked.IndexOf('«');
+        var text = start >= 0 ? marked.Replace("«", "").Replace("»", "") : marked.Replace("|", "");
+
+        // 앞선 테스트의 실행 취소 기록과 접힘이 섞이지 않게 한다.
+        editor.Load(text);
+
+        if (start >= 0) editor.Select(start, marked.IndexOf('»') - 1 - start);
+        else editor.Select(marked.IndexOf('|'), 0);
+        return editor;
+    }
+
+    static string Marked(EditorBuffer editor, int caret) => editor.Text.Insert(caret, "|").Replace("\r\n", "\n");
+
+    static void Check(string name, string actual, string expected)
+    {
+        if (actual == expected)
+        {
+            _passed++;
+            return;
+        }
+        _failed++;
+        Console.WriteLine($"FAIL {name}\n  expected: {Show(expected)}\n  actual:   {Show(actual)}");
+    }
+
+    static void Check(string name, bool condition, string detail = "") =>
+        Check(name, condition ? "true" : $"false {detail}", "true");
+
+    static string Show(string text) => text.Replace("\n", "\\n").Replace("\r", "\\r").Replace(E, "<Esc>");
+
+    // 구조 편집을 실행해 결과를 확인하고, 실행 취소 한 번으로 원래대로 돌아가는지도 본다.
+    static void O(string input, Action<EditorBuffer> action, string expected)
+    {
+        var editor = MakeEditor(input);
+        var original = editor.Text;
+        var (start, length) = (editor.SelectionStart, editor.SelectionLength);
+        action(editor);
+        Check($"outline {Show(input)}", Marked(editor, editor.SelectionStart), expected);
+        if (editor.Text != original)
+        {
+            editor.Undo();
+            Check($"outline undo {Show(input)}", editor.Text, original);
+            Check($"outline undo restores the caret {Show(input)}", $"{editor.SelectionStart},{editor.SelectionLength}", $"{start},{length}");
+        }
+    }
+
+    static void OutlineAddSibling()
+    {
+        void S(string input, string expected) => O(input, Outline.AddSibling, expected);
+
+        // Doom Emacs처럼 줄을 나누지 않고, 하위 항목과 본문 뒤에 만든다.
+        S("- a|", "- a\n- |");
+        S("- a|b", "- ab\n- |");
+        S("- |ab", "- ab\n- |");
+        S("- |", "- \n- |");
+        S("  - a|\n  - b", "  - a\n  - |\n  - b");
+        S("* a|", "* a\n* |");
+        S("1. a|\n2. b", "1. a\n2. |\n3. b");
+        S("1) a|", "1) a\n2) |");
+        S("- a|\n  - b\n- c", "- a\n  - b\n- |\n- c");
+        S("- [ ] a|", "- [ ] a\n- [ ] |");
+        S("- [x] a|", "- [x] a\n- [ ] |");
+        S("# A|\nbody", "# A\nbody\n\n# |");
+        S("## A|", "## A\n\n## |");
+        S("## Ti|tle", "## Title\n\n## |");
+        S("## |Title", "## Title\n\n## |");
+        S("# A|\n## B\n# C", "# A\n## B\n\n# |\n\n# C");
+        S("text|", "text\n\n# |");
+        S("|", "# |");
+        S("## S\n\nte|xt", "## S\n\ntext\n\n## |");
+        S("가나|다", "가나다\n\n# |");
+
+        // 항목 안의 들여쓴 글에서도 그 항목 아래에 새 항목을 만든다.
+        S("- a\n  te|xt\n- c", "- a\n  text\n- |\n- c");
+        S("1. a\n   te|xt\n2. c", "1. a\n   text\n2. |\n3. c");
+        S("- [x] a\n  te|xt", "- [x] a\n  text\n- [ ] |");
+        S("- a\n  - b\n    te|xt\n- c", "- a\n  - b\n    text\n  - |\n- c");
+        S("- a\n  - b\n  te|xt\n- c", "- a\n  - b\n  text\n- |\n- c");
+        S("# S\n- a\n\n  te|xt", "# S\n- a\n\n  text\n\n- |");
+
+        // 목록이 아닌 글은 들여썼어도 제목을 만든다.
+        S("para\n  te|xt", "para\n  text\n\n# |");
+        S("- a\nte|xt", "- a\ntext\n\n# |");
+        S("  in|dented", "  indented\n\n# |");
+        S("# H\n  te|xt", "# H\n  text\n\n# |");
+        S("- a\n\nte|xt", "- a\n\ntext\n\n# |");
+        S("- a\n```\n  co|de\n```", "- a\n```\n  code\n```\n\n# |");
+
+        // 항목 사이를 띄운 목록이면 새 항목도 같은 줄 수만큼 띄운다.
+        S("- a|\n\n- b", "- a\n\n- |\n\n- b");
+        S("- a\n\n- b|", "- a\n\n- b\n\n- |");
+        S("- a|\n\n\n- b", "- a\n\n\n- |\n\n\n- b");
+        S("1. a|\n\n2. b", "1. a\n\n2. |\n\n3. b");
+        S("- a|\n  - b\n\n- c", "- a\n  - b\n\n- |\n\n- c");
+        S("- a|\n\n  text", "- a\n\n  text\n\n- |");
+        S("- a|\n  - b\n- c\n\n- d", "- a\n  - b\n- |\n- c\n\n- d");
+
+        // 항목 사이의 빈 줄은 앞 항목에 속한다. 목록이 끝난 뒤의 빈 줄은 목록이 아니다.
+        S("- a\n|\n- b", "- a\n\n- |\n\n- b");
+        S("- a\n  - b\n|\n- c", "- a\n  - b\n  - |\n\n- c");
+        S("- a\n|", "- a\n\n# |\n");
+        S("- a\n|\ntext", "- a\n\ntext\n\n# |");
+        S("|\n- a", "\n- a\n\n# |");
+
+        // 커서가 어디에 있든 줄을 나누지 않는다.
+        S("# S\n- ab|cd", "# S\n- abcd\n- |");
+        S("# S\n|- ab", "# S\n- ab\n- |");
+
+        // 표에서는 새 행. 머리글 아래의 구분선은 건너뛴다.
+        S("| a | b |\n| - | - |\n«»| 1 | 2 |", "| a | b |\n| - | - |\n| 1 | 2 |\n| | |  |");
+        S("«»| a | b |\n| - | - |", "| a | b |\n| - | - |\n| | |  |");
+    }
+
+    static void OutlineAddAbove()
+    {
+        void A(string input, string expected) => O(input, Outline.AddAbove, expected);
+
+        A("- a|", "- |\n- a");
+        A("1. a|", "1. |\n2. a");
+        A("  - a\n  - b|", "  - a\n  - |\n  - b");
+        A("- [ ] a|", "- [ ] |\n- [ ] a");
+        A("# A\n\nbo|dy", "# |\n\n# A\n\nbody");
+        A("x\n\n## A|", "x\n\n## |\n\n## A");
+        A("x\n## A|", "x\n\n## |\n\n## A");
+        A("pre|", "# |\n\npre");
+        A("|", "# |");
+        A("| a |\n| - |\n«»| 1 |", "| a |\n| - |\n| | |\n| 1 |");
+        A("- a\n  te|xt", "- |\n- a\n  text");
+        A("- a\n\n- b|", "- a\n\n- |\n\n- b");
+        A("- a|\n\n- b", "- |\n\n- a\n\n- b");
+        A("1. a\n\n2. b|", "1. a\n\n2. |\n\n3. b");
+    }
+
+    static void OutlineAddSubheading()
+    {
+        void N(string input, string expected) => O(input, Outline.AddSubheading, expected);
+
+        N("# A|\nbody\n\n# B", "# A\nbody\n\n## |\n\n# B");
+        N("# A|\n## C", "# A\n## C\n\n## |");
+        N("# A\nbo|dy", "# A\nbody\n\n## |");
+        N("###### A|", "###### A\n\n###### |");
+        N("pre|", "pre\n\n# |");
+        N("- a|\n- b", "- a\n  - |\n- b");
+        N("1. a|", "1. a\n   1. |");
+        N("- a|\n  - b", "- a\n  - |\n  - b");
+    }
+
+    static void OutlineCheckbox()
+    {
+        void C(string input, string expected) => O(input, Outline.AddCheckboxItem, expected);
+
+        C("- a|", "- a\n- [ ] |");
+        C("1. a|", "1. a\n2. [ ] |");
+        C("text|", "text\n- [ ] |");
+        C("|", "- [ ] |");
+        C("- a|\n  - b", "- a\n  - b\n- [ ] |");
+        C("- a\n  te|xt", "- a\n  text\n- [ ] |");
+        C("- a|\n\n- b", "- a\n\n- [ ] |\n\n- b");
+
+        void X(string input, string expected) => O(input, editor => Outline.ToggleCheckbox(editor), expected);
+
+        X("- [ ] a|", "- [x] a|");
+        X("- [x] a|", "- [ ] a|");
+        X("- [X] a|", "- [ ] a|");
+        X("- [ ] |", "- [x] |");
+        X("- a|", "- [ ] a|");
+        X("a|", "- [ ] a|");
+        X("|", "- [ ] |");
+        X("  1. a|", "  1. [ ] a|");
+        X("# a|", "# a|");
+        X("```\n- [ ] a|\n```", "```\n- [ ] a|\n```");
+        X("«- [ ] a\n- [x] b»", "|- [x] a\n- [x] b");
+        X("«- [x] a\n- [ ] b»", "|- [ ] a\n- [ ] b");
+        X("«- [ ] a\n\nb»", "|- [x] a\n\n- [ ] b");
+        Check("new empty checkbox item is reported", Outline.ToggleCheckbox(MakeEditor("|")));
+        Check("existing line is not a new empty checkbox item", !Outline.ToggleCheckbox(MakeEditor("a|")));
+    }
+
+    static void OutlineMove()
+    {
+        void M(string input, int direction, string expected) =>
+            O(input, editor => Check($"moved {Show(input)}", Outline.Move(editor, direction)), expected);
+
+        void Refused(string input, int direction)
+        {
+            var editor = MakeEditor(input);
+            var original = editor.Text;
+            Check($"refused move {Show(input)}", !Outline.Move(editor, direction));
+            Check($"refused move keeps text {Show(input)}", editor.Text, original);
+        }
+
+        // 제목: 구역 전체를 같은 단계의 앞뒤 구역과 맞바꾼다.
+        M("# A|\na\n\n# B\nb", 1, "# B\nb\n\n# A|\na");
+        M("# A\na\n\n# B|\nb", -1, "# B|\nb\n\n# A\na");
+        M("# A|\n## S\n\n# B\n", 1, "# B\n\n# A|\n## S\n");
+        M("# A\n## x\n# B|", -1, "# B|\n# A\n## x");
+        M("# P\n## A|\n## B\n# Q", 1, "# P\n## B\n## A|\n# Q");
+        M("# A|\n```\n# code\n```\n# B", 1, "# B\n# A|\n```\n# code\n```");
+        M("## |A\n\n## B", 1, "## B\n\n## |A");
+        Refused("# P\n## A|\n# Q", 1);
+        Refused("# P\n## A|", -1);
+        Refused("# A|", 1);
+        Refused("# A|", -1);
+        Refused("pre\n\n# A|\n\n# B\n\n# C\n\n## D", -1);
+
+        // 목록: 하위 항목까지 함께 옮기고 번호를 다시 매긴다.
+        M("- a|\n- b", 1, "- b\n- a|");
+        M("- a\n- b|", -1, "- b|\n- a");
+        M("- a|\n  - x\n- b", 1, "- b\n- a|\n  - x");
+        M("- a\n  - x\n- b|", -1, "- b|\n- a\n  - x");
+        M("- a\n  - x|\n  - y\n- b", 1, "- a\n  - y\n  - x|\n- b");
+        M("1. a|\n2. b", 1, "1. b\n2. a|");
+        M("3. a\n4. b|", -1, "3. b|\n4. a");
+        M("- a|\n\n- b", 1, "- b\n\n- a|");
+        Refused("- a\n  - x|\n- b", 1);
+        Refused("- a\n  - x|\n- b", -1);
+        Refused("- a|", 1);
+
+        // 일반 글: 빈 줄로 나뉜 문단끼리 맞바꾸고, 제목은 넘어가지 않는다.
+        M("a\n\nb|", -1, "b|\n\na");
+        M("a|\n\nb", 1, "b\n\na|");
+        M("a\nb|\n\nc", 1, "c\n\na\nb|");
+        M("- x\n- y\n\nb|", -1, "b|\n\n- x\n- y");
+        M("# H\n\na|\n\nb", 1, "# H\n\nb\n\na|");
+        Refused("# H\n\na|", -1);
+        Refused("a|\n\n# H", 1);
+        Refused("a\n|\nb", 1);
+
+        // 표는 행을, 코드 블록은 줄을 옮긴다. 머리글과 구분선은 넘어가지 않는다.
+        M("| h |\n| - |\n| 1 |\n«»| 2 |", -1, "| h |\n| - |\n|| 2 |\n| 1 |");
+        Refused("| h |\n| - |\n«»| 1 |", -1);
+        Refused("«»| h |\n| - |", 1);
+        M("```\na|\nb\n```", 1, "```\nb\na|\n```");
+        Refused("```\na|\n```", 1);
+        M("a\n\n```|\nx\n```", -1, "```|\nx\n```\n\na");
+
+        // 여러 줄을 고르면 그 줄들을 옮긴다.
+        M("«a\nb»\nc", 1, "c\n|a\nb");
+
+        void L(string input, int direction, string expected) =>
+            O(input, editor => Check($"line moved {Show(input)}", Outline.MoveLines(editor, direction)), expected);
+
+        L("a|\nb", 1, "b\na|");
+        L("a\nb|", -1, "b|\na");
+        L("# A|\nb\n# C", 1, "b\n# A|\n# C");
+        L("a\n«b\n»c", 1, "a\nc\n|b");
+        L("a\n«b\n»c", -1, "|b\na\nc");
+        Check("first line cannot go up", !Outline.MoveLines(MakeEditor("a|\nb"), -1));
+        Check("last line cannot go down", !Outline.MoveLines(MakeEditor("a\nb|"), 1));
+    }
+
+    static void OutlineAddHeading()
+    {
+        void H(string input, string expected) => O(input, Outline.AddHeading, expected);
+
+        H("# A|\nbody\n\n# B", "# A\nbody\n\n# |\n\n# B");
+        H("# A\n## B|\ntext\n## C\n# D", "# A\n## B\ntext\n\n## |\n\n## C\n# D");
+        H("# A|\n## sub\ntext", "# A\n## sub\ntext\n\n# |");
+        H("preamble|", "preamble\n\n# |");
+        H("|", "# |");
+        H("pre|\n\n# A", "pre\n\n# |\n\n# A");
+        H("# A|\n```\n# not heading\n```\ntext", "# A\n```\n# not heading\n```\ntext\n\n# |");
+        H("# A\n- x|\n- y", "# A\n- x\n- y\n\n# |");
+        H("# A|\n\n", "# A\n\n# |\n\n");
+    }
+
+    static void OutlineToggleListItem()
+    {
+        void L(string input, string expected) => O(input, editor => Outline.ToggleListItem(editor), expected);
+
+        L("abc|", "- abc|");
+        L("- abc|", "abc|");
+        L("|", "- |");
+        L("  abc|", "  - abc|");
+        L("## Head|", "- Head|");
+        L("1. abc|", "abc|");
+        L("«a\nb\n\nc»", "|- a\n- b\n\n- c");
+        L("«- a\n- b»", "|a\nb");
+        L("«a\nb\n»c", "|- a\n- b\nc");
+        L("```\n«x\n```»", "```\n|x\n```");
+        Check("new empty item is reported", Outline.ToggleListItem(MakeEditor("|")));
+        Check("existing line is not a new empty item", !Outline.ToggleListItem(MakeEditor("a|")));
+    }
+
+    static void OutlineToggleHeading()
+    {
+        void T(string input, string expected) => O(input, editor => Outline.ToggleHeading(editor), expected);
+
+        T("abc|", "# abc|");
+        T("a|bc", "# a|bc");
+        T("# abc|", "abc|");
+        T("### a|bc", "a|bc");
+        T("# |", "|");
+        T("|", "# |");
+        T("  abc|", "# abc|");
+        T("- abc|", "# abc|");
+        T("  - abc|", "# abc|");
+        T("1. abc|", "# abc|");
+        T("# A\n\nb|c", "# A\n\n## b|c");
+        T("## A\n\nb|c", "## A\n\n### b|c");
+        T("###### A\nb|", "###### A\n###### b|");
+        T("# A\n## B\n# C\nd|", "# A\n## B\n# C\n## d|");
+        T("«a\nb\n\nc»", "|# a\n# b\n\n# c");
+        T("«a\nb\n»c", "|# a\n# b\nc");
+        T("«# a\nb\n## c»", "|a\nb\nc");
+        T("«- a\nb\n- c»", "|# a\nb\n# c");
+        T("«a\n- b\n# c»", "|# a\n- b\n# c");
+        T("```\n# x|\n```", "```\n# x|\n```");
+        T("```\nx|\n```", "```\nx|\n```");
+        T("```\n# code\n```\nx|", "```\n# code\n```\n# x|");
+        Check("new empty heading is reported", Outline.ToggleHeading(MakeEditor("|")));
+        Check("existing line is not a new empty heading", !Outline.ToggleHeading(MakeEditor("a|")));
+    }
+
+    static void OutlineChangeLevel()
+    {
+        void Change(string input, int delta, bool children, string expected) =>
+            O(input, editor => Outline.ChangeLevel(editor, delta, children), expected);
+
+        void Refused(string input, int delta, bool children)
+        {
+            var editor = MakeEditor(input);
+            var original = editor.Text;
+            Check($"refused {Show(input)}", !Outline.ChangeLevel(editor, delta, children));
+            Check($"refused keeps text {Show(input)}", editor.Text, original);
+        }
+
+        Change("## A|", 1, false, "### A|");
+        Change("## A|", -1, false, "# A|");
+        Refused("# A|", -1, false);
+        Refused("###### A|", 1, false);
+        Change("# A|\n## B\ntext\n# C", 1, true, "## A|\n### B\ntext\n# C");
+        Change("# A|\n## B", 1, false, "## A|\n## B");
+        Refused("# A|\n###### B", 1, true);
+        Change("# A|\n```\n# x\n```\n## B", 1, true, "## A|\n```\n# x\n```\n### B");
+        Change("## A|\n- x\n  - y", 1, true, "### A|\n- x\n  - y");
+
+        Change("- a\n- b|", 1, false, "- a\n  - b|");
+        Refused("- a|", 1, false);
+        Change("- a\n  - b|", -1, false, "- a\n- b|");
+        Refused("- a|", -1, false);
+        Change("- a\n- b|\n  - c", 1, false, "- a\n  - b|\n  - c");
+        Change("- a\n- b|\n  - c", 1, true, "- a\n  - b|\n    - c");
+        Change("- a\n  - b|\n    - c", -1, true, "- a\n- b|\n  - c");
+        Change("- a\n\n- b|", 1, false, "- a\n\n  - b|");
+        Change("1. a\n2. b|\n3. c", 1, false, "1. a\n   1. b|\n2. c");
+        Change("1. a\n   1. b|\n2. c", -1, false, "1. a\n2. b|\n3. c");
+        Change("1. a\n   1. b|\n   2. c", -1, false, "1. a\n2. b|\n   1. c");
+        Refused("abc|", 1, false);
+        Change("«# A\n# B»", 1, false, "|## A\n## B");
+        Change("- a\n«- b\n- c»", 1, false, "- a\n|  - b\n  - c");
+
+        O("abc|", editor => Outline.ShiftLines(editor, 0, 0, 1), "  abc|");
+        O("  abc|", editor => Outline.ShiftLines(editor, 0, 0, -1), "abc|");
+    }
+
+    // 키를 넣고 글과 커서를 확인한다. Insert 모드의 글자는 실제처럼 편집기에 바로 들어간다.
+    static (EditorBuffer Editor, VimMode Vim, FakeHost Host) Run(string input, string keys, FakeHost? host = null)
+    {
+        var editor = MakeEditor(input);
+        var fake = host ?? new FakeHost();
+        var vim = new VimMode(editor, fake);
+        Feed(editor, vim, keys);
+        return (editor, vim, fake);
+    }
+
+    static void Feed(EditorBuffer editor, VimMode vim, string keys)
+    {
+        foreach (var c in keys)
+        {
+            if (vim.State == VimState.Insert && c != VimMode.EscapeKey)
+            {
+                var typed = c == '\n' ? Environment.NewLine : c.ToString();
+                var at = editor.SelectionStart;
+                editor.SelectedText = typed;
+                editor.Select(at + typed.Length, 0);
+            }
+            else
+            {
+                vim.Process(c);
+            }
+        }
+    }
+
+    static string Result(EditorBuffer editor, VimMode vim) =>
+        Marked(editor, vim.State == VimState.Insert ? editor.SelectionStart : vim.Cursor);
+
+    static void V(string input, string keys, string expected)
+    {
+        var (editor, vim, _) = Run(input, keys);
+        Check($"vim {Show(input)} + {Show(keys)}", Result(editor, vim), expected);
+    }
+
+    static void VimMotions()
+    {
+        V("a|bc", "h", "|abc");
+        V("a|bc", "l", "ab|c");
+        V("ab|c", "l", "ab|c");
+        V("|abc", "h", "|abc");
+        V("|abcd", "2l", "ab|cd");
+        V("ab|cd\nx\nefgh", "j", "abcd\n|x\nefgh");
+        V("ab|cd\nx\nefgh", "jj", "abcd\nx\nef|gh");
+        V("a\nb|c", "k", "|a\nbc");
+        V("|a", "k", "|a");
+        V("|a\nb\nc", "5j", "a\nb\n|c");
+        V("|abc\nlonger", "$j", "abc\nlonge|r");
+        V("|abc", "$", "ab|c");
+        V("  a|b", "0", "|  ab");
+        V("  a|b", "^", "  |ab");
+        V("|one two", "w", "one |two");
+        V("one |two", "w", "one tw|o");
+        V("|a b c d", "3w", "a b c |d");
+        V("one tw|o", "b", "one |two");
+        V("one |two", "b", "|one two");
+        V("|one two", "e", "on|e two");
+        V("|one two", "ee", "one tw|o");
+        V("|foo.bar", "w", "foo|.bar");
+        V("|foo.bar baz", "W", "foo.bar |baz");
+        V("foo.bar |baz", "B", "|foo.bar baz");
+        V("|foo.bar baz", "E", "foo.ba|r baz");
+        V("|가나 다라", "w", "가나 |다라");
+        V("|가나 다라", "e", "가|나 다라");
+        V("가나 다|라", "b", "가나 |다라");
+        V("|a\n\nb", "w", "a\n|\nb");
+        V("|a\n\nb", "ww", "a\n\n|b");
+        V("a\n\n|b", "b", "a\n|\nb");
+        V("a\nb\n|c", "gg", "|a\nb\nc");
+        V("|a\nb\nc", "G", "a\nb\n|c");
+        V("|a\nb\nc", "2G", "a\n|b\nc");
+        V("|a\nb\nc", "3gg", "a\nb\n|c");
+        V("|a\nb\n\nc", "}", "a\nb\n|\nc");
+        V("a\n\n|c", "{", "a\n|\nc");
+        V("|a,b,c", "f,", "a|,b,c");
+        V("|a,b,c", "f,;", "a,b|,c");
+        V("|a,b,c", "f,;,", "a|,b,c");
+        V("|a,b,c", "2f,", "a,b|,c");
+        V("|xa,b", "t,", "x|a,b");
+        V("|xa,b,c", "t,;", "xa,|b,c");
+        V("a,b|,c", "F,", "a|,b,c");
+        V("a,b|,c", "T,", "a,|b,c");
+        V("|abc", "fz", "|abc");
+        V("|a\n  b", "\r", "a\n  |b");
+        V("a\n  |b", "-", "|a\n  b");
+        V("|a\r\nb\r\nc", "j", "a\n|b\nc");
+        V("a\r\n|b\r\nc", "$", "a\n|b\nc");
+        V("ab\r\n|cd", "k", "|ab\ncd");
+    }
+
+    static void VimInsert()
+    {
+        V("a|b", $"iX{E}", "a|Xb");
+        V("a|b", $"aX{E}", "ab|X");
+        V("  a|b", $"AX{E}", "  ab|X");
+        V("  a|b", $"IX{E}", "  |Xab");
+        V("## a|b", $"IX{E}", "## |Xab");
+        V("  - a|b", $"IX{E}", "  - |Xab");
+        V("- [ ] a|b", $"IX{E}", "- [ ] |Xab");
+        V("1. a|b", $"IX{E}", "1. |Xab");
+        V("  a|b\nc", $"oX{E}", "  ab\n  |X\nc");
+        V("  a|b", $"OX{E}", "  |X\n  ab");
+        V("|ab", $"i{E}", "|ab");
+        V("a|b", $"i{E}", "|ab");
+        V("|", $"ihi{E}", "h|i");
+        V("|", "i", "|");
+
+        var (_, vim, _) = Run("|a", "i");
+        Check("i enters insert", vim.ModeLabel, "INSERT");
+        vim.Process(VimMode.EscapeKey);
+        Check("esc leaves insert", vim.ModeLabel, "NORMAL");
+    }
+
+    static void VimDelete()
+    {
+        V("a|bc", "x", "a|c");
+        V("ab|c", "x", "a|b");
+        V("|abcd", "3x", "|d");
+        V("ab|c", "X", "a|c");
+        V("|", "x", "|");
+        V("one |two three", "dw", "one |three");
+        V("|a b c d", "2dw", "|c d");
+        V("|a b c d", "d2w", "|c d");
+        V("|a b c d e", "2d2w", "|e");
+        V("one |two\nthree", "dw", "one| \nthree");
+        V("one tw|o", "db", "one |o");
+        V("|one two", "de", "| two");
+        V("one |two", "D", "one| ");
+        V("one |two", "d$", "one| ");
+        V("one |two", "d0", "|two");
+        V("a\n|b\nc", "dd", "a\n|c");
+        V("a\n|b", "dd", "|a");
+        V("|a", "dd", "|");
+        V("|a\nb\nc", "2dd", "|c");
+        V("|a\nb\nc", "dj", "|c");
+        V("a\n|b\nc", "dk", "|c");
+        V("a\n|b\nc", "dG", "|a");
+        V("a\n|b\nc", "dgg", "|c");
+        V("|a\nb\n\nc", "d}", "|\nc");
+        V("a|b\nc\n\nd", "d}", "|a\n\nd");
+        V("|a,b", "df,", "|b");
+        V("|a,b", "dt,", "|,b");
+        V("one t|wo three", "diw", "one | three");
+        V("one t|wo three", "daw", "one |three");
+        V("one t|wo", "daw", "on|e");
+        V("say \"he|llo\" now", "di\"", "say \"|\" now");
+        V("say \"he|llo\" now", "da\"", "say | now");
+        V("f(a|,b)x", "di(", "f(|)x");
+        V("f(a|,b)x", "da(", "f|x");
+        V("f(a,(b|)c)", "dib", "f(a,(|)c)");
+        V("a\r\n|b\r\nc", "dd", "a\n|c");
+        V("a\r\n|b", "dd", "|a");
+        V("|ab", $"d{E}x", "|b");
+        V("|ab", "dzx", "|b");
+    }
+
+    static void VimChange()
+    {
+        V("|one two", $"cwX{E}", "|X two");
+        V("|one two", $"cWX{E}", "|X two");
+        V("|a b c", $"c2wX{E}", "|X c");
+        V("one| two", $"cwX{E}", "one|Xtwo");
+        V("one t|wo three", $"ciwX{E}", "one |X three");
+        V("  a|b\nc", $"ccX{E}", "  |X\nc");
+        V("a|bc", $"CX{E}", "a|X");
+        V("a|bc", $"sX{E}", "a|Xc");
+        V("  a|b", $"SX{E}", "  |X");
+        V("say \"he|llo\"", $"ci\"X{E}", "say \"|X\"");
+        V("say \"|\" x", $"ci\"X{E}", "say \"|X\" x");
+        V("|abc", "cw", "|");
+    }
+
+    static void VimYankAndPaste()
+    {
+        V("|a\nb", "yyp", "a\n|a\nb");
+        V("|a", "yyP", "|a\na");
+        V("|one two", "ywP", "one| one two");
+        V("|a\nb", "ddp", "b\n|a");
+        V("|ab", "xp", "b|a");
+        V("|a", "yl3p", "aaa|a");
+        V("|a", "yy2p", "a\n|a\na");
+        V("a\nb|c", "yyk", "|a\nbc");
+        V("a\n|b", "ykk", "|a\nb");
+        V("|ab\ncd", "yjG", "ab\n|cd");
+
+        // y는 클립보드에도 쓰고, 지운 글은 클립보드를 덮어쓰지 않는다.
+        var host = new FakeHost { Clipboard = "before" };
+        var (editor, vim, _) = Run("|one\ntwo", "dd", host);
+        Check("delete leaves clipboard", host.Clipboard ?? "", "before");
+        Feed(editor, vim, "p");
+        Check("delete then paste uses the deleted line", Result(editor, vim), "two\n|one");
+        Feed(editor, vim, "yy");
+        Check("yank writes clipboard", (host.Clipboard ?? "").Replace("\r\n", "\n"), "one\n");
+
+        // 다른 프로그램에서 복사한 글은 p가 가져온다.
+        host = new FakeHost();
+        (editor, vim, _) = Run("|ab", "yl", host);
+        host.Clipboard = "XYZ";
+        Feed(editor, vim, "p");
+        Check("paste picks up outside copy", Result(editor, vim), "aXY|Zb");
+        host.Clipboard = "L1\r\n";
+        Feed(editor, vim, "p");
+        Check("outside copy ending in a newline pastes as a line", Result(editor, vim), "aXYZb\n|L1");
+    }
+
+    static void VimOtherEdits()
+    {
+        V("a|b\n  c\nd", "J", "ab| c\nd");
+        V("|a\nb\nc", "3J", "a b| c");
+        V("|a", "J", "|a");
+        V("|a \nb", "J", "a |b");
+        V("|a\n\nb", "J", "|a\nb");
+        V("a|bc", "rX", "a|Xc");
+        V("|abc", "2rX", "X|Xc");
+        V("|ab", "3rX", "|ab");
+        V("|ab", "~", "A|b");
+        V("|abc", "x", "|bc");
+        V("|abc", "xu", "|abc");
+        V("|abc", $"xu{CtrlR}", "|bc");
+        V("|abc", "xxu", "|bc");
+        V("|abc", "xx2u", "|abc");
+        V("|abc", "u", "|abc");
+        V("|a\nb", "ddu", "|a\nb");
+    }
+
+    static void VimRepeat()
+    {
+        V("|abcd", "x.", "|cd");
+        V("|abcdef", "2x.", "|ef");
+        V("|one two three", "dw.", "|three");
+        V("|a\nb\nc", "dd.", "|c");
+        V("|foo bar", $"ciwX{E}w.", "X |X");
+        V("|a", $"AX{E}.", "aX|X");
+        V("|a b", $"iX{E}ww.", "Xa |Xb");
+        V("|a\nb", $"oX{E}.", "a\nX\n|X\nb");
+        V("|abcd", "x2.", "|d");
+        V("|abc", ".", "|abc");
+        V("|ab cd", $"wylb.", "|ab cd");
+        V("|a\nb", ">>j.", "  a\n  |b");
+    }
+
+    static void VimVisual()
+    {
+        V("|abc", "vld", "|c");
+        V("|abc", "v$d", "|");
+        V("a\n|b\nc", "Vd", "a\n|c");
+        V("|a\nb\nc", "Vjd", "|c");
+        V("a|b\ncd", "vjd", "|a");
+        V("one t|wo x", "viwd", "one | x");
+        V("|abc", $"vlcX{E}", "|Xc");
+        V("|abc", $"Vc{E}", "|");
+        V("|abc", $"vl{E}", "a|bc");
+        V("a|b", "vv", "a|b");
+        V("## a|", "V>", "|### a");
+        V("|a\nb", "Vj>", "  |a\n  b");
+        V("|ab cd", "ywwviwp", "ab |ab ");
+        V("ab|cd", "vloh", "a|bcd");
+
+        var (editor, vim, _) = Run("|abc\nd", "vl");
+        Check("visual selects under the cursor", editor.SelectedText, "ab");
+        Check("visual mode label", vim.ModeLabel, "VISUAL");
+        Feed(editor, vim, "V");
+        Check("line visual selects the line break too", editor.SelectedText.Replace("\r\n", "\n"), "abc\n");
+        Check("line visual mode label", vim.ModeLabel, "V-LINE");
+        Feed(editor, vim, "y");
+        Check("visual yank returns to normal", vim.ModeLabel, "NORMAL");
+        Feed(editor, vim, "P");
+        Check("line visual yank pastes as a line", Result(editor, vim), "|abc\nabc\nd");
+
+        (editor, vim, _) = Run("|abc", "vl");
+        Feed(editor, vim, "o");
+        Check("o swaps the selection ends", vim.Cursor.ToString(), "0");
+        Feed(editor, vim, $"{E}");
+        Check("esc collapses the selection", editor.SelectionLength.ToString(), "0");
+    }
+
+    static void VimShift()
+    {
+        V("## a|", ">>", "|### a");
+        V("## a|", "<<", "|# a");
+        V("# a|", "<<", "|# a");
+        V("- a\n- |b", ">>", "- a\n  |- b");
+        V("- a\n  - |b", "<<", "- a\n|- b");
+        V("a|b", ">>", "  |ab");
+        V("  a|b", "<<", "|ab");
+        V("|a\nb", "2>>", "  |a\n  b");
+        V("|a\nb", ">j", "  |a\n  b");
+        V("  a|b", "<<u", "  a|b");
+    }
+
+    static void VimLeader()
+    {
+        V("ab|c", " h", "# ab|c");
+        V("# ab|c", " h", "ab|c");
+        V("ab|c", " mh", "# ab|c");
+        V("ab|c", " h h", "ab|c");
+        V("ab|c", " i", "- ab|c");
+        V("- ab|c", " i", "ab|c");
+        V("- ab|c", " h", "# ab|c");
+        V("# A\n\nb|c", " h", "# A\n\n## b|c");
+        V("|", " h", "# |");
+        V("|", $" hX{E}", "# |X");
+        V("|", $" iX{E}", "- |X");
+        V("|a\nb", "Vj h", "|# a\n# b");
+        V("|a\nb", "Vj i", "|- a\n- b");
+        V("a|b", "v h", "# a|b");
+        V("|a\nb", " hj.", "# a\n## |b");
+        V("|a\nb", $"Vj h{E}", "|# a\n# b");
+        V("ab|c", " hu", "ab|c");
+
+        // 다른 키나 Esc를 누르면 아무 일 없이 끝나고, 다음 키는 평소처럼 동작한다.
+        V("|ab", " zx", "|b");
+        V("|ab", $" {E}x", "|b");
+        V("|ab", "d x", "|b");
+
+        // Space를 글자로 받는 명령은 그대로 동작한다.
+        V("|ab", "r ", "| b");
+        V("|a b", "f ", "a| b");
+
+        // Doom Emacs의 SPC m 키: 체크박스와 구역 명령.
+        V("- a|b", " x", "- [ ] a|b");
+        V("- [ ] a|b", " x", "- [x] a|b");
+        V("- [ ] a|b", " mx", "- [x] a|b");
+        V("|", $" xhi{E}", "- [ ] h|i");
+        V("ab|c", " *", "# ab|c");
+        V("|a\nb", "Vj x", "|- [ ] a\n- [ ] b");
+        V("# A\nx|\n\n# B\ny", " sj", "# B\ny\n\n|# A\nx");
+        V("# A\nx\n\n# B\ny|", " sk", "|# B\ny\n\n# A\nx");
+        V("# A\nx\n\n# B\ny|", " msk", "|# B\ny\n\n# A\nx");
+        V("# A\nx|", " sl", "|## A\nx");
+        V("## A\n### B\nx|", " sh", "## A\n|## B\nx");
+        V("# A\nx|\n\n# B", " sd", "|# B");
+        V("# A\nx|\n\n# B", " sdp", "# B\n|# A\nx\n");
+        V("# A\nx|\n\n# B", " syG", "# A\nx\n\n|# B");
+        V("# A\nx|\n\n# B", " syGp", "# A\nx\n\n# B\n|# A\nx");
+        V("# A\nx|\n\n# B\n\n# C", " sj", "# B\n\n|# A\nx\n\n# C");
+        V("# A|\n# B\n# C", " sj.", "# B\n# C\n|# A");
+        V("a|b", " sd", "a|b");
+        V("# A|", " sz", "# |A");
+
+        var (sectionEditor, sectionVim, _) = Run("a|b", " sd");
+        Check("section commands need a heading", sectionVim.Message.Length > 0);
+        (sectionEditor, sectionVim, _) = Run("# A|", " s");
+        Check("space s shows the section choices", sectionVim.PendingKeys, "SPC s");
+        Check("space s waits for a section key", sectionVim.WaitingFor ?? "", "Space s");
+        (sectionEditor, sectionVim, _) = Run("# A|", " sj");
+        Check("a section that cannot move says so", sectionVim.Message.Length > 0);
+
+        var (editor, vim, _) = Run("|a", " ");
+        Check("space waits for the next key", vim.PendingKeys, "SPC");
+        Check("space waits for a leader key", vim.WaitingFor ?? "", "Space");
+        Feed(editor, vim, "m");
+        Check("m keeps waiting", vim.PendingKeys, "SPC m");
+        Feed(editor, vim, "z");
+        Check("unknown key clears the wait", vim.PendingKeys, "");
+        Check("unknown key says so", vim.Message.Contains("SPC z"));
+        Check("unknown key changes nothing", Result(editor, vim), "|a");
+    }
+
+    static void VimHeadingMotions()
+    {
+        // Doom Emacs의 ]h, [h: 같은 단계의 다음·이전 제목.
+        V("|# A\nx\n# B", "]h", "# A\nx\n|# B");
+        V("# A\nx\n|# B", "[h", "|# A\nx\n# B");
+        V("# A\nx|\n## S\n# B", "]h", "# A\nx\n## S\n|# B");
+        V("# A\nx|\n## S\n# B", "[h", "|# A\nx\n## S\n# B");
+        V("# P\n|## A\n# Q", "]h", "# P\n|## A\n# Q");
+        V("# P\n## A\n|## B", "[h", "# P\n|## A\n## B");
+        V("|# A\n# B\n# C", "2]h", "# A\n# B\n|# C");
+
+        // ]], [[: 단계와 상관없이 다음·이전 제목.
+        V("|# A\n## S", "]]", "# A\n|## S");
+        V("# A\n## S\nx|", "[[", "# A\n|## S\nx");
+        V("|x\n# A", "]]", "x\n|# A");
+        V("|# A\n```\n# code\n```\n# B", "]]", "# A\n```\n# code\n```\n|# B");
+
+        // gh: 커서가 속한 제목, 제목 위면 상위 제목.
+        V("# A\n## S\nx|", "gh", "# A\n|## S\nx");
+        V("# A\n|## S", "gh", "|# A\n## S");
+        V("|# A", "gh", "|# A");
+        V("a|b", "gh", "a|b");
+
+        // 연산자와 함께.
+        V("|# A\nx\n# B", "d]h", "|# B");
+        V("|# A\n## S\nx", "d]]", "|## S\nx");
+        V("|a\nb\n# H", "v]]d", "| H");
+
+        // Doom Emacs의 ] SPC, [ SPC: 커서는 그대로 두고 빈 줄만 넣는다.
+        V("a|b", "] ", "a|b\n");
+        V("a|b", "[ ", "\na|b");
+        V("a|b\nc", "2] ", "a|b\n\n\nc");
+        V("a|b", "[ u", "a|b");
+    }
+
+    static void VimLineObjects()
+    {
+        // ip, ap: 문단.
+        V("a\nb|\n\nc", "dip", "|\nc");
+        V("a\nb|\n\nc", "dap", "|c");
+        V("c\n\na|", "dap", "|c");
+        V("a\n|\n\nb", "dip", "a\n|b");
+        V("a|\nb\n\nc", "yipGp", "a\nb\n\nc\n|a\nb");
+        V("a|\nb\n\nc", $"cipX{E}", "|X\n\nc");
+        V("a|\nb\n\nc", "vipd", "|\nc");
+
+        // aR, iR: evil-org의 구역. aR은 제목까지, iR은 본문만.
+        V("# A\nx|\n\n# B", "daR", "|# B");
+        V("# A\nx|\ny\n\n# B", "diR", "# A\n|\n# B");
+        V("# A\n## S\nx|\n\n# B", "daR", "# A\n|# B");
+        V("# A\n## S\n\n# B|", "daR", "# A\n## S\n|");
+        V("# A|", "diR", "# |A");
+        V("x|", "daR", "|x");
+        V("# A\nx|\n\n# B", "yaRG", "# A\nx\n\n|# B");
+        V("# A\nx|", "vaRd", "|");
+
+        var (editor, vim, _) = Run("# A\nx|\n\n# B", "vaR");
+        Check("vaR selects whole lines", vim.ModeLabel, "V-LINE");
+        Check("vaR selects the section", editor.SelectedText.Replace("\r\n", "\n"), "# A\nx\n\n");
+    }
+
+    static void VimSearch()
+    {
+        void Search(string input, char prompt, string pattern, string keys, string expected)
+        {
+            var editor = MakeEditor(input);
+            var vim = new VimMode(editor, new FakeHost());
+            vim.ExecuteCommandLine(prompt, pattern);
+            Feed(editor, vim, keys);
+            Check($"search {Show(input)} {prompt}{pattern} {Show(keys)}", Result(editor, vim), expected);
+        }
+
+        Search("|one two one two", '/', "two", "", "one |two one two");
+        Search("|one two one two", '/', "two", "n", "one two one |two");
+        Search("|one two one two", '/', "two", "nn", "one |two one two");
+        Search("|one two one two", '/', "two", "nN", "one |two one two");
+        Search("one two |x", '?', "one", "", "|one two x");
+        Search("|one two", '?', "two", "", "one |two");
+        Search("|가나 다라", '/', "다라", "", "가나 |다라");
+        Search("|ab AB", '/', "AB", "", "ab |AB");
+        Search("|xx ab", '/', "AB", "", "|xx ab");
+        Search("|AB ab", '/', "ab", "", "AB |ab");
+        Search("|a x b x", '/', "x", "dn", "a |x");
+        Search("|abc", '/', "zzz", "", "|abc");
+
+        var editorForMessage = MakeEditor("|abc");
+        var vimForMessage = new VimMode(editorForMessage, new FakeHost());
+        vimForMessage.ExecuteCommandLine('/', "zzz");
+        Check("not found message", vimForMessage.Message.Contains("zzz"));
+        vimForMessage.Process('n');
+        Check("n keeps the cursor when nothing matches", vimForMessage.Cursor.ToString(), "0");
+    }
+
+    static void VimCommandLine()
+    {
+        FakeHost Ex(string command, bool dirty = false, bool saveResult = true)
+        {
+            var host = new FakeHost { Dirty = dirty, SaveResult = saveResult };
+            var vim = new VimMode(MakeEditor("|a"), host);
+            vim.ExecuteCommandLine(':', command);
+            return host;
+        }
+
+        Check(":w saves", Ex("w").Saves == 1);
+        Check(":w does not close", !Ex("w").Closed);
+        Check(":wq saves and closes", Ex("wq") is { Saves: 1, Closed: true, Discarded: false });
+        Check(":wq stays open if the save was cancelled", Ex("wq", saveResult: false) is { Closed: false });
+        Check(":x on a clean document only closes", Ex("x") is { Saves: 0, Closed: true });
+        Check(":x on a changed document saves", Ex("x", dirty: true) is { Saves: 1, Closed: true });
+        Check(":q on a clean document closes", Ex("q") is { Closed: true });
+        Check(":q on a changed document stays", Ex("q", dirty: true) is { Closed: false });
+        Check(":q! discards", Ex("q!", dirty: true) is { Closed: true, Discarded: true });
+
+        var (_, _, host) = Run("|a", ":");
+        Check(": opens the command line", host.Prompt == ':');
+        (_, _, host) = Run("|a", "/");
+        Check("/ opens the search line", host.Prompt == '/');
+        (_, _, host) = Run("|a", "ZZ");
+        Check("ZZ closes", host.Closed);
+        (_, _, host) = Run("|a", "ZQ", new FakeHost { Dirty = true });
+        Check("ZQ discards", host.Discarded);
+
+        var editor = MakeEditor("|a\nb\nc");
+        var vim = new VimMode(editor, new FakeHost());
+        vim.ExecuteCommandLine(':', "3");
+        Check(":3 goes to the line", Result(editor, vim), "a\nb\n|c");
+        vim.ExecuteCommandLine(':', "nope");
+        Check("unknown command message", vim.Message.Contains("nope"));
+    }
+
+    // 테스트마다 새 폴더를 만들어 쓰고, 끝나면 지운다.
+    static void WithFolder(Action<string> test)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mdpad-logic-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "a.md"), "first");
+            File.WriteAllText(Path.Combine(folder, "b.txt"), "second");
+            File.WriteAllText(Path.Combine(folder, "backup~"), "hidden");
+            Directory.CreateDirectory(Path.Combine(folder, ".git"));
+            Directory.CreateDirectory(Path.Combine(folder, "node_modules"));
+            Directory.CreateDirectory(Path.Combine(folder, "docs", "sub"));
+            File.WriteAllText(Path.Combine(folder, "docs", "one.md"), "one");
+            File.WriteAllText(Path.Combine(folder, "docs", "sub", "two.md"), "two");
+            test(folder);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    static string Rows(FileTree tree) => string.Join(" ", tree.Items.Skip(1).Select(item => new string('-', item.Depth - 1) + item.Name));
+
+    static void Keys(FileSidebar sidebar, string keys)
+    {
+        foreach (var c in keys) sidebar.Process(c);
+    }
+
+    static void SidebarTree()
+    {
+        WithFolder(root =>
+        {
+            var host = new FakeSidebarHost();
+            var sidebar = new FileSidebar(host);
+            var tree = sidebar.Tree;
+            tree.SetRoot(root);
+
+            // 폴더가 먼저 오고, Doom Emacs가 숨기는 것은 보이지 않는다.
+            Check("rows", Rows(tree), "docs a.md b.txt");
+            Check("the first row is the root", tree.Items[0].FullPath, FileTree.Normalize(root));
+
+            Keys(sidebar, "j");
+            Check("j moves down", tree.SelectedItem?.Name ?? "", "docs");
+            Keys(sidebar, "2j");
+            Check("a count moves further", tree.SelectedItem?.Name ?? "", "b.txt");
+            Keys(sidebar, "9j");
+            Check("j stops at the last row", tree.SelectedItem?.Name ?? "", "b.txt");
+            Keys(sidebar, "k");
+            Check("k moves up", tree.SelectedItem?.Name ?? "", "a.md");
+            Keys(sidebar, "gg");
+            Check("gg goes to the top", tree.Selected, 0);
+            Keys(sidebar, "G");
+            Check("G goes to the bottom", tree.SelectedItem?.Name ?? "", "b.txt");
+
+            // 펴기와 접기.
+            Keys(sidebar, "ggjl");
+            Check("l expands a folder", Rows(tree), "docs -sub -one.md a.md b.txt");
+            Check("l stays on the folder", tree.SelectedItem?.Name ?? "", "docs");
+            Keys(sidebar, "l");
+            Check("l again changes nothing", Rows(tree), "docs -sub -one.md a.md b.txt");
+            Keys(sidebar, "h");
+            Check("h collapses an open folder", Rows(tree), "docs a.md b.txt");
+            Keys(sidebar, "h");
+            Check("h on a closed folder goes to the parent", tree.Selected, 0);
+            Keys(sidebar, "h");
+            Check("h at the root stays", tree.Selected, 0);
+            Keys(sidebar, "l");
+            Check("the root stays open", Rows(tree), "docs a.md b.txt");
+            Keys(sidebar, "j\t");
+            Check("Tab opens a folder", Rows(tree), "docs -sub -one.md a.md b.txt");
+            Keys(sidebar, "\t");
+            Check("Tab closes it", Rows(tree), "docs a.md b.txt");
+            Keys(sidebar, "ljj");
+            Check("selection inside the folder", tree.SelectedItem?.Name ?? "", "one.md");
+            Keys(sidebar, "h");
+            Check("h on a file goes to its folder", tree.SelectedItem?.Name ?? "", "docs");
+            Keys(sidebar, "jj");
+            Keys(sidebar, "u");
+            Check("u goes to the parent", tree.SelectedItem?.Name ?? "", "docs");
+            Keys(sidebar, "jjH");
+            Check("H closes the parent", Rows(tree), "docs a.md b.txt");
+            Check("H selects the parent", tree.SelectedItem?.Name ?? "", "docs");
+
+            // 파일 열기.
+            Keys(sidebar, "jl");
+            Check("l opens a file", host.Opened ?? "", Path.Combine(FileTree.Normalize(root), "a.md"));
+            host.OpenProblem = "cannot open";
+            Keys(sidebar, "l");
+            Check("the reason a file did not open is shown", sidebar.Message, "cannot open");
+            host.OpenProblem = null;
+
+            // 닫기와 포커스.
+            Keys(sidebar, "q");
+            Check("q closes", host.Closed);
+            host.Closed = false;
+            Keys(sidebar, " e");
+            Check("Space e closes", host.Closed);
+            host.Closed = false;
+            Keys(sidebar, " op");
+            Check("Space o p closes", host.Closed);
+            sidebar.Process(FileSidebar.EscapeKey);
+            Check("Esc returns to the editor", host.EditorFocuses, 1);
+            sidebar.Process(FileSidebar.CtrlW);
+            Keys(sidebar, "l");
+            Check("Ctrl+W l returns to the editor", host.EditorFocuses, 2);
+
+            // 숨긴 것 보기.
+            Keys(sidebar, "th");
+            Check("th shows hidden entries", Rows(tree).Contains(".git") && Rows(tree).Contains("node_modules") && Rows(tree).Contains("backup~"), Rows(tree));
+            Keys(sidebar, "th");
+            Check("th hides them again", Rows(tree), "docs a.md b.txt");
+
+            // 다른 프로그램이 만든 파일은 새로 고치면 보인다.
+            File.WriteAllText(Path.Combine(root, "c.md"), "");
+            Check("no watching", Rows(tree), "docs a.md b.txt");
+            Keys(sidebar, "gr");
+            Check("gr refreshes", Rows(tree), "docs a.md b.txt c.md");
+            File.Delete(Path.Combine(root, "c.md"));
+            tree.Refresh();
+
+            // 지금 문서를 찾아 펼친다.
+            var two = Path.Combine(root, "docs", "sub", "two.md");
+            tree.Current = two;
+            Check("reveal finds a nested file", tree.Reveal(two));
+            Check("reveal opens the folders", Rows(tree), "docs --sub ---two.md -one.md a.md b.txt".Replace("--sub", "-sub").Replace("---two.md", "--two.md"));
+            Check("reveal selects the file", tree.SelectedItem?.Name ?? "", "two.md");
+            Check("the current document is marked", tree.SelectedItem?.IsCurrent ?? false);
+            Check("a file outside the tree is not found", !tree.Reveal(Path.GetTempPath() + "elsewhere.md"));
+
+            // 맨 위 폴더 바꾸기.
+            var parent = Path.GetDirectoryName(FileTree.Normalize(root))!;
+            sidebar.OnKeyDown(System.Windows.Input.Key.H, System.Windows.Input.ModifierKeys.Alt | System.Windows.Input.ModifierKeys.Shift);
+            Check("Alt+Shift+H goes above the root", tree.Root, parent);
+            Check("the old root stays selected", tree.SelectedItem?.FullPath ?? "", FileTree.Normalize(root));
+            sidebar.OnKeyDown(System.Windows.Input.Key.L, System.Windows.Input.ModifierKeys.Alt | System.Windows.Input.ModifierKeys.Shift);
+            Check("Alt+Shift+L makes a folder the root", tree.Root, FileTree.Normalize(root));
+
+            // 프로젝트 폴더 찾기.
+            Check("the project root is where .git is", FileTree.ProjectRoot(Path.Combine(root, "docs", "sub")), FileTree.Normalize(root));
+            Directory.Delete(Path.Combine(root, ".git"));
+            Check("without .git the folder itself is the root", FileTree.ProjectRoot(Path.Combine(root, "docs")).StartsWith(FileTree.Normalize(Path.Combine(root, "docs")), StringComparison.OrdinalIgnoreCase) || Directory.Exists(Path.Combine(FileTree.ProjectRoot(Path.Combine(root, "docs")), ".git")));
+        });
+    }
+
+    static void SidebarFileManagement()
+    {
+        WithFolder(root =>
+        {
+            var host = new FakeSidebarHost();
+            var sidebar = new FileSidebar(host);
+            var tree = sidebar.Tree;
+            tree.SetRoot(root);
+            string In(params string[] parts) => Path.Combine([FileTree.Normalize(root), .. parts]);
+            void Select(string name) => tree.Reveal(In(name));
+
+            // 새 파일: 고른 줄의 폴더에 만들고, 확장자가 없으면 .md를 붙인다. Doom Emacs처럼 바로 열지는 않는다.
+            Select("a.md");
+            Keys(sidebar, "cf");
+            Check("cf asks for a name", host.PromptInitial ?? "x", "");
+            host.Accept!("new");
+            Check("cf creates an empty file", File.Exists(In("new.md")) && File.ReadAllText(In("new.md")) == "");
+            Check("cf selects the new file", tree.SelectedItem?.Name ?? "", "new.md");
+            Check("cf does not open it", host.Opened is null);
+
+            tree.Reveal(In("docs"));
+            Keys(sidebar, "cf");
+            host.Accept!("inside.txt");
+            Check("cf on a folder creates inside it", File.Exists(In("docs", "inside.txt")));
+            Keys(sidebar, "ggcf");
+            host.Accept!("deep/er/file.md");
+            Check("cf can create folders on the way", File.Exists(In("deep", "er", "file.md")));
+            Check("the new file is visible", tree.SelectedItem?.Name ?? "", "file.md");
+
+            // 있는 파일은 절대 덮어쓰지 않는다.
+            Keys(sidebar, "ggcf");
+            host.Accept!("a.md");
+            Check("cf never overwrites", File.ReadAllText(In("a.md")), "first");
+            Check("cf says it exists", sidebar.Message.Contains("a.md"), sidebar.Message);
+            Keys(sidebar, "ggcf");
+            host.Accept!("a");
+            Check("cf with the extension added never overwrites either", File.ReadAllText(In("a.md")), "first");
+            Keys(sidebar, "ggcf");
+            host.Accept!("bad:name.md");
+            Check("cf refuses a bad name", !File.Exists(In("bad")) && sidebar.Message.Length > 0, sidebar.Message);
+            Keys(sidebar, "ggcf");
+            host.Accept!("   ");
+            Check("cf with nothing does nothing", sidebar.Message, "");
+
+            // 새 폴더.
+            Keys(sidebar, "ggcd");
+            host.Accept!("folder");
+            Check("cd creates a folder", Directory.Exists(In("folder")));
+            Keys(sidebar, "ggcd");
+            host.Accept!("a.md");
+            Check("cd does not replace a file", File.Exists(In("a.md")) && sidebar.Message.Contains("a.md"), sidebar.Message);
+
+            // 이름 바꾸기.
+            Select("new.md");
+            Keys(sidebar, "R");
+            Check("R starts with the name", host.PromptInitial ?? "", "new.md");
+            Check("R selects the name without the extension", host.PromptSelection, 3);
+            host.Accept!("renamed.md");
+            Check("R renames", File.Exists(In("renamed.md")) && !File.Exists(In("new.md")));
+            Check("R follows the file", tree.SelectedItem?.Name ?? "", "renamed.md");
+            Check("R tells the host", host.Moved.Last() == (In("new.md"), In("renamed.md")));
+
+            Keys(sidebar, "R");
+            host.Accept!("a.md");
+            Check("R never overwrites", File.ReadAllText(In("a.md")), "first");
+            Check("R keeps the file when refused", File.Exists(In("renamed.md")));
+            Keys(sidebar, "R");
+            host.Accept!("Renamed.md");
+            Check("R can change only the case", Directory.GetFiles(FileTree.Normalize(root)).Any(file => Path.GetFileName(file) == "Renamed.md"));
+            Keys(sidebar, "R");
+            host.Accept!("sub/dir.md");
+            Check("R refuses a path", sidebar.Message.Length > 0 && File.Exists(In("Renamed.md")), sidebar.Message);
+
+            // 펼쳐 둔 폴더는 이름을 바꿔도 펼쳐져 있다.
+            tree.Reveal(In("docs", "one.md"));
+            Check("the folder is open", tree.Items.Any(item => item.Name == "one.md"));
+            tree.Reveal(In("docs"));
+            Keys(sidebar, "R");
+            Check("a folder name is selected whole", host.PromptSelection, 4);
+            host.Accept!("papers");
+            Check("a renamed folder stays open", tree.Items.Any(item => item.Name == "one.md" && item.FullPath == In("papers", "one.md")));
+
+            // 옮기기와 복사: 있는 폴더면 그 안으로, 없으면 새 이름으로.
+            Select("Renamed.md");
+            Keys(sidebar, "m");
+            Check("m starts with the relative path", host.PromptInitial ?? "", "Renamed.md");
+            host.Accept!("papers");
+            Check("m moves into a folder", File.Exists(In("papers", "Renamed.md")) && !File.Exists(In("Renamed.md")));
+            Check("m tells the host", host.Moved.Last() == (In("Renamed.md"), In("papers", "Renamed.md")));
+            Keys(sidebar, "m");
+            host.Accept!("papers/moved.md");
+            Check("m can rename too", File.Exists(In("papers", "moved.md")));
+            Keys(sidebar, "m");
+            host.Accept!("brand/new/place.md");
+            Check("m creates the folders on the way", File.Exists(In("brand", "new", "place.md")));
+            Keys(sidebar, "m");
+            host.Accept!("a.md");
+            Check("m never overwrites", File.ReadAllText(In("a.md")), "first");
+            Check("m keeps the file when refused", File.Exists(In("brand", "new", "place.md")));
+
+            tree.Reveal(In("papers"));
+            Keys(sidebar, "m");
+            host.Accept!("papers/sub/inside");
+            Check("a folder cannot move into itself", Directory.Exists(In("papers")) && sidebar.Message.Length > 0, sidebar.Message);
+
+            Select("a.md");
+            Keys(sidebar, "yf");
+            host.Accept!("copy.md");
+            Check("yf copies", File.ReadAllText(In("copy.md")), "first");
+            Check("yf keeps the original", File.Exists(In("a.md")));
+            Keys(sidebar, "yf");
+            host.Accept!("b.txt");
+            Check("yf never overwrites", File.ReadAllText(In("b.txt")), "second");
+            tree.Reveal(In("papers"));
+            Keys(sidebar, "yf");
+            host.Accept!("papers2");
+            Check("yf copies a folder with its contents", File.Exists(In("papers2", "sub", "two.md")) && File.Exists(In("papers", "sub", "two.md")));
+
+            // 지우기: 항상 확인을 받고 휴지통으로 보낸다.
+            Select("copy.md");
+            Keys(sidebar, "d");
+            Check("d asks first", sidebar.Message.Contains("(y/n)") && File.Exists(In("copy.md")), sidebar.Message);
+            Keys(sidebar, "n");
+            Check("n keeps the file", File.Exists(In("copy.md")));
+            Check("n says it was cancelled", sidebar.Message.Length > 0);
+            Keys(sidebar, "d");
+            sidebar.Process(FileSidebar.EscapeKey);
+            Check("Esc keeps the file", File.Exists(In("copy.md")));
+            Keys(sidebar, "dy");
+            Check("y sends it to the trash", host.Trashed.Last(), In("copy.md"));
+            Check("y tells the host", host.Deleted.Last(), In("copy.md"));
+            Check("the file is gone", !File.Exists(In("copy.md")));
+
+            Select("b.txt");
+            host.TrashWorks = false;
+            Keys(sidebar, "dy");
+            Check("a failed trash keeps the file", File.Exists(In("b.txt")) && sidebar.Message.Length > 0, sidebar.Message);
+            host.TrashWorks = true;
+            host.AllowDelete = false;
+            Keys(sidebar, "dy");
+            Check("cancelling the save question keeps the file", File.Exists(In("b.txt")));
+            host.AllowDelete = true;
+
+            tree.Reveal(In("papers2"));
+            Keys(sidebar, "d");
+            Check("a folder says its contents go too", sidebar.Message.Contains("폴더"), sidebar.Message);
+            Keys(sidebar, "y");
+            Check("a folder goes to the trash", !Directory.Exists(In("papers2")));
+
+            // 맨 위 폴더는 건드리지 못한다.
+            Keys(sidebar, "ggd");
+            Check("the root cannot be deleted", Directory.Exists(root) && !sidebar.Message.Contains("(y/n)"), sidebar.Message);
+            Keys(sidebar, "ggR");
+            Check("the root cannot be renamed", sidebar.Message.Length > 0, sidebar.Message);
+            Keys(sidebar, "ggm");
+            Check("the root cannot be moved", sidebar.Message.Length > 0, sidebar.Message);
+
+            // 경로 복사.
+            Select("a.md");
+            Keys(sidebar, "ya");
+            Check("ya copies the full path", host.Copied ?? "", In("a.md"));
+            Keys(sidebar, "yn");
+            Check("yn copies the name", host.Copied ?? "", "a.md");
+            tree.Reveal(In("papers", "one.md"));
+            Keys(sidebar, "yr");
+            Check("yr copies the relative path", host.Copied ?? "", Path.Combine("papers", "one.md"));
+        });
+    }
+
+    static void SidebarVimKeys()
+    {
+        var (_, _, host) = Run("|a", " e");
+        Check("Space e toggles the sidebar", host.SidebarToggles, 1);
+        (_, _, host) = Run("|a", " op");
+        Check("Space o p toggles the sidebar", host.SidebarToggles, 1);
+        var (editor, vim, closedHost) = Run("|a", VimMode.CtrlW + "h");
+        Check("Ctrl+W h tries the sidebar", closedHost.SidebarFocuses, 1);
+        Check("Ctrl+W h says it is closed", vim.Message.Length > 0, vim.Message);
+        Check("the keys leave the text alone", Result(editor, vim), "|a");
+        var openHost = new FakeHost { SidebarOpen = true };
+        (_, vim, _) = Run("|a", VimMode.CtrlW + "h", openHost);
+        Check("Ctrl+W h with an open sidebar says nothing", vim.Message, "");
+    }
+
+    static void TextFileReading()
+    {
+        WithFolder(root =>
+        {
+            string Write(string name, byte[] bytes)
+            {
+                var path = Path.Combine(root, name);
+                File.WriteAllBytes(path, bytes);
+                return path;
+            }
+
+            Check("utf-8 text is read", TextFile.Read(Write("u.md", System.Text.Encoding.UTF8.GetBytes("한글"))) ?? "", "한글");
+            Check("utf-8 with a BOM is read", TextFile.Read(Write("b.md", [0xEF, 0xBB, 0xBF, 0x61])) ?? "", "a");
+            Check("utf-16 with a BOM is read", TextFile.Read(Write("w.md", [0xFF, 0xFE, 0x61, 0x00])) ?? "", "a");
+            Check("an empty file is read", TextFile.Read(Write("e.md", [])) ?? "x", "");
+            Check("EUC-KR is refused", TextFile.Read(Write("k.md", [0xC7, 0xD1, 0xB1, 0xDB])) is null);
+            Check("binary with NUL is refused", TextFile.Read(Write("n.png", [0x89, 0x50, 0x00, 0x0A])) is null);
+        });
+    }
+
+    static void Recovery()
+    {
+        WithFolder(root =>
+        {
+            var folder = Path.Combine(root, "recovery");
+            var original = Path.Combine(root, "a.md");
+            var info = new RecoveryInfo(original, "\n", RecoveryStore.Hash("first"));
+
+            // 찾을 것이 없을 때.
+            Check("no folder means no orphans", RecoveryStore.FindOrphans(folder).Count, 0);
+
+            // 살아 있는 창의 복사본은 복구 대상이 아니다.
+            var store = new RecoveryStore(folder);
+            store.Save("first\nunsaved", info);
+            store.Flush();
+            Check("a copy is written", Directory.GetFiles(folder, "*.md").Length, 1);
+            Check("the original is untouched", File.ReadAllText(original), "first");
+            Check("a running window keeps its copy", RecoveryStore.FindOrphans(folder).Count, 0);
+
+            // 고쳐 쓰면 복사본이 바뀌고, 임시 파일은 남지 않는다.
+            store.Save("first\nmore", info);
+            store.Flush();
+            Check("a newer copy replaces the old one", File.ReadAllText(Directory.GetFiles(folder, "*.md").Single()), "first\nmore");
+            Check("no temporary file is left", Directory.GetFiles(folder, "*.tmp").Length, 0);
+
+            // 저장하면 복사본이 사라진다.
+            store.Clear();
+            store.Flush();
+            Check("a clear removes the copy", Directory.GetFiles(folder, "*.md").Length, 0);
+            Check("a clear removes the information", Directory.GetFiles(folder, "*.json").Length, 0);
+            Check("a clear with nothing to clear is fine", store.LastError is null);
+            store.Dispose();
+            Check("closing normally leaves nothing", Directory.GetFiles(folder).Length, 0);
+
+            // 꺼진 창의 복사본: 잠금이 풀려 있으면 찾아서 복구할 수 있다.
+            store = new RecoveryStore(folder);
+            store.Save("first\nunsaved", info);
+            store.Dispose();
+            var orphans = RecoveryStore.FindOrphans(folder);
+            Check("a closed window leaves an orphan", orphans.Count, 1);
+            var orphan = orphans[0];
+            Check("the orphan keeps the text", orphan.Text, "first\nunsaved");
+            Check("the orphan keeps the path", orphan.Info.Path ?? "", original);
+            Check("the orphan keeps the line ending", orphan.Info.Newline, "\n");
+            Check("the orphan has something new", !orphan.HasNothingNew());
+            Check("the original did not change", !orphan.OriginalChanged());
+
+            // 복구를 묻는 동안 다른 창이 같은 글을 가져가지 못한다.
+            Check("a claimed orphan is not found twice", RecoveryStore.FindOrphans(folder).Count, 0);
+            orphan.Release();
+            orphans = RecoveryStore.FindOrphans(folder);
+            Check("a released orphan is found again", orphans.Count, 1);
+            orphan = orphans[0];
+
+            // 원본이 그 뒤로 바뀌었는지.
+            File.WriteAllText(original, "changed elsewhere");
+            Check("a changed original is noticed", orphan.OriginalChanged());
+            File.WriteAllText(original, "first\n".Replace("\n", "\r\n").TrimEnd());
+            Check("different line endings are not a change", !orphan.OriginalChanged());
+            File.WriteAllBytes(original, [0xC7, 0xD1]);
+            Check("an original that cannot be read counts as changed", orphan.OriginalChanged());
+            File.Delete(original);
+            Check("a deleted original has nothing to overwrite", !orphan.OriginalChanged());
+            Check("a deleted original leaves something new", !orphan.HasNothingNew());
+            File.WriteAllText(original, "first\r\nunsaved");
+            Check("the same text as the file is nothing new", orphan.HasNothingNew());
+            File.WriteAllText(original, "first");
+
+            // 버리기.
+            var trashed = new List<string>();
+            Check("a failing trash keeps the copy", !orphan.Discard(path => false));
+            Check("the kept copy is still there", Directory.GetFiles(folder, "*.md").Length, 1);
+            orphan = RecoveryStore.FindOrphans(folder).Single();
+            Check("trash gets the text file", orphan.Discard(path =>
+            {
+                trashed.Add(path);
+                File.Delete(path);
+                return true;
+            }));
+            Check("the trash saw one file", trashed.Count, 1);
+            Check("discarding leaves nothing", Directory.GetFiles(folder).Length, 0);
+
+            // 제목 없는 글.
+            store = new RecoveryStore(folder);
+            store.Save("untitled text", new RecoveryInfo(null, "\r\n", null));
+            store.Dispose();
+            orphan = RecoveryStore.FindOrphans(folder).Single();
+            Check("an untitled orphan has no path", orphan.Info.Path is null);
+            Check("an untitled orphan keeps CRLF", orphan.Info.Newline, "\r\n");
+            Check("an untitled orphan has something new", !orphan.HasNothingNew());
+            Check("an untitled original cannot change", !orphan.OriginalChanged());
+            orphan.Discard();
+            store = new RecoveryStore(folder);
+            store.Save("", new RecoveryInfo(null, "\n", null));
+            store.Dispose();
+            orphan = RecoveryStore.FindOrphans(folder).Single();
+            Check("an empty untitled orphan is nothing new", orphan.HasNothingNew());
+            orphan.Discard();
+
+            // 정보 파일을 잃어도 글은 살린다.
+            store = new RecoveryStore(folder);
+            store.Save("text without information", info);
+            store.Dispose();
+            File.Delete(Directory.GetFiles(folder, "*.json").Single());
+            orphan = RecoveryStore.FindOrphans(folder).Single();
+            Check("a lost information file keeps the text", orphan.Text, "text without information");
+            Check("a lost information file means untitled", orphan.Info.Path is null);
+            orphan.Discard();
+            store = new RecoveryStore(folder);
+            store.Save("text with bad information", info);
+            store.Dispose();
+            File.WriteAllText(Directory.GetFiles(folder, "*.json").Single(), "{ not json");
+            orphan = RecoveryStore.FindOrphans(folder).Single();
+            Check("bad information keeps the text", orphan.Text, "text with bad information");
+            orphan.Discard();
+
+            // 쓰다 꺼져 남은 파일들은 정리된다. 온전한 복사본은 임시 파일이 있어도 그대로다.
+            File.WriteAllText(Path.Combine(folder, "abc.md.tmp"), "half");
+            File.WriteAllText(Path.Combine(folder, "abc.lock"), "");
+            File.WriteAllText(Path.Combine(folder, "def.json"), "{}");
+            Check("leftovers are not orphans", RecoveryStore.FindOrphans(folder).Count, 0);
+            Check("leftovers are removed", Directory.GetFiles(folder).Length, 0);
+
+            // 쓸 수 없으면 알린다.
+            var blocked = Path.Combine(root, "blocked");
+            File.WriteAllText(blocked, "a file where the folder should be");
+            var failing = new RecoveryStore(Path.Combine(blocked, "recovery"));
+            var errors = 0;
+            failing.ErrorChanged += () => errors++;
+            failing.Save("text", info);
+            failing.Flush();
+            Check("a failed copy is reported", failing.LastError is not null);
+            Check("the failure raises the event once", errors, 1);
+            failing.Dispose();
+
+            Check("the hash ignores line endings", RecoveryStore.Hash("a\r\nb"), RecoveryStore.Hash("a\nb"));
+        });
+    }
+
+    // 저장에 쓰는 문서 전체. 구역만 보기나 접기와 상관없이 항상 전부여야 한다.
+    static TextEditor? Hosted;
+
+    static string WholeDocument() => Hosted!.Text.Replace("\r\n", "\n");
+
+    // 접힌 곳을 ... 으로 바꾼, 화면에 보이는 글.
+    static string Shown(EditorBuffer editor)
+    {
+        var closed = editor.Folds.Closed.ToList();
+        var text = editor.Text;
+        foreach (var fold in closed.Where(f => !closed.Any(o => o != f && o.Start <= f.Start && f.End <= o.End)).OrderByDescending(f => f.Start))
+        {
+            text = text[..fold.Start] + "..." + text[fold.End..];
+        }
+        return text.Replace("\r\n", "\n");
+    }
+
+    static void VimSurround()
+    {
+        V("a |word b", "ysiw\"", "a |\"word\" b");
+        V("a |word b", "ysiw(", "a |( word ) b");
+        V("a |word b", "ysiw)", "a |(word) b");
+        V("a |word b", "ysiwb", "a |(word) b");
+        V("a |word b", "ysiw*", "a |*word* b");
+        V("|word next", "ysw'", "|'word' next");
+        V("- |item", "yss*", "- |*item*");
+        V("a |word", "ysiw\"u", "a |word");
+        V("a |bc d", "vlS\"", "a |\"bc\" d");
+        V("a \"w|ord\" b", "ds\"", "a |word b");
+        V("a ( w|ord ) b", "ds(", "a |word b");
+        V("a (w|ord) b", "ds)", "a |word b");
+        V("a **w|ord** b", "ds*", "a *|word* b");
+        V("a \"w|ord\" b", "dsXx", "a \"w|rd\" b");
+        V("a \"w|ord\" b", "cs\"'", "a |'word' b");
+        V("a (w|ord) b", "cs)]", "a |[word] b");
+        V("a ( w|ord ) b", "cs(*", "a |*word* b");
+        V("a \"w|ord\" b", "ds\"u", "a \"w|ord\" b");
+
+        var (cancelled, cancelledVim, _) = Run("a |word", "ysiw" + E);
+        Check("esc cancels surround", Marked(cancelled, cancelledVim.Cursor), "a |word");
+        Check("esc clears the surround keys", cancelledVim.PendingKeys, "");
+    }
+
+    static void VimFolding()
+    {
+        void F(string input, string keys, string shown, string? whole = null)
+        {
+            var (editor, _, _) = Run(input, keys);
+            Check($"shown {Show(input)} + {Show(keys)}", Shown(editor), shown);
+            Check($"whole document {Show(input)} + {Show(keys)}", WholeDocument(), whole ?? input.Replace("|", ""));
+        }
+
+        const string Two = "|# A\na\n\n# B\nb";
+        const string Nested = "|# A\na\n## B\nb\n# C\nc";
+
+        // 접어도 문서는 그대로다.
+        F(Two, "\t", "# A...\n# B\nb");
+        F(Two, "za", "# A...\n# B\nb");
+        F(Two, "zc", "# A...\n# B\nb");
+        F(Two, "\t\t", Two.Replace("|", ""));
+        F("# A\n|a\n\n# B", "\t", "# A...\n# B");
+        F(Nested, "\t\t", "# A\na\n## B...\n# C\nc");
+        F(Nested, "zc" + "zO", Nested.Replace("|", ""));
+        F(Nested, "zM", "# A...\n# C...");
+        F(Nested, "zMzR", Nested.Replace("|", ""));
+        F(Nested, "zA", "# A...\n# C...");
+        F(Nested, "zAzA", "# A...\n## B...\n# C...");
+        F(Nested, "zAzAzA", Nested.Replace("|", ""));
+        F(Nested, "zm", "# A...\n## B...\n# C...");
+        F(Nested, "zmzm", "# A...\n# C...");
+        F(Nested, "zmzmzr", "# A...\n## B...\n# C...");
+        F("|- a\n  - b\n- c", "\t", "- a...\n- c");
+        F("|```\ncode\n```\nx", "\t", "```...\nx");
+
+        // 접을 것이 없는 곳.
+        F("|plain\ntext", "\t", "plain\ntext");
+        F("- a\n- |b", "\t", "- a\n- b");
+
+        // 움직임은 접힌 곳을 건너뛴다.
+        F(Two, "\tjx", "# A...\n B\nb", "# A\na\n\n B\nb");
+        F("# A\na\n\n|# B\nb", "k" + "\tk" + "x", " A...\n# B\nb", " A\na\n\n# B\nb");
+        F(Two, "\tGkx", "# A...\n B\nb", "# A\na\n\n B\nb");
+        F("|# A\n## B\nb\n# C", "zc]]x", "# A...\n C", "# A\n## B\nb\n C");
+
+        // 접힌 줄은 한 줄로 친다. dd는 함께 지우고 u로 돌아오며, cc와 dw는 숨은 글을 건드리지 않는다.
+        F(Two, "\tdd", "# B\nb", "# B\nb");
+        F(Two, "\tddu", Two.Replace("|", ""));
+        F(Two, "\tyyGp", "# A...\n# B\nb\n# A\na\n", "# A\na\n\n# B\nb\n# A\na\n");
+        F(Two, "\tccX" + E, "X...\n# B\nb", "X\na\n\n# B\nb");
+        F("# |A\na\n\n# B", "\tdw", "# ...\n# B", "# \na\n\n# B");
+        F(Two, "\toN" + E, "# A...\nN\n# B\nb", "# A\na\n\nN\n# B\nb");
+        F(Two, "\tAx" + E, "# Ax...\n# B\nb", "# Ax\na\n\n# B\nb");
+
+        // 찾기로 접힌 곳에 가면 편다.
+        var (found, foundVim, _) = Run("|# A\nneedle\n\n# B", "\t");
+        foundVim.ExecuteCommandLine('/', "needle");
+        Check("search opens the fold", Shown(found), "# A\nneedle\n\n# B");
+
+        // 구역을 옮겨도 접힌 채로 있다.
+        var (moved, _, _) = Run(Two, "\t");
+        Check("a folded section can move", Outline.Move(moved, 1));
+        Check("a moved section stays folded", Shown(moved), "# B\nb\n\n# A...");
+        Check("moving keeps the hidden text", WholeDocument(), "# B\nb\n\n# A\na");
+
+        // 접힌 줄에서 새 항목이나 제목을 만들어도 접힌 채로 있고, 숨은 글 뒤에 생긴다.
+        var (foldedItem, _, _) = Run("|- a\n  - b\n- c", "\t");
+        Outline.AddSibling(foldedItem);
+        Check("a new item goes below the folded children", Shown(foldedItem), "- a...\n- \n- c");
+        var (foldedHeading, _, _) = Run(Two, "\t");
+        Outline.AddSibling(foldedHeading);
+        Check("a new heading goes below the folded section", Shown(foldedHeading), "# A...\n# \n\n# B\nb");
+
+        // 새 문서를 열면 접힘이 남지 않는다.
+        moved.Load("x");
+        Check("loading clears the folds", moved.Folds.Closed.Count(), 0);
+    }
+
+    static void Check(string name, int actual, int expected) => Check(name, actual.ToString(), expected.ToString());
+
+    static void VimNarrow()
+    {
+        const string Doc = "# A\na\n\n# |B\nb\n\n# C\nc";
+        var whole = Doc.Replace("|", "");
+
+        var (editor, vim, _) = Run(Doc, " sn");
+        Check("narrowed", editor.IsNarrowed);
+        Check("narrowed text", editor.Text.Replace("\r\n", "\n"), "# B\nb");
+        Check("the document stays whole while narrowed", WholeDocument(), whole);
+        Check("the cursor stays put", Result(editor, vim), "# |B\nb");
+
+        // 움직임과 지우기는 구역을 벗어나지 못한다.
+        Feed(editor, vim, "gg");
+        Check("gg stops at the section", vim.Cursor, 0);
+        Feed(editor, vim, "G");
+        Check("G stops at the section", Result(editor, vim), "# B\n|b");
+        Feed(editor, vim, "x");
+        Check("edits stay in the section", WholeDocument(), "# A\na\n\n# B\n\n\n# C\nc");
+        Feed(editor, vim, "u");
+        Check("undo inside the section works", WholeDocument(), whole);
+        Check("a section cannot move past its limits", !Outline.Move(editor, 1));
+        Feed(editor, vim, "ggdG");
+        Check("dG removes only the section", WholeDocument(), "# A\na\n\n\n\n# C\nc");
+        Feed(editor, vim, "u");
+        Check("dG comes back", WholeDocument(), whole);
+
+        // 구역 끝에 쓴 글은 구역에 들어가고, 넓히면 제자리에 있다.
+        Feed(editor, vim, "GoN" + E);
+        Check("a new last line stays in the section", editor.Text.Replace("\r\n", "\n"), "# B\nb\nN");
+        Feed(editor, vim, " sN");
+        Check("widened", !editor.IsNarrowed);
+        Check("text written while narrowed is in place", WholeDocument(), "# A\na\n\n# B\nb\nN\n\n# C\nc");
+        Check("widening shows the whole document", editor.Text.Replace("\r\n", "\n"), WholeDocument());
+
+        // 구역 밖의 변경은 되돌리지 않는다. 보이지 않는 글이 바뀌기 때문이다.
+        var (outside, outsideVim, _) = Run("|# A\na\n\n# B\nb", "xG sn");
+        Check("narrowed after an edit elsewhere", outside.Text.Replace("\r\n", "\n"), "# B\nb");
+        Feed(outside, outsideVim, "u");
+        Check("undo outside the section is refused", WholeDocument(), " A\na\n\n# B\nb");
+        Check("the refusal is explained", outsideVim.Message.Length > 0);
+        Check("the refusal keeps the section", outside.Text.Replace("\r\n", "\n"), "# B\nb");
+
+        // 제목 앞에서는 좁힐 수 없다.
+        var (plain, plainVim, _) = Run("|text", " sn");
+        Check("narrowing needs a heading", !plain.IsNarrowed);
+        Check("the reason is shown", plainVim.Message.Length > 0);
+        plain.Load("");
+    }
+
+    static void VimRobustness()
+    {
+        foreach (var keys in new[] { "x", "X", "dd", "dw", "D", "p", "P", "j", "k", "h", "l", "w", "b", "e", "G", "gg", "$", "^", "0", "}", "{", "J", "~", "u", "yy", "vd", "Vd", "cc", ">>", "<<", "diw", "ci\"", "di(", "rX" })
+        {
+            var (editor, vim, _) = Run("|", keys);
+            Check($"empty document + {keys}", editor.Text.Replace("\r\n", "\n").Length <= 3 && vim.Cursor <= editor.Text.Length);
+        }
+
+        // 끝에 빈 줄이 있는 문서.
+        V("a\n|", "k", "|a\n");
+        V("|a\n", "j", "a\n|");
+        V("a\n|", "dd", "|a");
+        V("|a\n", "G", "a\n|");
+        V("|a\n", "$", "|a\n");
+
+        // 이모지처럼 두 칸을 차지하는 글자를 쪼개지 않는다.
+        V("|😀a", "l", "😀|a");
+        V("😀|a", "h", "|😀a");
+        V("|😀a", "x", "|a");
+
+        // 마우스나 Ctrl+A로 바뀐 선택을 따라간다.
+        var editor2 = MakeEditor("|abc\ndef");
+        var vim2 = new VimMode(editor2, new FakeHost());
+        editor2.Select(1, 2);
+        vim2.SyncFromEditor();
+        Check("outside selection becomes visual", vim2.ModeLabel, "VISUAL");
+        Feed(editor2, vim2, "d");
+        Check("delete the outside selection", Result(editor2, vim2), "|a\ndef");
+        editor2.Select(1, 0);
+        vim2.SyncFromEditor();
+        Check("a click past the last letter stays on it", Result(editor2, vim2), "|a\ndef");
+
+        // Ctrl+Z처럼 Vim 밖에서 글이 짧아져도 커서가 글 안으로 돌아온다.
+        var editor5 = MakeEditor("abcde|f");
+        var vim5 = new VimMode(editor5, new FakeHost());
+        editor5.Load("ab");
+        editor5.Select(1, 0);
+        vim5.SyncFromEditor();
+        Check("cursor follows a shorter text", Result(editor5, vim5), "a|b");
+        editor5.Load("");
+        vim5.SyncFromEditor();
+        Check("cursor follows an emptied text", Result(editor5, vim5), "|");
+
+        // 화면을 그릴 때마다 맞춰 보므로, 바뀐 것이 없으면 알리지 않아야 화면 갱신이 되풀이되지 않는다.
+        foreach (var (marked, label) in new[] { ("a|b\ncd", "caret"), ("«ab\ncd»", "selection"), ("«ab\n»cd", "selection with a line break"), ("«ab\r\n»cd", "selection with CRLF") })
+        {
+            var editor6 = MakeEditor(marked);
+            var vim6 = new VimMode(editor6, new FakeHost());
+            if (marked.Contains('«')) editor6.Select(0, marked.IndexOf('»') - 1);
+            vim6.SyncFromEditor();
+            var changes = 0;
+            vim6.Changed += () => changes++;
+            vim6.SyncFromEditor();
+            vim6.SyncFromEditor();
+            Check($"nothing to report after syncing a {label}", changes == 0, $"{changes} changes");
+        }
+
+        // 명령을 입력하는 동안 입력한 키를 보여 준다.
+        var (_, vim3, _) = Run("|a", "2d");
+        Check("pending keys", vim3.PendingKeys, "2d");
+        vim3.Process(VimMode.EscapeKey);
+        Check("esc clears pending keys", vim3.PendingKeys, "");
+
+        // 제목 추가처럼 밖에서 실행한 명령 뒤 상태.
+        var editor4 = MakeEditor("|- a");
+        var vim4 = new VimMode(editor4, new FakeHost());
+        Outline.AddSibling(editor4);
+        vim4.AfterExternalEdit(enterInsert: true);
+        Check("adding an item from normal mode goes below and starts typing", vim4.ModeLabel, "INSERT");
+        Check("adding an item from normal mode keeps the line", Marked(editor4, editor4.SelectionStart), "- a\n- |");
+    }
+
+    static void SearchText()
+    {
+        string Found(string text, string query, bool wholeWord = false) => string.Join(",", TextSearch.FindAll(text, query, wholeWord));
+
+        Check("finds every match", Found("one two one", "one"), "0,8");
+        Check("no match", Found("one", "x"), "");
+        Check("an empty query finds nothing", Found("one", ""), "");
+        Check("lowercase ignores case", Found("One one ONE", "one"), "0,4,8");
+        Check("uppercase is exact", Found("One one ONE", "One"), "0");
+        Check("matches do not overlap", Found("aaaa", "aa"), "0,2");
+        Check("markdown symbols are literal", Found("a **b** c", "**"), "2,5");
+        Check("a dot is not a wildcard", Found("abc a.c", "a.c"), "4");
+        Check("whole word skips parts of words", Found("cat concat cat_x cat", "cat", wholeWord: true), "0,17");
+        Check("whole word works for Hangul", Found("글 글자 글", "글", wholeWord: true), "0,5");
+        Check("whole word allows punctuation next to it", Found("(cat) cat.", "cat", wholeWord: true), "1,6");
+        Check("a match at the very end", Found("abc", "c"), "2");
+
+        string Next(string text, string query, int from, bool forward)
+        {
+            var found = TextSearch.Next(text, query, from, forward, wholeWord: false, out var wrapped);
+            return $"{found}{(wrapped ? " wrapped" : "")}";
+        }
+
+        Check("next goes forward", Next("a b a b", "b", 0, true), "2");
+        Check("next skips the current match", Next("a b a b", "b", 2, true), "6");
+        Check("next wraps to the start", Next("a b a b", "b", 6, true), "2 wrapped");
+        Check("back goes backward", Next("a b a b", "b", 6, false), "2");
+        Check("back wraps to the end", Next("a b a b", "b", 2, false), "6 wrapped");
+        Check("nothing to find", Next("a", "b", 0, true), "-1");
+    }
+
+    static void FuzzyMatching()
+    {
+        bool Hit(string text, string query) => FuzzyMatch.Score(text, query) >= 0;
+
+        Check("a substring matches", Hit("readme.md", "read"));
+        Check("letters in order match", Hit("readme.md", "rmd"));
+        Check("letters out of order do not match", !Hit("readme.md", "dmr"));
+        Check("case does not matter", Hit("README.md", "readme"));
+        Check("parts match in any order", Hit("docs/notes/today.md", "today docs"));
+        Check("every part must match", !Hit("docs/today.md", "today zzz"));
+        Check("an empty query matches everything", Hit("anything", ""));
+        Check("a substring beats scattered letters", FuzzyMatch.Score("abc", "abc") > FuzzyMatch.Score("axbxc", "abc"));
+        Check("a word start beats the middle of a word", FuzzyMatch.Score("x note", "note") > FuzzyMatch.Score("xnote", "note"));
+        Check("an earlier match beats a later one", FuzzyMatch.Score("note xxxxxx", "note") > FuzzyMatch.Score("xxxxxx note", "note"));
+
+        // 한글: 초성만, 조합 중인 글자.
+        Check("Hangul initial consonants", Hit("한글 문서", "ㅎㄱ"));
+        Check("a wrong initial consonant", !Hit("한글 문서", "ㅍ"));
+        Check("a syllable still being composed", Hit("한글", "하"));
+        Check("a composed syllable matches itself", Hit("한글", "글"));
+        Check("a different syllable does not match", !Hit("한글", "달"));
+    }
+
+    static void PickerState()
+    {
+        List<PickerItem> Items(params string[] labels) => labels.Select(label => new PickerItem(label, "", label)).ToList();
+        string Labels(PickerModel picker) => string.Join(",", picker.Results.Select(item => item.Label));
+
+        var picker = new PickerModel();
+        Check("an empty picker has no selection", picker.SelectedItem is null);
+        picker.Move(1);
+        Check("moving in an empty picker does nothing", picker.Selected == 0);
+
+        picker.SetItems(Items("alpha", "beta", "gamma"));
+        Check("all items at first", Labels(picker), "alpha,beta,gamma");
+        Check("the first item is selected", picker.SelectedItem?.Label, "alpha");
+
+        picker.Move(1);
+        Check("moving down", picker.SelectedItem?.Label, "beta");
+        picker.Move(-2);
+        Check("moving past the top wraps", picker.SelectedItem?.Label, "gamma");
+        picker.Move(1);
+        Check("moving past the bottom wraps", picker.SelectedItem?.Label, "alpha");
+        picker.Move(10);
+        Check("a long move wraps", picker.SelectedItem?.Label, "beta");
+        picker.Select(2);
+        Check("selecting an index", picker.SelectedItem?.Label, "gamma");
+        picker.Select(9);
+        Check("selecting outside keeps the selection", picker.SelectedItem?.Label, "gamma");
+
+        picker.SetQuery("a");
+        Check("typing filters and sorts by the best match", Labels(picker), "alpha,gamma,beta");
+        Check("typing goes back to the first result", picker.Selected == 0);
+        picker.SetQuery("gam");
+        Check("typing more narrows", Labels(picker), "gamma");
+        picker.SetQuery("zzz");
+        Check("no result", Labels(picker), "");
+        Check("no result means no selection", picker.SelectedItem is null);
+        Check("no result counts zero", picker.MatchCount == 0);
+        picker.SetQuery("  ");
+        Check("a blank query shows everything", Labels(picker), "alpha,beta,gamma");
+
+        // 파일 목록이 뒤늦게 와도 입력한 글이 적용된다.
+        var late = new PickerModel();
+        late.SetQuery("be");
+        late.SetItems(Items("alpha", "beta"));
+        Check("items that arrive later use the typed query", Labels(late), "beta");
+
+        // 부가 정보(폴더)로도 찾는다.
+        var details = new PickerModel();
+        details.SetItems([new PickerItem("a.md", @"C:\notes", 1), new PickerItem("b.md", @"C:\work", 2)]);
+        details.SetQuery("work");
+        Check("the detail text is searched too", Labels(details), "b.md");
+
+        // 많아도 표시는 제한하고 전체 수는 알려 준다.
+        var many = new PickerModel();
+        many.SetItems(Enumerable.Range(0, 500).Select(n => new PickerItem($"file{n}", "", n)).ToList());
+        Check("the list is capped", many.Results.Count == 300);
+        Check("the total is still known", many.MatchCount == 500);
+
+        // 폴더 검색은 이미 걸러진 결과를 그대로 보여 준다.
+        var filtered = new PickerModel();
+        filtered.SetQuery("unrelated");
+        filtered.SetFilteredItems(Items("x", "y"));
+        Check("filtered items are shown as they are", Labels(filtered), "x,y");
+    }
+
+    static void ProjectFileSearch()
+    {
+        WithFolder(root =>
+        {
+            string Listed() => string.Join(" ", ProjectFiles.List(root, default).Select(file => Path.GetRelativePath(root, file).Replace('\\', '/')));
+
+            Check("files are listed, hidden ones are not", Listed(), "a.md b.txt docs/one.md docs/sub/two.md");
+
+            File.WriteAllText(Path.Combine(root, ".git", "config"), "secret");
+            File.WriteAllText(Path.Combine(root, "node_modules", "x.js"), "second");
+            Check("hidden folders stay hidden", Listed(), "a.md b.txt docs/one.md docs/sub/two.md");
+
+            string Hits(string query, int limit = 100) =>
+                string.Join(" ", ProjectFiles.Search(root, query, limit, default).Select(hit => $"{Path.GetFileName(hit.Path)}:{hit.Line}:{hit.Column}"));
+
+            Check("search finds text in files", Hits("second"), "b.txt:0:0");
+            Check("an empty query finds nothing", Hits(""), "");
+            Check("no hit", Hits("nothing like this"), "");
+
+            File.WriteAllText(Path.Combine(root, "c.md"), "alpha\n  find me\nfind me too\n");
+            Check("every place is found with its line and column", Hits("find"), "c.md:1:2 c.md:2:0");
+            Check("the limit is respected", Hits("find", 1), "c.md:1:2");
+            var first = ProjectFiles.Search(root, "find", 1, default)[0];
+            Check("a hit carries its line text", first.Text, "find me");
+
+            File.WriteAllBytes(Path.Combine(root, "legacy.md"), [0xC7, 0xD1, 0xB1, 0xDB, 0x66, 0x69, 0x6E, 0x64]);
+            File.WriteAllBytes(Path.Combine(root, "binary.dat"), [0x66, 0x69, 0x6E, 0x64, 0x00]);
+            Check("files that are not UTF-8 text are skipped", Hits("find"), "c.md:1:2 c.md:2:0");
+
+            var cancelled = new CancellationToken(canceled: true);
+            var threw = false;
+            try
+            {
+                ProjectFiles.List(root, cancelled);
+            }
+            catch (OperationCanceledException)
+            {
+                threw = true;
+            }
+            Check("listing stops when cancelled", threw);
+        });
+    }
+
+    static void RecentFileList()
+    {
+        WithFolder(root =>
+        {
+            var recent = new RecentFiles(Path.Combine(root, "data", "recent.txt"));
+            var a = Path.Combine(root, "a.md");
+            var b = Path.Combine(root, "b.txt");
+            string Names() => string.Join(" ", recent.Load().Select(Path.GetFileName));
+
+            Check("empty at first", Names(), "");
+            recent.Add(a);
+            recent.Add(b);
+            Check("the newest comes first", Names(), "b.txt a.md");
+            recent.Add(a);
+            Check("opening again moves it to the front", Names(), "a.md b.txt");
+            recent.Add(a.ToUpperInvariant());
+            Check("the same file in another case stays one entry", recent.Load().Count == 2);
+
+            recent.Add(Path.Combine(root, "gone.md"));
+            Check("files that are gone are left out", !recent.Existing().Any(file => file.EndsWith("gone.md")));
+            for (var n = 0; n < 60; n++) recent.Add(Path.Combine(root, $"{n}.md"));
+            Check("the list has a limit", recent.Load().Count == 50);
+        });
+    }
+
+    static void MarkdownLinkReading()
+    {
+        string? At(string line, int column) => MarkdownLinks.At(line, column);
+
+        Check("a link under the cursor", At("see [x](a.md) end", 5), "a.md");
+        Check("the whole link counts", At("see [x](a.md) end", 12), "a.md");
+        Check("right before the link", At("see [x](a.md) end", 3) ?? "none", "none");
+        Check("right after the link", At("see [x](a.md) end", 13) ?? "none", "none");
+        Check("the second of two links", At("[a](1.md) [b](2.md)", 11), "2.md");
+        Check("an image link", At("![pic](p.png)", 3), "p.png");
+        Check("a link with a title", At("[x](a.md \"title\")", 1), "a.md");
+        Check("a link in angle brackets", At("[x](<a.md>)", 1), "a.md");
+        Check("a Hangul link", At("[글](노트.md)", 1), "노트.md");
+        Check("a bare address", At("go https://a.example/b now", 5), "https://a.example/b");
+        Check("a bare address without the final period", At("https://a.example.", 3), "https://a.example");
+        Check("www gets https", At("www.a.example", 2), "https://www.a.example");
+        Check("an autolink", At("<https://a.example>", 3), "https://a.example");
+        Check("no link", At("plain text", 2) ?? "none", "none");
+
+        Check("web address", MarkdownLinks.IsWebAddress("https://a"));
+        Check("a mail address is not opened", !MarkdownLinks.IsWebAddress("mailto:a@b"));
+        Check("a mail address does not count as typed web address", !MarkdownLinks.LooksLikeWebAddress("mailto:a@b"));
+        Check("a mail address in angle brackets is not picked up", (At("<mailto:a@b.example>", 3) ?? "none") == "none");
+        Check("a file is not a web address", !MarkdownLinks.IsWebAddress("a.md"));
+        Check("a script address is not a web address", !MarkdownLinks.IsWebAddress("javascript:alert(1)"));
+        Check("www looks like a web address", MarkdownLinks.LooksLikeWebAddress("www.a.example"));
+        Check("a name does not look like a web address", !MarkdownLinks.LooksLikeWebAddress("notes"));
+
+        Check("path only", MarkdownLinks.SplitTarget("a.md").ToString(), "(a.md, )");
+        Check("path and heading", MarkdownLinks.SplitTarget("a.md#b").ToString(), "(a.md, b)");
+        Check("heading only", MarkdownLinks.SplitTarget("#b").ToString(), "(, b)");
+        Check("spaces are decoded", MarkdownLinks.SplitTarget("my%20note.md").ToString(), "(my note.md, )");
+
+        Check("slug", MarkdownLinks.Slug("Hello, World!"), "hello-world");
+        Check("Hangul slug", MarkdownLinks.Slug("첫 번째 제목"), "첫-번째-제목");
+        Check("slug keeps dashes", MarkdownLinks.Slug("a-b_c"), "a-b_c");
+
+        Check("heading text", Outline.HeadingText("## 제목 ##"), "제목");
+        Check("indented heading text", Outline.HeadingText("  # a"), "a");
+
+        WithFolder(root =>
+        {
+            var docs = Path.Combine(root, "docs");
+            string? Resolve(string path) => MarkdownLinks.ResolveFile(path, docs, root) is { } file ? Path.GetRelativePath(root, file).Replace('\\', '/') : null;
+
+            Check("next to the document", Resolve("one.md"), "docs/one.md");
+            Check("into a subfolder", Resolve("sub/two.md"), "docs/sub/two.md");
+            Check("up a folder", Resolve("../a.md"), "a.md");
+            Check("from the project root", Resolve("/a.md"), "a.md");
+            Check("the extension can be left out", Resolve("one"), "docs/one.md");
+            Check("a missing file", Resolve("missing.md") ?? "none", "none");
+
+            Check("an address next to the document", MarkdownLinks.AddressFor(Path.Combine(docs, "one.md"), docs), "one.md");
+            Check("an address up a folder", MarkdownLinks.AddressFor(Path.Combine(root, "a.md"), docs), "../a.md");
+            Check("an address with a space", MarkdownLinks.AddressFor(Path.Combine(docs, "my note.md"), docs), "my%20note.md");
+        });
+    }
+
+    static void DocumentModel()
+    {
+        var list = new DocumentList<string>();
+        Check("no current document at first", list.Current is null);
+        Check("nothing to go to at first", list.Next(1) is null && list.Other is null);
+
+        list.Add("a");
+        list.Use("a");
+        Check("one document has no next", list.Next(1) is null);
+        Check("one document has no other", list.Other is null);
+
+        list.Add("b");
+        Check("a new document goes after the current one", string.Join(",", list.Items), "a,b");
+        list.Add("c");
+        Check("another one too", string.Join(",", list.Items), "a,c,b");
+        Check("next", list.Next(1), "c");
+        Check("previous wraps", list.Next(-1), "b");
+        Check("an unseen document is still another document", list.Other, "c");
+
+        list.Use("b");
+        Check("next wraps", list.Next(1), "a");
+        Check("other is the one seen just before", list.Other, "a");
+        list.Use("c");
+        Check("recent order ends with the current one", string.Join(",", list.ByRecentUse()), "b,a,c");
+        list.Use("a");
+        Check("recent order follows use", string.Join(",", list.ByRecentUse()), "c,b,a");
+
+        list.Remove("a");
+        Check("removing the current one leaves no current", list.Current is null);
+        Check("removing takes it off the list", string.Join(",", list.Items), "c,b");
+
+        var state = new DocumentState(new TextDocument());
+        using var store = new RecoveryStore(Path.Combine(Path.GetTempPath(), "mdpad-logic-unused"));
+        var document = new OpenDocument(state, store);
+        Check("a new document is blank", document.IsBlank);
+        Check("a new document is clean", !document.IsDirty);
+        Check("a new document has the untitled name", document.Name, "제목 없음");
+        state.Document.Text = "x";
+        Check("text makes it dirty", document.IsDirty);
+        Check("text makes it not blank", !document.IsBlank);
+        document.SavedText = "x";
+        Check("matching the saved text makes it clean", !document.IsDirty);
+        document.Path = @"C:\notes\today.md";
+        Check("the name comes from the path", document.Name, "today.md");
+        Check("a document with a path is not blank", !new OpenDocument(new DocumentState(new TextDocument()), store) { Path = @"C:\a.md" }.IsBlank);
+        Check("inside its folder", document.IsInside(@"C:\notes"));
+        Check("inside itself", document.IsInside(@"C:\notes\today.md"));
+        Check("a similar folder name is not its folder", !document.IsInside(@"C:\note"));
+    }
+
+    static void JumpHistory()
+    {
+        var first = new DocumentState(new TextDocument("a\nb\nc\nd"));
+        var second = new DocumentState(new TextDocument("x\ny"));
+        string Show((DocumentState Document, int Offset)? jump) =>
+            jump is { } j ? $"{(j.Document == first ? "first" : "second")}:{j.Offset}" : "none";
+
+        var jumps = new JumpList();
+        Check("nothing to go back to", Show(jumps.Back(first, 0)), "none");
+
+        jumps = new JumpList();
+        jumps.Push(first, 0);
+        Check("back to the recorded place", Show(jumps.Back(first, 6)), "first:0");
+        Check("no further back", Show(jumps.Back(first, 0)), "none");
+        Check("forward to where it came from", Show(jumps.Forward()), "first:6");
+        Check("no further forward", Show(jumps.Forward()), "none");
+
+        jumps = new JumpList();
+        jumps.Push(first, 0);
+        jumps.Push(second, 2);
+        Check("across documents", Show(jumps.Back(second, 0)), "second:2");
+        jumps.Push(first, 2);
+        Check("a new jump starts again from the end", Show(jumps.Back(first, 4)), "first:2");
+
+        // 같은 줄의 기록은 하나만 남는다.
+        jumps = new JumpList();
+        jumps.Push(first, 0);
+        jumps.Push(first, 1);
+        jumps.Push(first, 2);
+        Check("one entry per line", jumps.Entries.Count() == 2);
+
+        // 닫은 문서는 건너뛴다.
+        var closing = new DocumentState(new TextDocument("z"));
+        jumps = new JumpList();
+        jumps.Push(first, 0);
+        jumps.Push(closing, 0);
+        closing.IsClosed = true;
+        Check("a closed document is skipped", Show(jumps.Back(first, 4)), "first:0");
+        Check("a closed document is not listed", jumps.Entries.All(entry => entry.Document != closing));
+
+        // 글이 바뀌어도 같은 자리를 따라간다.
+        var moving = new DocumentState(new TextDocument("a\nb"));
+        jumps = new JumpList();
+        jumps.Push(moving, 2);
+        moving.Document.Insert(0, "new\n");
+        Check("the place follows edits", jumps.Back(moving, 0)?.Offset == 6);
+
+        jumps = new JumpList();
+        var longDocument = new DocumentState(new TextDocument(string.Join("\n", Enumerable.Repeat("x", 300))));
+        for (var n = 0; n < 300; n++) jumps.Push(longDocument, n * 2);
+        Check("the history has a limit", jumps.Entries.Count() == 100);
+    }
+
+    static void DocumentSwitching()
+    {
+        var editor = MakeEditor("# A\na\n\n# |B\nb\n");
+        var first = editor.Current;
+        var firstText = editor.Text;
+        var second = new DocumentState(new TextDocument("second text"));
+        var narrowEvents = 0;
+        void CountNarrow() => narrowEvents++;
+        editor.NarrowChanged += CountNarrow;
+
+        // 실행 취소는 문서마다 따로다.
+        editor.Replace(0, 0, "x");
+        editor.Select(6, 0);
+        editor.Switch(second);
+        Check("the other document is shown", editor.Text, "second text");
+        Check("the other document has its own undo", !editor.CanUndo);
+        Check("the other document starts at its own caret", editor.SelectionStart == 0);
+        Check("switching tells the title to update", narrowEvents == 1);
+        editor.Replace(0, 0, "y");
+        Check("editing the other document", editor.Text, "ysecond text");
+        editor.Switch(first);
+        Check("the first text is back", editor.Text, "x" + firstText);
+        Check("the caret is back", editor.SelectionStart == 6);
+        Check("undo is still there", editor.CanUndo);
+        editor.Undo();
+        Check("undo works on the right document", editor.Text, firstText);
+        Check("the other document did not change", second.Document.Text, "ysecond text");
+        editor.Switch(second);
+        editor.Undo();
+        Check("the other document keeps its own undo", editor.Text, "second text");
+
+        // 접힘.
+        editor.Switch(first);
+        editor.Folds.Close(0);
+        Check("folded before switching", Shown(editor), "# A...\n# B\nb\n".Replace("...\n", "...\n"));
+        var shown = Shown(editor);
+        editor.Switch(second);
+        Check("folds do not leak into the other document", !editor.Folds.Closed.Any());
+        editor.Switch(first);
+        Check("folds come back", Shown(editor), shown);
+        editor.Folds.OpenAll();
+
+        // 구역만 보기.
+        var spans = Outline.LineSpans(editor.Text);
+        editor.Narrow(spans[3].Start, spans[4].End);
+        var narrowed = editor.Text;
+        Check("narrowed before switching", editor.IsNarrowed);
+        editor.Select(2, 0);
+        editor.Switch(second);
+        Check("narrowing does not leak", !editor.IsNarrowed);
+        Check("the other document is whole", editor.Text, "second text");
+        Check("the base is back to the start", editor.Base == 0);
+        editor.Switch(first);
+        Check("narrowing comes back", editor.IsNarrowed);
+        Check("the narrowed text comes back", editor.Text, narrowed);
+        Check("the narrowed caret comes back", editor.SelectionStart == 2);
+        editor.Widen();
+        Check("widening still works", editor.Text, firstText);
+
+        // 마크는 문서마다 따로다.
+        var host = new FakeHost();
+        var vim = new VimMode(editor, host);
+        editor.Select(0, 0);
+        vim.AfterDocumentSwitch();
+        Feed(editor, vim, "ma");
+        editor.Switch(second);
+        vim.AfterDocumentSwitch();
+        Feed(editor, vim, "`a");
+        Check("marks belong to one document", vim.Message, "마크가 없습니다: a");
+
+        // 문서를 넘나드는 Ctrl+O.
+        editor.Switch(first);
+        vim.AfterDocumentSwitch();
+        vim.RecordJump();
+        editor.Switch(second);
+        vim.AfterDocumentSwitch();
+        Feed(editor, vim, VimMode.CtrlO.ToString());
+        Check("Ctrl+O goes back to the other document", host.SwitchedTo.LastOrDefault() == first);
+        Check("Ctrl+O shows that document", editor.Current == first);
+        Feed(editor, vim, VimMode.CtrlI.ToString());
+        Check("Ctrl+I comes forward again", editor.Current == second);
+
+        // 찾은 글자 표시는 문서를 넘어가도 남는다.
+        editor.Highlight("text");
+        editor.Switch(first);
+        Check("the search stays highlighted in the next document", editor.Highlighted, "text");
+        editor.Highlight(null);
+
+        editor.NarrowChanged -= CountNarrow;
+    }
+
+    static void VimSearchWord()
+    {
+        V("|cat concat cat", "*", "cat concat |cat");
+        V("c|at concat cat", "*", "cat concat |cat");
+        V("cat concat |cat", "#", "|cat concat cat");
+        V("cat concat c|at", "#", "|cat concat cat");
+        V("|cat concat cat", "#", "cat concat |cat");
+        V("|cat concat cat", "*n", "|cat concat cat");
+        V("|cat concat cat", "*N", "|cat concat cat");
+        V("|cat concat cat", "#n", "|cat concat cat");
+        V("|글 글자 글", "*", "글 글자 |글");
+        V("a| b", "*", "a| b");
+        V("|only", "*", "|only");
+
+        var (_, vim, _) = Run("|cat concat cat", "*");
+        Check("the count is shown", vim.Message, "[2/2]");
+        Feed(MakeEditor("|x"), vim, "");
+        var (_, wrapped, _) = Run("|cat concat cat", "*n");
+        Check("wrapping is told with the count", wrapped.Message, "[1/2] 끝까지 찾아서 처음으로 돌아왔습니다.");
+
+        // 찾은 글자 표시: Esc와 :noh로 지우고, n으로 다시 켠다.
+        var editor = MakeEditor("|one two one");
+        var highlighted = new VimMode(editor, new FakeHost());
+        highlighted.ExecuteCommandLine('/', "one");
+        Check("a search highlights", editor.Highlighted, "one");
+        Feed(editor, highlighted, E);
+        Check("Esc clears the highlight", editor.Highlighted ?? "none", "none");
+        Feed(editor, highlighted, "n");
+        Check("n shows it again", editor.Highlighted, "one");
+        highlighted.ExecuteCommandLine(':', "noh");
+        Check(":noh clears the highlight", editor.Highlighted ?? "none", "none");
+        Feed(editor, highlighted, "n");
+        Check("n after :noh shows it again", editor.Highlighted, "one");
+        Feed(editor, highlighted, "d");
+        Feed(editor, highlighted, E);
+        Check("Esc that only cancels a command keeps the highlight", editor.Highlighted, "one");
+        Feed(editor, highlighted, "v");
+        Feed(editor, highlighted, E);
+        Check("Esc that only leaves Visual keeps the highlight", editor.Highlighted, "one");
+
+        // / 를 입력하는 동안.
+        var previewEditor = MakeEditor("|one two");
+        var preview = new VimMode(previewEditor, new FakeHost());
+        preview.PreviewSearch("two", forward: true);
+        Check("typing a search highlights", previewEditor.Highlighted, "two");
+        Check("typing a search does not move the cursor", preview.Cursor == 0);
+        preview.RestoreSearch();
+        Check("cancelling a search removes the preview", previewEditor.Highlighted ?? "none", "none");
+        preview.ExecuteCommandLine('/', "one");
+        preview.PreviewSearch("two", forward: true);
+        preview.RestoreSearch();
+        Check("cancelling a search restores the last one", previewEditor.Highlighted, "one");
+        preview.PreviewSearch("", forward: true);
+        Check("an empty preview shows the last search", previewEditor.Highlighted, "one");
+
+        // 찾기 창에서 찾은 글을 n이 이어받는다.
+        var usedEditor = MakeEditor("|a b a b");
+        var used = new VimMode(usedEditor, new FakeHost());
+        usedEditor.Highlight(null);
+        used.UseSearch("b", show: false);
+        Check("taking a search does not highlight by itself", usedEditor.Highlighted ?? "none", "none");
+        Feed(usedEditor, used, "n");
+        Check("n continues a search from the find box", Result(usedEditor, used), "a |b a b");
+        used.UseSearch("a", show: true);
+        Check("the search can be shown right away", usedEditor.Highlighted, "a");
+        used.UseSearch("", show: false);
+        Feed(usedEditor, used, "n");
+        Check("an empty search is ignored", usedEditor.Highlighted, "a");
+    }
+
+    static void VimSubstitute()
+    {
+        string S(string input, string command, string keys = "")
+        {
+            var editor = MakeEditor(input);
+            var vim = new VimMode(editor, new FakeHost());
+            Feed(editor, vim, keys);
+            vim.ExecuteCommandLine(':', command);
+            return Result(editor, vim);
+        }
+
+        Check(":s changes the first on the line", S("a a\n|a a\na a", "s/a/b/"), "a a\n|b a\na a");
+        Check(":s///g changes the whole line", S("a a\n|a a\na a", "s/a/b/g"), "a a\n|b b\na a");
+        Check(":%s changes the first on each line", S("|a a\na a", "%s/a/b/"), "b a\n|b a");
+        Check(":%s///g changes everything", S("|a a\na a", "%s/a/b/g"), "b b\n|b b");
+        Check(":N,Ms changes those lines", S("|a\na\na\na", "2,3s/a/b/"), "a\nb\n|b\na");
+        Check(":Ns changes that line", S("|a\na", "2s/a/b/"), "a\n|b");
+        Check(":.,$s goes to the end", S("a\n|a\na", ".,$s/a/b/"), "a\nb\n|b");
+        Check("reversed line numbers still work", S("|a\na\na", "3,2s/a/b/"), "a\nb\n|b");
+        Check("the cursor goes to the last changed line", S("|a\nx\na\nx", "%s/a/b/"), "b\nx\n|b\nx");
+        Check("only lines with a match count", S("|a\nx", "%s/a/b/"), "|b\nx");
+        Check("another delimiter", S("|a/b", "s#a/b#c#"), "|c");
+        Check("an escaped slash", S("|a/b", @"s/a\/b/c/"), "|c");
+        Check("markdown symbols are literal", S("|**bold**", "s/**/__/g"), "|__bold__");
+        Check("a dot is literal", S("|abc a.c", "s/a.c/x/"), "|abc x");
+        Check("a line break in the replacement", S("|a b", @"s/ /\n/"), "a\n|b");
+        Check("a tab in the replacement", S("|a b", @"s/ /\t/"), "|a\tb");
+        Check("replacing with nothing", S("|a b", "s/ //"), "|ab");
+        Check("the last delimiter can be left out", S("|a b", "s/a/x"), "|x b");
+        Check("Visual lines", S("|a\na\na", "s/a/b/", "Vj"), "b\n|b\na");
+        Check("Visual lines with the range typed", S("|a\na\na", "'<,'>s/a/b/", "Vj"), "b\n|b\na");
+        Check("lowercase ignores case", S("|A a", "s/a/b/g"), "|b b");
+        Check("uppercase is exact", S("|A a", "s/A/b/g"), "|b a");
+        Check("the i flag ignores case", S("|A a", "s/A/b/gi"), "|b b");
+        Check("the I flag is exact", S("|A a", "s/a/b/gI"), "|A b");
+        Check("Hangul", S("|가나 가나", "s/가/다/g"), "|다나 다나");
+
+        var editor = MakeEditor("|a a\na");
+        var vim = new VimMode(editor, new FakeHost());
+        vim.ExecuteCommandLine(':', "%s/a/b/g");
+        Check("the count is reported", vim.Message, "3곳을 바꿨습니다.");
+        Check("the highlight is gone after replacing", editor.Highlighted ?? "none", "none");
+        Feed(editor, vim, "u");
+        Check(":s is one undo", editor.Text, "a a\na");
+
+        var missing = MakeEditor("|a");
+        var notFound = new VimMode(missing, new FakeHost());
+        notFound.ExecuteCommandLine(':', "s/x/y/");
+        Check("nothing found is told", notFound.Message, "찾을 수 없습니다: x");
+        Check("nothing found changes nothing", missing.Text, "a");
+        Check("nothing found adds no undo step", !missing.CanUndo);
+
+        var asking = MakeEditor("|a");
+        var confirm = new VimMode(asking, new FakeHost());
+        confirm.ExecuteCommandLine(':', "s/a/b/c");
+        Check("the c flag points to the find box", confirm.Message.Contains("Ctrl+H"));
+        Check("the c flag changes nothing", asking.Text, "a");
+
+        var last = MakeEditor("|one two");
+        var lastSearch = new VimMode(last, new FakeHost());
+        lastSearch.ExecuteCommandLine('/', "two");
+        lastSearch.ExecuteCommandLine(':', "s//2/");
+        Check("an empty pattern uses the last search", last.Text, "one 2");
+
+        var empty = MakeEditor("|a");
+        var nothing = new VimMode(empty, new FakeHost());
+        nothing.ExecuteCommandLine(':', "s//x/");
+        Check("an empty pattern without a search is told", nothing.Message.Length > 0 && empty.Text == "a");
+
+        var unknown = MakeEditor("|a");
+        var other = new VimMode(unknown, new FakeHost());
+        other.ExecuteCommandLine(':', "foo");
+        Check("other commands are still unknown", other.Message, "지원하지 않는 명령입니다: foo");
+
+        // 구역만 보기 중에는 보이는 곳만 바꾼다.
+        var narrowed = MakeEditor("# A\nsame\n\n# |B\nsame\n\n# C\nsame");
+        var spans = Outline.LineSpans(narrowed.Text);
+        narrowed.Narrow(spans[3].Start, spans[4].End);
+        var inRegion = new VimMode(narrowed, new FakeHost());
+        inRegion.ExecuteCommandLine(':', "%s/same/new/");
+        narrowed.Widen();
+        Check("a narrowed :%s only changes the region", narrowed.Text, "# A\nsame\n\n# B\nnew\n\n# C\nsame");
+    }
+
+    static void VimMarksAndJumps()
+    {
+        var back = VimMode.CtrlO.ToString();
+        var forward = VimMode.CtrlI.ToString();
+
+        // 마크.
+        V("a |b\nc d", "majl`a", "a |b\nc d");
+        V("a |b\nc d", "maj'a", "|a b\nc d");
+        V("  a |b\nc", "maj'a", "  |a b\nc");
+        V("|a b c", "mb$d`b", "|c");
+        V("|a\nb\nc\nd", "majjd'a", "|d");
+        V("|a b c", "mb$y`bP", "a b| a b c");
+        V("|ab\ncd", "jmaggOnew" + E + "`a", "new\nab\n|cd");
+        V("|a b", "ma" + "dd`a", "|");
+
+        var (_, missing, _) = Run("|a", "`z");
+        Check("a missing mark is told", missing.Message, "마크가 없습니다: z");
+        var (_, wrongName, _) = Run("|a", "m1");
+        Check("marks are letters", wrongName.Message, "마크 이름은 a부터 z까지입니다.");
+        var (_, set, _) = Run("|a", "mq");
+        Check("setting a mark is told", set.Message, "마크 q");
+
+        var visualEditor = MakeEditor("|a b c");
+        var visual = new VimMode(visualEditor, new FakeHost());
+        Feed(visualEditor, visual, "mbv$`b");
+        Check("a mark works in Visual", visual.Cursor == 0 && visual.State == VimState.Visual);
+
+        var reopened = MakeEditor("|a");
+        var marks = new VimMode(reopened, new FakeHost());
+        Feed(reopened, marks, "ma");
+        reopened.Load("new text");
+        marks.Reset();
+        Feed(reopened, marks, "`a");
+        Check("a new text has no old marks", marks.Message, "마크가 없습니다: a");
+
+        // 마크 목록.
+        var (markEditor, markVim, markHost) = Run("first\n|second", "mb" + "k" + "ma" + " sr");
+        Check("the marks list opens", markHost.PickTitle, "마크");
+        Check("the marks list has the lines", string.Join("/", markHost.PickItems.Select(item => item.Label)), "a  1: first/b  2: second");
+        Feed(markEditor, markVim, "");
+        markHost.PickAccept!(markHost.PickItems[1]);
+        Check("picking a mark goes there", Result(markEditor, markVim), "first\n|second");
+        var (_, noMarks, noMarksHost) = Run("|a", " sr");
+        Check("an empty marks list is told", noMarks.Message.Length > 0 && noMarksHost.PickTitle is null);
+
+        // 점프.
+        V("|a\nb\nc\nd", "G" + back, "|a\nb\nc\nd");
+        V("|a\nb\nc\nd", "G" + back + forward, "a\nb\nc\n|d");
+        V("|a\nb\nc\nd", "Ggg" + back, "a\nb\nc\n|d");
+        V("|a\nb\nc\nd", "Ggg" + back + forward, "|a\nb\nc\nd");
+        V("|a\nb\nc\nd", "jj" + back, "a\nb\n|c\nd");
+        V("|a b\n\nc", "}" + back, "|a b\n\nc");
+        V("|a\nb", back, "|a\nb");
+        V("|a\nb", forward, "|a\nb");
+        V("|x a x", "*" + back, "|x a x");
+        V("|a\nb\nc", "mcG`c" + back, "a\nb\n|c");
+
+        var (_, noJump, _) = Run("|a", back);
+        Check("nothing to go back to is told", noJump.Message, "더 갈 곳이 없습니다.");
+
+        var searchEditor = MakeEditor("|a\nb\nc");
+        var search = new VimMode(searchEditor, new FakeHost());
+        search.ExecuteCommandLine('/', "c");
+        Feed(searchEditor, search, back);
+        Check("a search can be undone with Ctrl+O", Result(searchEditor, search), "|a\nb\nc");
+
+        var lineEditor = MakeEditor("|a\nb\nc");
+        var line = new VimMode(lineEditor, new FakeHost());
+        line.ExecuteCommandLine(':', "3");
+        Feed(lineEditor, line, back);
+        Check("a line number can be undone with Ctrl+O", Result(lineEditor, line), "|a\nb\nc");
+
+        var pickedEditor = MakeEditor("|a\nb\nc");
+        var picked = new VimMode(pickedEditor, new FakeHost());
+        picked.JumpTo(4);
+        Check("jumping from a list moves the cursor", Result(pickedEditor, picked), "a\nb\n|c");
+        Feed(pickedEditor, picked, back);
+        Check("jumping from a list can be undone", Result(pickedEditor, picked), "|a\nb\nc");
+
+        // 점프 목록.
+        var (jumpEditor, jumpVim, jumpHost) = Run("|first\nsecond\nthird", "G" + " sJ");
+        Check("the jumps list opens", jumpHost.PickTitle, "점프 기록");
+        Check("the jumps list has the lines", jumpHost.PickItems.Count == 1 && jumpHost.PickItems[0].Label == "1: first");
+        jumpHost.PickAccept!(jumpHost.PickItems[0]);
+        Check("picking a jump goes there", Result(jumpEditor, jumpVim), "|first\nsecond\nthird");
+
+        // Ctrl+O와 Ctrl+I는 Normal에서만 잡는다. Insert와 Visual에서는 파일 열기와 기울임이다.
+        var keyEditor = MakeEditor("|a");
+        var keys = new VimMode(keyEditor, new FakeHost());
+        Check("Normal takes Ctrl+O", keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control));
+        Check("Normal takes Ctrl+I", keys.OnKeyDown(System.Windows.Input.Key.I, System.Windows.Input.ModifierKeys.Control));
+        Check("Normal leaves Ctrl+Shift+O", !keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift));
+        Check("Normal leaves Ctrl+F", !keys.OnKeyDown(System.Windows.Input.Key.F, System.Windows.Input.ModifierKeys.Control));
+        Check("Normal leaves Ctrl+H", !keys.OnKeyDown(System.Windows.Input.Key.H, System.Windows.Input.ModifierKeys.Control));
+        Check("Normal leaves Ctrl+K", !keys.OnKeyDown(System.Windows.Input.Key.K, System.Windows.Input.ModifierKeys.Control));
+        Check("Normal leaves Ctrl+P", !keys.OnKeyDown(System.Windows.Input.Key.P, System.Windows.Input.ModifierKeys.Control));
+        Feed(keyEditor, keys, "v");
+        Check("Visual leaves Ctrl+O", !keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control));
+        Check("Visual leaves Ctrl+I", !keys.OnKeyDown(System.Windows.Input.Key.I, System.Windows.Input.ModifierKeys.Control));
+        Feed(keyEditor, keys, E + "i");
+        Check("Insert leaves Ctrl+O", !keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control));
+        Check("Insert leaves Ctrl+I", !keys.OnKeyDown(System.Windows.Input.Key.I, System.Windows.Input.ModifierKeys.Control));
+        Check("Ctrl+W in Insert never reaches the window", keys.OnKeyDown(System.Windows.Input.Key.W, System.Windows.Input.ModifierKeys.Control));
+    }
+
+    static void VimLinks()
+    {
+        FakeHost Followed(string input, string keys, string? problem = null)
+        {
+            var host = new FakeHost { LinkProblem = problem };
+            Run(input, keys, host);
+            return host;
+        }
+
+        Check("Enter follows a link", string.Join(",", Followed("see [|x](a.md) end", "\r").FollowedLinks), "a.md");
+        Check("Enter on the address follows too", string.Join(",", Followed("see [x](a|.md) end", "\r").FollowedLinks), "a.md");
+        Check("gx follows a link", string.Join(",", Followed("[|x](a.md)", "gx").FollowedLinks), "a.md");
+        Check("gf follows a link", string.Join(",", Followed("[|x](a.md)", "gf").FollowedLinks), "a.md");
+        Check("Enter follows a bare address", string.Join(",", Followed("|https://a.example", "\r").FollowedLinks), "https://a.example");
+        Check("Enter off a link does not follow", Followed("|see [x](a.md)", "\r").FollowedLinks.Count == 0);
+
+        V("|a\nb", "\r", "a\n|b");
+        V("|- a\n  b", "\r", "- a\n  |b");
+        V("- [ ] a|", "\r", "- [x] |a");
+        V("- [x] |a", "\r", "- [ ] |a");
+        V("```\n- [ ] |a\n```\nb", "\r", "```\n- [ ] a\n|```\nb");
+
+        var (_, off, _) = Run("|plain", "gx");
+        Check("gx off a link is told", off.Message, "커서가 링크 위에 있어야 합니다.");
+
+        var (_, problem, _) = Run("[|x](a.md)", "\r", new FakeHost { LinkProblem = "없습니다" });
+        Check("a link that cannot be followed is told", problem.Message, "없습니다");
+
+        // 따라간 곳에서 Ctrl+O로 돌아온다.
+        var editor = MakeEditor("[|x](a.md)\nb");
+        var vim = new VimMode(editor, new FakeHost());
+        Feed(editor, vim, "\r");
+        vim.JumpTo(11, record: false);
+        Feed(editor, vim, VimMode.CtrlO.ToString());
+        Check("Ctrl+O comes back from a link", Result(editor, vim), "[|x](a.md)\nb");
+    }
+
+    static List<string> KeySearchResults(string query, bool vim = false)
+    {
+        var picker = new PickerModel();
+        picker.SetItems(KeyGuide.Items(vim, KeyPlace.Editor));
+        picker.SetQuery(query);
+        return picker.Results.Select(item => item.Label).ToList();
+    }
+
+    static void KeySearchList()
+    {
+        // 사용자가 자기 말로 입력해도 찾는다. 앱의 말은 "제목", "구역", "단계"이고 사용자의 말은 "헤딩", "섹션", "위계"다.
+        void Finds(string query, params string[] expected)
+        {
+            var top = KeySearchResults(query).Take(expected.Length).ToList();
+            Check($"searching {query}", string.Join(",", top.Order()), string.Join(",", expected.Order()));
+        }
+
+        Finds("헤딩 추가", "아래에 같은 종류 추가", "위에 같은 종류 추가", "하위 제목·항목 추가", "구역 끝에 제목 추가");
+        Finds("목록 추가", "아래에 같은 종류 추가", "위에 같은 종류 추가", "하위 제목·항목 추가");
+        Finds("섹션 이동", "구역·항목 위로 옮기기", "구역·항목 아래로 옮기기");
+        Finds("위계", "단계 올리기", "단계 내리기", "하위까지 단계 올리기", "하위까지 단계 내리기");
+        Finds("헤딩으로", "제목으로 바꾸기");
+        Finds("파일 탐색기", "파일 사이드바");
+        Finds("글자 크기", "글자 크게", "글자 작게", "기본 글자 크기");
+        Finds("폴드", "이 구역 접기·펴기", "문서 전체 접기·펴기");
+        Finds("저장", "저장");
+        Finds("ㅈㅈ", "저장");
+        Finds("찾아 바꾸기", "찾아 바꾸기");
+        Finds("도움말", "단축키 찾기");
+
+        // 영어 이름과 키 자체로도 찾는다.
+        Finds("bold", "굵게");
+        Finds("ctrl+k", "링크 넣기");
+        Finds("ctrl+shift+h", "제목으로 바꾸기");
+        Finds("alt+up", "구역·항목 위로 옮기기");
+        Finds("alt+shift+left", "하위까지 단계 올리기");
+        Finds("f11", "전체 화면 집중 모드");
+        Check("vim keys are found in vim mode", KeySearchResults("gx", vim: true).FirstOrDefault() ?? "", "커서 위의 링크 따라가기");
+        Check("a leader key is found in vim mode", KeySearchResults("space s k", vim: true).Contains("구역 위로 옮기기"));
+        Check("vim keys are not found without vim mode", !KeySearchResults("zM").Contains("맨 위 제목만 보기"));
+
+        // Vim을 쓰지 않으면 지금 누를 수 없는 키를 보여 주지 않는다.
+        var plain = KeyGuide.Items(false, KeyPlace.Editor);
+        var withVim = KeyGuide.Items(true, KeyPlace.Editor);
+        string KeysOf(List<PickerItem> items, string label) => items.First(item => item.Label == label).Detail;
+
+        Check("vim-only rows are hidden without vim mode", plain.All(item => item.Label != "왼쪽으로"));
+        Check("vim-only rows are shown in vim mode", withVim.Any(item => item.Label == "왼쪽으로"));
+        Check("no editor row offers a vim key without vim mode", plain.Where(item => ((KeyEntry)item.Value!).Place == KeyPlace.Editor).All(item => !item.Detail.Contains("Space") && !item.Detail.Contains(':')));
+        Check("plain keys", KeysOf(plain, "제목으로 바꾸기"), "Ctrl+Shift+H");
+        Check("vim keys come first", KeysOf(withVim, "제목으로 바꾸기"), "Space h · Space * · Ctrl+Shift+H");
+        Check("a keyless command says so", KeysOf(plain, "최근 파일"), "키 없음");
+        Check("a keyless command shows its vim key", KeysOf(withVim, "최근 파일"), "Space f r");
+        Check("a following key is told", KeysOf(withVim, "감싸기"), "ys + 범위 + 글자");
+
+        // Vim 모드에서 뜻이 달라지는 키는 그대로 적지 않는다.
+        Check("Ctrl+W closes a document without vim mode", KeysOf(plain, "문서 닫기"), "Ctrl+W");
+        Check("Ctrl+W is not offered in vim mode", !KeysOf(withVim, "문서 닫기").Contains("Ctrl+W"));
+        Check("Ctrl+I is italic without vim mode", KeysOf(plain, "기울임"), "Ctrl+I");
+        Check("Ctrl+I in vim mode says where", KeysOf(withVim, "기울임"), "입력·선택 모드의 Ctrl+I");
+        Check("Ctrl+O opens a file without vim mode", KeysOf(plain, "파일 열기"), "Ctrl+O");
+        Check("Ctrl+O in vim mode says where", KeysOf(withVim, "파일 열기"), ":e 경로 · 입력·선택 모드의 Ctrl+O");
+        Check("Ctrl+O in vim mode is also the jump", KeysOf(withVim, "점프 뒤로"), "Ctrl+O");
+
+        // 지금 있는 곳의 키가 먼저 나온다.
+        Check("in the sidebar its keys come first", KeyGuide.Items(false, KeyPlace.Sidebar)[0].Label.StartsWith("사이드바:"));
+        Check("in the find bar its keys come first", KeyGuide.Items(false, KeyPlace.FindBar)[0].Label.StartsWith("찾기 막대:"));
+        Check("in a picker its keys come first", KeyGuide.Items(false, KeyPlace.Picker)[0].Label.StartsWith("찾기 창:"));
+        Check("in the editor the file keys come first", plain[0].Label, "새 문서");
+
+        // 표 전체가 잘리지 않고 보인다.
+        var everything = new PickerModel();
+        everything.SetItems(withVim);
+        Check("the whole table fits in the list", everything.Results.Count == everything.MatchCount, $"{everything.Results.Count}/{everything.MatchCount}");
+
+        // 찾을 때만 보는 말은 화면에 나오지 않는다.
+        var heading = plain.First(item => item.Label == "제목으로 바꾸기");
+        Check("search words stay out of the row", !heading.Label.Contains("헤딩") && !heading.Detail.Contains("헤딩"));
+        Check("a picker item without search words reads as before", new PickerItem("a", "b", null).SearchText, "a b");
+        Check("a picker item without detail reads as before", new PickerItem("a", "", null).SearchText, "a");
+
+        var labels = KeyGuide.Entries.Select(entry => entry.Action).ToList();
+        Check("no row is listed twice", string.Join(",", labels.GroupBy(label => label).Where(same => same.Count() > 1).Select(same => same.Key)), "");
+        Check("every editor row can be pressed or run", KeyGuide.Entries.Where(entry => entry.Place == KeyPlace.Editor).All(entry => entry.Command is not null || entry.VimKeys.Length > 0));
+        Check("every other row has a key", KeyGuide.Entries.Where(entry => entry.Place != KeyPlace.Editor).All(entry => entry.AlwaysKeys.Length > 0));
+    }
+
+    // 창에 묶은 키를 표에 빠뜨리지 않았는지, 표에 적은 키가 정말 창에 묶여 있는지 본다.
+    static void KeyGuideMatchesTheWindow()
+    {
+        var xaml = File.ReadAllText(SourceFile("MainWindow.xaml"));
+        var bound = System.Text.RegularExpressions.Regex.Matches(xaml, "Gesture=\"([^\"]+)\"")
+            .Select(match => match.Groups[1].Value
+                .Replace("OemPlus", "+").Replace("Add", "+").Replace("OemMinus", "-").Replace("Subtract", "-")
+                .Replace("NumPad0", "0").Replace("D0", "0")
+                .Replace("Left", "←").Replace("Right", "→").Replace("Up", "↑").Replace("Down", "↓")
+                .Replace("Ctrl+Shift++", "Ctrl++"))
+            .ToHashSet();
+        Check("the window binds keys", bound.Count > 30, bound.Count.ToString());
+
+        var listed = KeyGuide.Entries.Where(entry => entry.Place != KeyPlace.FindBar && entry.Place != KeyPlace.Picker).SelectMany(entry => entry.AlwaysKeys).ToHashSet();
+        Check("every key bound in the window is in the table", string.Join(" ", bound.Except(listed)), "");
+
+        // 창에 묶지 않아도 편집기나 WPF가 처리하는 키, Editor_PreviewKeyDown이 처리하는 키는 뺀다.
+        string[] builtIn = ["Ctrl+N", "Ctrl+O", "Ctrl+S", "Alt+F4", "Ctrl+W", "Ctrl+Z", "Ctrl+Y", "Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+A", "Tab", "Shift+Tab"];
+        var editorKeys = KeyGuide.Entries.Where(entry => entry.Place == KeyPlace.Editor).SelectMany(entry => entry.AlwaysKeys);
+        Check("every key in the table is bound in the window", string.Join(" ", editorKeys.Except(bound).Except(builtIn)), "");
+    }
+
+    static string SourceFile(string name, [System.Runtime.CompilerServices.CallerFilePath] string thisFile = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", name));
+
+    // 표에 없는 키는 안내에 나오지 않으므로, 동작하는 키와 표의 키가 같은지 양쪽으로 본다.
+    static void KeyGuideMatchesVim()
+    {
+        const string doc = "# 제목\n본|문 \"따옴표\" (괄호)\n\n## 아래\n끝\n";
+        foreach (var group in new[] { "Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space o", "g", "z", "[", "]", "Z", "Ctrl+W" })
+        {
+            var prefix = KeyGuide.Chars(group)!;
+            var listed = KeyGuide.Next(group)
+                .SelectMany(hint => hint.Keys.Split(' '))
+                .Select(key => KeyGuide.Chars(key) ?? key)
+                .ToHashSet();
+
+            var works = new HashSet<string>();
+            for (var c = ' '; c <= '~'; c++)
+            {
+                var (_, vim, _) = Run(doc, prefix + c);
+                if (!vim.Message.StartsWith("없는 명령입니다")) works.Add(c.ToString());
+            }
+
+            // Space m 뒤의 m은 같은 자리에 머물 뿐이므로 안내하지 않는다.
+            if (group == "Space m") works.Remove("m");
+            Check($"{group} lists every key that works", string.Join(" ", works.Except(listed)), "");
+            Check($"{group} lists only keys that work", string.Join(" ", listed.Except(works)), "");
+        }
+
+        // 표에 적은 키는 모두 동작한다.
+        foreach (var entry in KeyGuide.Entries)
+        {
+            foreach (var keys in entry.VimKeys)
+            {
+                if (keys.StartsWith(':'))
+                {
+                    var command = new VimMode(MakeEditor(doc), new FakeHost());
+                    command.ExecuteCommandLine(':', keys[1..].Replace("숫자", "1"));
+                    Check($"the table's {keys} works", !command.Message.StartsWith("지원하지 않는 명령입니다"), command.Message);
+                    continue;
+                }
+
+                var chars = KeyGuide.Chars(keys);
+                Check($"the table's {keys} can be pressed", chars is not null);
+                if (chars is null) continue;
+
+                // 그 자리에서 실행하지 않는 키는 쓰는 자리에서 눌러 본다.
+                var before = entry.Runs ? "" : entry.Action.StartsWith("범위:") ? "d" : "v";
+                var (_, vim, _) = Run(doc, before + chars);
+                Check($"the table's {keys} works", !vim.Message.StartsWith("없는 명령입니다"), vim.Message);
+            }
+        }
+
+        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "q", "Ctrl+W q"), (" q", "SPC q"), (" sq", "SPC s q"), (" oq", "SPC o q") })
+        {
+            var (_, vim, _) = Run(doc, keys);
+            Check($"an unknown {unknown} is told", vim.Message, $"없는 명령입니다: {unknown}");
+        }
+
+        // 단축키 찾기를 여는 키.
+        foreach (var keys in new[] { " ?", " :", " m?", "v ?" })
+        {
+            var (_, _, host) = Run(doc, keys);
+            Check($"{Show(keys)} opens the key search", string.Join(",", host.Commands), "KeySearch");
+        }
+        foreach (var command in new[] { "h", "help" })
+        {
+            var host = new FakeHost();
+            new VimMode(MakeEditor(doc), host).ExecuteCommandLine(':', command);
+            Check($":{command} opens the key search", string.Join(",", host.Commands), "KeySearch");
+        }
+
+        var sidebarHost = new FakeSidebarHost();
+        var sidebar = new FileSidebar(sidebarHost);
+        sidebar.Process('?');
+        Check("? opens the key search in the sidebar", sidebarHost.KeySearches == 1);
+        sidebar.Process(' ');
+        sidebar.Process('?');
+        Check("Space ? opens the key search in the sidebar", sidebarHost.KeySearches == 2);
+
+        Check("keys become what vim takes", KeyGuide.Chars("Space s k"), " sk");
+        Check("a run of keys", KeyGuide.Chars("gg"), "gg");
+        Check("a named key after a prefix", KeyGuide.Chars("] Space"), "] ");
+        Check("a control key after which a key follows", KeyGuide.Chars("Ctrl+W h"), VimMode.CtrlW + "h");
+        Check("a key vim cannot take", KeyGuide.Chars("Alt+Shift+H") is null);
+        Check(":w goes to the command line whole", KeyGuide.CommandLineText(":q!"), "q!");
+        Check(":e leaves the path to write", KeyGuide.CommandLineText(":e 경로"), "e ");
+        Check(":s leaves the words to write", KeyGuide.CommandLineText(":s/옛/새/"), "s/");
+        Check(":%s leaves the words to write", KeyGuide.CommandLineText(":%s/옛/새/g"), "%s/");
+        Check(":숫자 leaves the number to write", KeyGuide.CommandLineText(":숫자"), "");
+    }
+
+    static void KeyHints()
+    {
+        void Waiting(string keys, string? expected)
+        {
+            var (_, vim, _) = Run("# a\n|b \"c\"\n", keys);
+            Check($"after {Show(keys)} it waits for", vim.WaitingFor ?? "(nothing)", expected ?? "(nothing)");
+            if (expected is null) return;
+
+            // 기다리는 동안 하는 말이 있다.
+            Check($"after {Show(keys)} it says something", KeyGuide.Title(expected) != expected, KeyGuide.Title(expected));
+        }
+
+        Waiting("", null);
+        Waiting(" ", "Space");
+        Waiting(" m", "Space m");
+        Waiting(" s", "Space s");
+        Waiting(" ms", "Space s");
+        Waiting(" f", "Space f");
+        Waiting(" b", "Space b");
+        Waiting(" l", "Space l");
+        Waiting(" t", "Space t");
+        Waiting(" u", "Space u");
+        Waiting(" o", "Space o");
+        Waiting("g", "g");
+        Waiting("z", "z");
+        Waiting("Z", "Z");
+        Waiting("[", "[");
+        Waiting("]", "]");
+        Waiting(VimMode.CtrlW.ToString(), "Ctrl+W");
+        Waiting("d", "d");
+        Waiting("c", "c");
+        Waiting("y", "y");
+        Waiting(">", ">");
+        Waiting("<", "<");
+        Waiting("ys", "ys");
+        Waiting("di", "i");
+        Waiting("da", "a");
+        Waiting("vi", "i");
+        Waiting("ysi", "i");
+        Waiting("f", "f");
+        Waiting("F", "F");
+        Waiting("t", "t");
+        Waiting("T", "T");
+        Waiting("r", "r");
+        Waiting("m", "m");
+        Waiting("'", "'");
+        Waiting("`", "`");
+        Waiting("ds", "ds");
+        Waiting("cs", "cs");
+        Waiting("cs\"", "cs 새 글자");
+        Waiting("ysiw", "ys 글자");
+        Waiting("vS", "ys 글자");
+        Waiting("v ", "Space");
+
+        // 끝난 명령과 취소한 명령은 기다리지 않는다.
+        Waiting(" ff", null);
+        Waiting(" " + E, null);
+        Waiting(" s" + E, null);
+        Waiting("dd", null);
+        Waiting("d" + E, null);
+        Waiting("3", null);
+        Waiting("i", null);
+        Waiting(" x", null);
+
+        string Label(List<KeyHint> hints, string keys) => hints.FirstOrDefault(hint => hint.Keys == keys)?.Label ?? "(없음)";
+
+        var leader = KeyGuide.Next("Space");
+        Check("Space lists a command", Label(leader, "e"), "파일 사이드바");
+        Check("Space puts keys for the same command together", Label(leader, "Space ."), "파일 찾기");
+        Check("Space lists the heading key", Label(leader, "h *"), "제목으로 바꾸기");
+        Check("Space tells how to find keys", Label(leader, "? :"), "단축키 찾기");
+        Check("Space marks a group", Label(leader, "s"), "구역·찾기…");
+        var firstGroup = leader.FindIndex(hint => hint.Label.EndsWith('…'));
+        Check("Space lists commands before groups", firstGroup > 0 && leader.Skip(firstGroup).All(hint => hint.Label.EndsWith('…')));
+
+        var viaM = KeyGuide.Next("Space m");
+        Check("Space m . is the headings", Label(viaM, "."), "제목으로 이동");
+        Check("Space m keeps the other keys", Label(viaM, "h *"), "제목으로 바꾸기");
+        Check("Space m does not list m again", Label(viaM, "m"), "(없음)");
+        Check("Space . is the file search", leader.Any(hint => hint.Keys.Split(' ').Contains(".") && hint.Label == "파일 찾기"));
+
+        var section = KeyGuide.Next("Space s");
+        Check("Space s lists moving up", Label(section, "k"), "구역 위로 옮기기");
+        Check("Space s lists the marks", Label(section, "r"), "마크 목록");
+
+        var folds = KeyGuide.Next("z");
+        Check("z lists folding", Label(folds, "a"), "이 구역 접기·펴기");
+        Check("z puts zc and zC together", Label(folds, "c C"), "구역 접기");
+
+        var delete = KeyGuide.Next("d");
+        Check("d lists the whole line", Label(delete, "d"), "줄 지우기");
+        Check("d lists the surround", Label(delete, "s"), "둘레 글자 지우기");
+        Check("d lists a motion", Label(delete, "w"), "다음 단어로");
+        Check("d lists gg whole", Label(delete, "gg"), "문서 맨 위로");
+        Check("d leads to the text objects", Label(delete, "i"), "안쪽 범위…");
+        Check("y lists the whole line", Label(KeyGuide.Next("y"), "y"), "줄 복사");
+        Check("y leads to the surround", Label(KeyGuide.Next("y"), "s"), "감싸기");
+        Check("ys lists the whole line", Label(KeyGuide.Next("ys"), "s"), "줄 전체 감싸기");
+        Check("ys lists a motion", Label(KeyGuide.Next("ys"), "w"), "다음 단어로");
+
+        var inner = KeyGuide.Next("i");
+        Check("i lists a word", Label(inner, "w"), "단어");
+        Check("i lists a section", Label(inner, "R"), "제목이 감싼 구역");
+        Check("i puts the parentheses together", Label(inner, "( ) b"), "괄호");
+
+        Check("a letter to press has no list", KeyGuide.Next("f").Count == 0);
+        Check("a letter to press says so", KeyGuide.Title("f"), "찾아갈 글자를 누르세요");
+        Check("the surround letters are listed", KeyGuide.Next("ys 글자").Count > 0);
+        Check("a group title names the keys", KeyGuide.Title("Space s"), "Space s  구역·찾기");
+    }
+
+    static void VimHostCommands()
+    {
+        void Command(string keys, HostCommand expected)
+        {
+            var (_, _, host) = Run("|a", keys);
+            Check($"{Show(keys)} runs {expected}", string.Join(",", host.Commands), expected.ToString());
+        }
+
+        Command("  ", HostCommand.FindFile);
+        Command(" .", HostCommand.FindFile);
+        Command(" ff", HostCommand.FindFile);
+        Command(" fr", HostCommand.RecentFiles);
+        Command(" fS", HostCommand.SaveAs);
+        Command(" m.", HostCommand.Headings);
+        Command(" si", HostCommand.Headings);
+        Command(" msi", HostCommand.Headings);
+        Command(" ss", HostCommand.SearchLines);
+        Command(" sb", HostCommand.SearchLines);
+        Command(" /", HostCommand.SearchFolder);
+        Command(" sp", HostCommand.SearchFolder);
+        Command(" sR", HostCommand.FindReplace);
+        Command(" ,", HostCommand.Documents);
+        Command(" bb", HostCommand.Documents);
+        Command(" `", HostCommand.OtherDocument);
+        Command(" bn", HostCommand.NextDocument);
+        Command(" b]", HostCommand.NextDocument);
+        Command(" bp", HostCommand.PreviousDocument);
+        Command(" b[", HostCommand.PreviousDocument);
+        Command("]b", HostCommand.NextDocument);
+        Command("[b", HostCommand.PreviousDocument);
+        Command("L", HostCommand.NextDocument);
+        Command("H", HostCommand.PreviousDocument);
+        Command(" bd", HostCommand.CloseDocument);
+        Command(" bk", HostCommand.CloseDocument);
+        Command(" bN", HostCommand.NewDocument);
+        Command(" ll", HostCommand.InsertLink);
+        Command(" mll", HostCommand.InsertLink);
+        Command(" tz", HostCommand.ToggleZen);
+        Command(" uz", HostCommand.ToggleZen);
+        Command(" tZ", HostCommand.ToggleZenFullscreen);
+
+        // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.
+        var (_, _, sequence) = Run("|a", " m. .");
+        Check("SPC m . does not change SPC .", string.Join(",", sequence.Commands), "Headings,FindFile");
+        var (_, _, afterPrefix) = Run("|a", " mff .");
+        Check("SPC m f f does not change SPC .", string.Join(",", afterPrefix.Commands), "FindFile,FindFile");
+
+        var (_, _, saved) = Run("|a", " fs");
+        Check("SPC f s saves", saved.Saves == 1);
+        var (_, wrong, _) = Run("|a", " fq");
+        Check("an unknown key is told", wrong.Message, "없는 명령입니다: SPC f q");
+        var (_, wrongDocument, _) = Run("|a", " bq");
+        Check("an unknown document key is told", wrongDocument.Message, "없는 명령입니다: SPC b q");
+
+        FakeHost Ex(string command, FakeHost? host = null)
+        {
+            var fake = host ?? new FakeHost();
+            new VimMode(MakeEditor("|a"), fake).ExecuteCommandLine(':', command);
+            return fake;
+        }
+
+        Check(":wa saves all", Ex("wa").SaveAlls == 1);
+        Check(":qa closes all without discarding", string.Join(",", Ex("qa").CloseAlls), "False");
+        Check(":qa! closes all discarding", string.Join(",", Ex("qa!").CloseAlls), "True");
+        Check(":wqa saves and closes", Ex("wqa") is { SaveAlls: 1, CloseAlls.Count: 1 });
+        Check(":wqa stays open if a save was cancelled", Ex("wqa", new FakeHost { SaveAllResult = false }).CloseAlls.Count == 0);
+        Check(":bn", string.Join(",", Ex("bn").Commands), "NextDocument");
+        Check(":bp", string.Join(",", Ex("bp").Commands), "PreviousDocument");
+        Check(":bd", string.Join(",", Ex("bd").Commands), "CloseDocument");
+        Check(":bd!", string.Join(",", Ex("bd!").Commands), "DiscardDocument");
+        Check(":ls", string.Join(",", Ex("ls").Commands), "Documents");
+        Check(":enew", string.Join(",", Ex("enew").Commands), "NewDocument");
+        Check(":e opens a path", string.Join(",", Ex("e notes/a b.md").OpenedPaths), "notes/a b.md");
+        Check(":edit opens a path", string.Join(",", Ex("edit a.md").OpenedPaths), "a.md");
+
+        var refusing = new VimMode(MakeEditor("|a"), new FakeHost { CloseAllProblem = "저장하세요" });
+        refusing.ExecuteCommandLine(':', "qa");
+        Check(":qa says why it stayed", refusing.Message, "저장하세요");
+
+        // 문서를 바꾸면 하던 명령과 Visual이 끝나고, 그 문서의 커서로 간다.
+        var editor = MakeEditor("|abc");
+        var vim = new VimMode(editor, new FakeHost());
+        Feed(editor, vim, "v");
+        var other = new DocumentState(new TextDocument("xyz")) { Caret = 2 };
+        var first = editor.Current;
+        editor.Switch(other);
+        vim.AfterDocumentSwitch();
+        Check("a document switch ends Visual", vim.State == VimState.Normal);
+        Check("a document switch uses that document's caret", vim.Cursor == 2);
+        editor.Switch(first);
+        vim.AfterDocumentSwitch();
+
+        var checkbox = "- [ ] a\n- b";
+        Check("a checkbox line is seen", Outline.IsCheckboxLine(checkbox, 0));
+        Check("a plain item is not a checkbox", !Outline.IsCheckboxLine(checkbox, 1));
+        Check("a checkbox in a code block is not one", !Outline.IsCheckboxLine("```\n- [ ] a\n```", 1));
+    }
+}
