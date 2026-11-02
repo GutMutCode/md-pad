@@ -64,7 +64,7 @@ static class KeyGuide
     static readonly Dictionary<string, string> GroupNames = new()
     {
         ["Space"] = "명령",
-        ["Space m"] = "Doom처럼 m을 거쳐도 같음",
+        ["Space m"] = "Space와 같은 명령",
         ["Space s"] = "구역·찾기",
         ["Space f"] = "파일",
         ["Space b"] = "문서",
