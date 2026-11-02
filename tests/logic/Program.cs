@@ -2191,9 +2191,10 @@ static class Program
         Check("the caret index", editor.CaretIndex, 4);
         Check("the first line starts at 0", editor.LinePosition(0).ToString(), "0");
         Check("a line starts at its number", editor.LinePosition(3).ToString(), "1");
-        Check("the middle of a line is half way", editor.LinePosition(5).ToString(), "1.5");
+        Check("the middle of a line stays on that line", editor.LinePosition(5).ToString(), "1.4");
         Check("an empty line has no middle", editor.LinePosition(8).ToString(), "2");
-        Check("the end of the text", editor.LinePosition(editor.Text.Length).ToString(), "4");
+        Check("the end of a line is not yet the next line", (int)editor.LinePosition(2), 0);
+        Check("the end of the text is on the last line", (int)editor.LinePosition(editor.Text.Length), 3);
         Check("line endings of two characters count once", MakeEditor("|aa\r\nbb").LinePosition(4).ToString(), "1");
 
         editor = MakeEditor("# A\na\n\n# B\nb|\nc");

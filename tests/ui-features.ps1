@@ -1276,6 +1276,23 @@ try {
   Key $app @(0x1B)
   Close-Saying $app '7'
 
+  # The line being written stays in sight even at its end, right above the next heading, with the caret at the top of the editor.
+  $titled = Join-Path $proj 'titled.md'
+  [IO.File]::WriteAllText($titled, "TOPLINE`n## SECONDMARK`n`n$filler`n")
+  $app = Start-App $Exe @("`"$titled`"")
+  [void](Wait-Until { Find-ByName $app.Win 'TOPLINE' } 15)
+  Set-Vim $app $false
+  Start-Sleep -Milliseconds 500
+  Send-Keys $app @(0x23)
+  Start-Sleep -Milliseconds 400
+  Check 'the end of the first line keeps it in the preview' (In-Preview $app 'TOPLINE') ''
+  Set-Vim $app $true
+  Send-Keys $app @(0x1B)
+  Type-Keys $app ' h'
+  Start-Sleep -Milliseconds 500
+  Check 'a heading made there stays in the preview' (In-Preview $app 'TOPLINE') "$((Get-NText $app).Split("`n")[0])"
+  Close-Saying $app '7'
+
   # Lines count from the top of a narrowed section, as the preview shows only that.
   $parts = Join-Path $proj 'parts.md'
   [IO.File]::WriteAllText($parts, "# PARTONE`n`n$filler`n`n# PARTTWO`n`n$filler`n`nPARTEND`n")

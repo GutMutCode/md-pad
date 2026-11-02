@@ -37,6 +37,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 페이지를 다시 불러오지 않으므로 입력할 때마다 미리보기 스크롤이 맨 위로 튀지 않는다.
     // 미리보기의 글꼴은 WritingFont와 같고, 굵은 글자가 진짜 굵은 Paperlogy를 쓰도록 두 굵기를 한 이름으로 묶는다.
     // 커서가 있는 줄을 그린 자리를, 편집기에서 커서가 있는 높이에 맞춘다. 이미지를 늦게 불러오면 자리가 바뀌므로 다시 맞춘다.
+    // 커서가 편집기 맨 위에 있어도 지금 쓰는 블록이 화면 위로 밀려나지 않게, 화면에 들어가는 블록은 그 위쪽까지 보이게 둔다.
     const string PreviewShell = """
         <!doctype html>
         <html>
@@ -77,7 +78,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             const first = before ? +before.dataset.line : 0;
             const last = after ? +after.dataset.line : caret.lines;
             const along = last > first ? (caret.line - first) / (last - first) : 0;
-            scrollTo(0, from + (to - from) * along - caret.height * innerHeight);
+            const aim = from + (to - from) * along - caret.height * innerHeight;
+            const fits = before && before.getBoundingClientRect().height < innerHeight;
+            scrollTo(0, fits ? Math.min(aim, from - 16) : aim);
           }
           chrome.webview.addEventListener('message', e => {
             if (typeof e.data === 'string') { document.body.innerHTML = e.data; return; }
