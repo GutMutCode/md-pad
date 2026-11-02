@@ -245,7 +245,7 @@ pwsh -File install.ps1
 
 ## 글꼴
 
-편집기와 미리보기의 글자는 영문이 Maple Mono(`Maple Mono NF CN`), 한글이 Paperlogy입니다. 글자마다 앞에서부터 그 글자가 있는 글꼴을 쓰는데, Maple Mono에는 한글이 없어서 한글은 Paperlogy로 넘어갑니다. 메뉴와 탭 같은 화면의 글자는 Segoe UI입니다.
+편집기, 미리보기, 파일 사이드바의 글자는 영문이 Maple Mono(`Maple Mono NF CN`), 한글이 Paperlogy입니다. 글자마다 앞에서부터 그 글자가 있는 글꼴을 쓰는데, Maple Mono에는 한글이 없어서 한글은 Paperlogy로 넘어갑니다. 메뉴와 탭 같은 화면의 글자는 Segoe UI입니다.
 
 - 두 글꼴은 앱에 들어 있지 않으므로 Windows에 설치합니다. 글꼴 파일을 모두 선택한 뒤 우클릭 → 설치. 설치한 뒤 MdPad를 새로 열면 적용됩니다.
 - 설치되지 않은 글꼴은 건너뜁니다. 영문은 Cascadia Mono(미리보기 본문은 Segoe UI), 한글은 맑은 고딕으로 나옵니다.

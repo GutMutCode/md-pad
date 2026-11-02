@@ -250,7 +250,8 @@
                 <ColumnDefinition x:Name="SidebarSplitterColumn" Width="0" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <DockPanel x:Name="SidebarPanel" Grid.Column="0" Background="#F6F7F9" Visibility="Collapsed">
+            <DockPanel x:Name="SidebarPanel" Grid.Column="0" Background="#F6F7F9" Visibility="Collapsed"
+                       TextElement.FontFamily="{x:Static local:MainWindow.WritingFont}">
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock x:Name="SidebarStatus" Margin="8,4" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed" />
                     <TextBlock x:Name="SidebarPrompt" Margin="8,4,8,0" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed" />
@@ -259,7 +260,7 @@
                 </StackPanel>
                 <ListBox x:Name="SidebarList" BorderThickness="0" Background="Transparent" SelectionMode="Single"
                          FocusVisualStyle="{x:Null}"
-                         FontFamily="Segoe UI, Malgun Gothic" FontSize="14" IsTextSearchEnabled="False"
+                         FontSize="14" IsTextSearchEnabled="False"
                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
                          PreviewKeyDown="SidebarList_PreviewKeyDown"
                          SelectionChanged="SidebarList_SelectionChanged"
