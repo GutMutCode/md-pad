@@ -42,7 +42,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding Detail}" TextWrapping="Wrap"
-                           FontFamily="Cascadia Mono, Consolas, Malgun Gothic" FontSize="12" Foreground="#0B5394" />
+                           FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12" Foreground="#0B5394" />
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -237,12 +237,12 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <DockPanel x:Name="VimBar" DockPanel.Dock="Bottom" Background="#F0F2F4" Visibility="Collapsed">
-            <TextBlock x:Name="VimPrompt" DockPanel.Dock="Left" Margin="12,3,0,3" FontFamily="Cascadia Mono, Consolas, Malgun Gothic" Visibility="Collapsed" />
+            <TextBlock x:Name="VimPrompt" DockPanel.Dock="Left" Margin="12,3,0,3" FontFamily="{x:Static local:MainWindow.WritingFont}" Visibility="Collapsed" />
             <TextBox x:Name="VimCommand" Margin="0,3,12,3" BorderThickness="0" Background="Transparent"
-                     FontFamily="Cascadia Mono, Consolas, Malgun Gothic" Visibility="Collapsed"
+                     FontFamily="{x:Static local:MainWindow.WritingFont}" Visibility="Collapsed"
                      PreviewKeyDown="VimCommand_PreviewKeyDown"
                      TextChanged="VimCommand_TextChanged" />
-            <TextBlock x:Name="VimStatus" Margin="12,3" FontFamily="Cascadia Mono, Consolas, Malgun Gothic" />
+            <TextBlock x:Name="VimStatus" Margin="12,3" FontFamily="{x:Static local:MainWindow.WritingFont}" />
         </DockPanel>
         <Grid>
             <Grid.ColumnDefinitions>
@@ -302,7 +302,7 @@
             </Grid.ColumnDefinitions>
             <ae:TextEditor x:Name="Editor" Grid.Column="0"
                            WordWrap="True" VerticalScrollBarVisibility="Auto" BorderThickness="0" Padding="12"
-                           FontFamily="Cascadia Mono, Consolas, Malgun Gothic"
+                           FontFamily="{x:Static local:MainWindow.WritingFont}"
                            TextChanged="Editor_TextChanged"
                            PreviewKeyDown="Editor_PreviewKeyDown"
                            PreviewTextInput="Editor_PreviewTextInput"
@@ -400,7 +400,7 @@
                             <DataTemplate>
                                 <DockPanel Width="230" Margin="0,1,10,1">
                                     <TextBlock DockPanel.Dock="Left" MinWidth="28" Margin="0,0,8,0" Text="{Binding Keys}"
-                                               FontFamily="Cascadia Mono, Consolas, Malgun Gothic" FontSize="12" Foreground="#0B5394" />
+                                               FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12" Foreground="#0B5394" />
                                     <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </DataTemplate>
