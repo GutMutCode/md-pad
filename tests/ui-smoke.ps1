@@ -1171,8 +1171,10 @@ try {
 
   # 23. Automatic recovery: unsaved text survives the window being killed, and the original file stays untouched until saving.
   $recoveryDir = Join-Path $env:MDPAD_DATA_DIR 'recovery'
-  function Get-RecoveryCount { if (Test-Path $recoveryDir) { @(Get-ChildItem $recoveryDir -Filter *.md).Count } else { 0 } }
-  function Wait-RecoveryCount($count) { [void](Wait-Until { (Get-RecoveryCount) -eq $count } 8); Get-RecoveryCount }
+  function Count-RecoveryFiles($filter) { if (Test-Path $recoveryDir) { @(Get-ChildItem $recoveryDir -Filter $filter).Count } else { 0 } }
+  function Get-RecoveryCount { Count-RecoveryFiles '*.md' }
+  # A copy is written in two steps, its text and then its information. Killing a window between them loses the name, so wait for both.
+  function Wait-RecoveryCount($count) { [void](Wait-Until { (Get-RecoveryCount) -eq $count -and (Count-RecoveryFiles '*.json') -eq $count } 8); Get-RecoveryCount }
   function Kill-App($target) {
     Stop-Process -Id $target.Proc.Id -Force
     [void]$target.Proc.WaitForExit(5000)
