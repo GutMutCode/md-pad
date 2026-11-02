@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -11,7 +12,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit.Document;
-using Markdig;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
@@ -36,6 +36,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 마크다운 속 HTML이 스크립트를 실행하지 못하게 CSP로 막고, 본문은 앱이 보내는 메시지로만 바꾼다.
     // 페이지를 다시 불러오지 않으므로 입력할 때마다 미리보기 스크롤이 맨 위로 튀지 않는다.
     // 미리보기의 글꼴은 WritingFont와 같고, 굵은 글자가 진짜 굵은 Paperlogy를 쓰도록 두 굵기를 한 이름으로 묶는다.
+    // 커서가 있는 줄을 그린 자리를, 편집기에서 커서가 있는 높이에 맞춘다. 이미지를 늦게 불러오면 자리가 바뀌므로 다시 맞춘다.
     const string PreviewShell = """
         <!doctype html>
         <html>
@@ -62,7 +63,28 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
           .task-list-item { list-style: none; }
         </style>
         <script nonce="mdpad">
-          chrome.webview.addEventListener('message', e => { document.body.innerHTML = e.data; });
+          let caret = null;
+          function followCaret() {
+            if (!caret) return;
+            let before = null, after = null;
+            for (const mark of document.querySelectorAll('[data-line]')) {
+              if (+mark.dataset.line > caret.line) { after = mark; break; }
+              before = mark;
+            }
+            const top = mark => mark.getBoundingClientRect().top + scrollY;
+            const from = before ? top(before) : 0;
+            const to = after ? top(after) : document.documentElement.scrollHeight;
+            const first = before ? +before.dataset.line : 0;
+            const last = after ? +after.dataset.line : caret.lines;
+            const along = last > first ? (caret.line - first) / (last - first) : 0;
+            scrollTo(0, from + (to - from) * along - caret.height * innerHeight);
+          }
+          chrome.webview.addEventListener('message', e => {
+            if (typeof e.data === 'string') { document.body.innerHTML = e.data; return; }
+            caret = e.data;
+            followCaret();
+          });
+          document.addEventListener('load', followCaret, true);
           document.addEventListener('click', e => {
             const link = e.target.closest('a[href]');
             if (!link) return;
@@ -75,8 +97,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         </html>
         """;
 
-    // CJK 옵션이 없으면 문장부호로 끝난 강조 뒤에 조사가 붙을 때(**"인용"**을) 별표가 그대로 보인다.
-    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().UseCjkFriendlyEmphasis().Build();
+    // 미리보기의 줄은 편집기보다 높으므로, 커서가 편집기 맨 아래에 있어도 그 줄이 화면 밖으로 밀리지 않게 이 높이까지만 맞춘다.
+    const double MaxFollowHeight = 0.85;
 
     // 테스트가 사용자의 설정을 건드리지 않도록 MDPAD_DATA_DIR로 폴더를 바꿀 수 있다.
     static readonly string DataFolder = Environment.GetEnvironmentVariable("MDPAD_DATA_DIR")
@@ -106,6 +128,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     string? _mappedFolder;
     bool _shellLoading;
     bool _previewReady;
+    int _followedCaret = -1;
     int _fontSize;
     readonly EditorBuffer _buffer;
     readonly ImeComposition _composition;
@@ -665,6 +688,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         // Ctrl+Z처럼 Vim 밖에서 글이 바뀌었으면 커서부터 맞춘다. 마우스로 고르는 중에는 건드리지 않는다.
         if (Mouse.LeftButton != MouseButtonState.Pressed) _vim?.SyncFromEditor();
+
+        if (CaretIndex() != _followedCaret) PostCaret();
 
         var text = _buffer.Text;
         var index = _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, text.Length) : -1;
@@ -1499,6 +1524,24 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         // 미리보기 글자는 편집기보다 1 크게 둔다.
         var fontSizeStyle = $"<style>body {{ font-size: {_fontSize + 1}px; }}</style>";
-        Preview.CoreWebView2.PostWebMessageAsString(fontSizeStyle + Markdown.ToHtml(_buffer.Text, Pipeline));
+        Preview.CoreWebView2.PostWebMessageAsString(fontSizeStyle + PreviewHtml.Render(_buffer.Text));
+        PostCaret();
+    }
+
+    int CaretIndex() => _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, _buffer.Text.Length) : _buffer.CaretIndex;
+
+    // 미리보기를 커서가 있는 자리로 스크롤한다. 커서가 움직이거나 글이 다시 그려질 때만 보내므로, 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
+    void PostCaret()
+    {
+        if (!_previewReady) return;
+
+        _followedCaret = CaretIndex();
+        var height = Editor.ActualHeight > 0 ? Math.Clamp(_buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
+        Preview.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
+        {
+            line = _buffer.LinePosition(_followedCaret),
+            lines = _buffer.LinePosition(_buffer.Text.Length),
+            height,
+        }));
     }
 }

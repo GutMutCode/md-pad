@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit;
@@ -227,6 +228,7 @@ static class Program
         KeyGuideMatchesTheWindow();
         KeyGuideMatchesVim();
         KeyHints();
+        PreviewLines();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -2169,6 +2171,38 @@ static class Program
         var longDocument = new DocumentState(new TextDocument(string.Join("\n", Enumerable.Repeat("x", 300))));
         for (var n = 0; n < 300; n++) jumps.Push(longDocument, n * 2);
         Check("the history has a limit", jumps.Entries.Count() == 100);
+    }
+
+    static void PreviewLines()
+    {
+        const string Doc = "# Title\n\npara one\ncontinues\n\n- item a\n- item b\n  - nested c\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n> quote\n\n```\ncode\n```\n\n---\n\n<div>raw</div>\n\nlast\n";
+        var html = PreviewHtml.Render(Doc);
+        var marks = Regex.Matches(html, "<([a-z0-9]+)[^>]*? data-line=\"(\\d+)\"")
+            .Select(m => (Tag: m.Groups[1].Value, Line: int.Parse(m.Groups[2].Value)))
+            .ToList();
+        Check("each block knows its line", string.Join(" ", marks.Select(m => $"{m.Tag}:{m.Line}")),
+            "h1:0 p:2 ul:5 li:5 li:6 ul:7 li:7 table:9 tr:9 th:9 th:9 tr:11 td:11 td:11 blockquote:13 p:13 code:15 hr:19 p:23");
+        Check("the lines only go forward, or the preview would stop at the wrong block",
+            marks.Zip(marks.Skip(1)).All(pair => pair.First.Line <= pair.Second.Line));
+        Check("raw HTML stays as written", html.Contains("<div>raw</div>"));
+        Check("a closing mark after punctuation still makes bold", PreviewHtml.Render("**\"인용\"**을").Contains("<strong"));
+
+        var editor = MakeEditor("aa\nb|bbb\n\ncc");
+        Check("the caret index", editor.CaretIndex, 4);
+        Check("the first line starts at 0", editor.LinePosition(0).ToString(), "0");
+        Check("a line starts at its number", editor.LinePosition(3).ToString(), "1");
+        Check("the middle of a line is half way", editor.LinePosition(5).ToString(), "1.5");
+        Check("an empty line has no middle", editor.LinePosition(8).ToString(), "2");
+        Check("the end of the text", editor.LinePosition(editor.Text.Length).ToString(), "4");
+        Check("line endings of two characters count once", MakeEditor("|aa\r\nbb").LinePosition(4).ToString(), "1");
+
+        editor = MakeEditor("# A\na\n\n# B\nb|\nc");
+        editor.Narrow(7, editor.Text.Length);
+        Check("a narrowed text starts at line 0", editor.LinePosition(0).ToString(), "0");
+        Check("lines count from the top of the narrowed text", editor.LinePosition(4).ToString(), "1");
+        Check("the caret index counts from the top of the narrowed text", editor.CaretIndex, 5);
+        editor.Widen();
+        Check("the caret index counts from the top again", editor.CaretIndex, 12);
     }
 
     static void DocumentSwitching()

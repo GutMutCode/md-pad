@@ -133,6 +133,16 @@ sealed class EditorBuffer
 
     public int SelectionLength => Math.Min(_editor.SelectionLength, Text.Length - SelectionStart);
 
+    public int CaretIndex => Math.Clamp(_area.Caret.Offset - Base, 0, Text.Length);
+
+    // 글자가 이 글의 몇 번째 줄 어디쯤인지. 줄은 0부터 세고, 1.5면 둘째 줄의 가운데다.
+    public double LinePosition(int index)
+    {
+        var line = _document.GetLineByOffset(index + Base);
+        var along = line.Length > 0 ? (double)(index + Base - line.Offset) / line.Length : 0;
+        return line.LineNumber - _document.GetLineByOffset(Base).LineNumber + along;
+    }
+
     public string SelectedText
     {
         get => _editor.SelectedText;

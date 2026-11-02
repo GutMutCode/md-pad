@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="Markdig" Version="1.5.1" />
     <Compile Include="..\..\Documents.cs" Link="Documents.cs" />
     <Compile Include="..\..\EditorBuffer.cs" Link="EditorBuffer.cs" />
     <Compile Include="..\..\FileSidebar.cs" Link="FileSidebar.cs" />
@@ -19,6 +20,7 @@
     <Compile Include="..\..\Folds.cs" Link="Folds.cs" />
     <Compile Include="..\..\KeyGuide.cs" Link="KeyGuide.cs" />
     <Compile Include="..\..\Outline.cs" Link="Outline.cs" />
+    <Compile Include="..\..\PreviewHtml.cs" Link="PreviewHtml.cs" />
     <Compile Include="..\..\RecoveryStore.cs" Link="RecoveryStore.cs" />
     <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
     <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />

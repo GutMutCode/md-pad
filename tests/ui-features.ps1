@@ -1,4 +1,4 @@
-# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents and finding keys.
+# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys and the preview following the caret.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>]
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
@@ -1214,6 +1214,80 @@ try {
   Check 'with the caret at the bottom the hint is at the top' ($top -lt $middle) "$top vs $middle"
   Shot $app (Join-Path $shots '56-key-hint-top.png')
   Key $app @(0x1B)
+  Close-Saying $app '7'
+
+  # 12. The preview follows the caret, and leaves alone what only scrolled.
+  function In-Preview($app, $name) {
+    $found = Find-ByName $app.Win $name
+    if (-not $found) { return $false }
+    $box = $found.Current.BoundingRectangle
+    $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
+    ($box.Top -ge $pane.Top) -and ($box.Bottom -le $pane.Bottom)
+  }
+  function Wait-InPreview($app, $name) { [bool](Wait-Until { In-Preview $app $name } 3) }
+  $filler = ((1..40) | ForEach-Object { "paragraph $_" }) -join "`n`n"
+  $story = Join-Path $proj 'story.md'
+  [IO.File]::WriteAllText($story, "FIRSTMARK`n`n$filler`n`nMIDDLEMARK`n`n$filler`n`nLASTMARK`n")
+  $app = Start-App $Exe @("`"$story`"")
+  [void](Wait-Until { Find-ByName $app.Win 'FIRSTMARK' } 15)
+  Set-Vim $app $false
+  Start-Sleep -Milliseconds 500
+  Check 'the preview starts at the first line' (In-Preview $app 'FIRSTMARK') ''
+  Check 'the end is out of sight at first' (-not (In-Preview $app 'LASTMARK')) ''
+  Send-Keys $app @(0x11, 0x23)
+  Check 'the preview follows the caret to the end' (Wait-InPreview $app 'LASTMARK') ''
+  Check 'the first line has gone out of sight' (-not (In-Preview $app 'FIRSTMARK')) ''
+  Send-Keys $app @(0x11, 0x24)
+  Check 'the preview follows the caret back to the top' (Wait-InPreview $app 'FIRSTMARK') ''
+  Send-Keys $app @(0x11, 0x46)
+  Set-Input $app 'FindInput' 'MIDDLEMARK'
+  Check 'finding text takes the preview along' (Wait-InPreview $app 'MIDDLEMARK') ''
+  Key $app @(0x1B)
+  Check 'closing the find bar leaves the preview there' (Wait-InPreview $app 'MIDDLEMARK') ''
+
+  Send-Keys $app @(0x11, 0x24)
+  Send-KeysRepeatedly $app @(0x28) 20
+  $box = (Find-ByName $app.Win 'paragraph 10').Current.BoundingRectangle
+  $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
+  $where = ($box.Top - $pane.Top) / $pane.Height
+  Check 'the line sits about as high as the caret' ($where -gt 0.4 -and $where -lt 0.85) "$where"
+  Shot $app (Join-Path $shots '57-preview-follows.png')
+
+  Send-Keys $app @(0x11, 0x24)
+  [void](Wait-InPreview $app 'FIRSTMARK')
+  (Get-Editor $app).GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, 100)
+  Start-Sleep -Milliseconds 800
+  Check 'the editor did scroll' ((Get-ScrollPercent $app) -gt 90) "$(Get-ScrollPercent $app)"
+  Check 'scrolling the editor alone leaves the preview where it is' (In-Preview $app 'FIRSTMARK') ''
+
+  Send-Keys $app @(0x11, 0x23)
+  Send-KeysToFocus $app @(0x0D)
+  Type-Keys $app 'TYPEDMARK'
+  Check 'text typed at the end stays in sight' (Wait-InPreview $app 'TYPEDMARK') ''
+  Close-Saying $app '7'
+
+  $app = Open-Vim $story
+  Type-Keys $app 'G'
+  Check 'vim G takes the preview along' (Wait-InPreview $app 'LASTMARK') ''
+  Type-Keys $app 'gg'
+  Check 'vim gg takes the preview along' (Wait-InPreview $app 'FIRSTMARK') ''
+  Type-Keys $app 'VG'
+  Check 'selecting in vim follows the moving end' (Wait-InPreview $app 'LASTMARK') ''
+  Key $app @(0x1B)
+  Close-Saying $app '7'
+
+  # Lines count from the top of a narrowed section, as the preview shows only that.
+  $parts = Join-Path $proj 'parts.md'
+  [IO.File]::WriteAllText($parts, "# PARTONE`n`n$filler`n`n# PARTTWO`n`n$filler`n`nPARTEND`n")
+  $app = Open-Vim $parts
+  Type-Keys $app 'G'
+  [void](Wait-InPreview $app 'PARTEND')
+  Type-Keys $app ' sn'
+  [void](Wait-Until { -not (Find-ByName $app.Win 'PARTONE') } 3)
+  Check 'a narrowed preview shows only the section' ((Find-ByName $app.Win 'PARTONE') -eq $null) ''
+  Check 'the narrowed preview stays at the caret' (Wait-InPreview $app 'PARTEND') ''
+  Type-Keys $app 'gg'
+  Check 'the top of a narrowed section is the top of the preview' (Wait-InPreview $app 'PARTTWO') ''
   Close-Saying $app '7'
 }
 catch {
