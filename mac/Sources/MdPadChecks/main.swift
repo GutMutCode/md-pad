@@ -83,19 +83,81 @@ func run(_ item: Case) {
     }
 }
 
-let folder = CommandLine.arguments.count > 1
-    ? URL(fileURLWithPath: CommandLine.arguments[1])
-    : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../spec/cases").standardized
+// 함수 하나의 입력과 결과. 결과의 null은 "없음"이다.
+func call(_ function: String, _ args: [Any]) -> Any? {
+    let text = args.first as? String ?? ""
+    switch function {
+    case "linkAt": return Links.at(text, args[1] as! Int)
+    case "isWebAddress": return Links.isWebAddress(text)
+    case "looksLikeWebAddress": return Links.looksLikeWebAddress(text)
+    case "splitTarget":
+        let split = Links.splitTarget(text)
+        return [split.path, split.anchor.map { $0 as Any } ?? NSNull()]
+    case "slug": return Links.slug(text)
+    case "headingText": return Links.headingText(text)
+    default:
+        print("모르는 함수: \(function)")
+        return nil
+    }
+}
 
-let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-    .filter { $0.pathExtension == "json" }
-    .sorted { $0.path < $1.path }
-if files.isEmpty {
-    print("사례 파일이 없습니다: \(folder.path)")
+func encoded(_ value: Any?) -> String {
+    let data = try! JSONSerialization.data(withJSONObject: [value ?? NSNull()])
+    return String(data: data, encoding: .utf8)!
+}
+
+func runFunctions(_ file: URL) throws {
+    let items = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    for item in items {
+        let actual = call(item["function"] as! String, item["args"] as! [Any])
+        check(item["name"] as! String, encoded(actual), encoded(item["expect"]))
+    }
+}
+
+// 파일을 찾는 링크는 실제 폴더가 있어야 하므로 여기서 확인한다.
+func checkResolve() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-links-\(UUID().uuidString)")
+    let docs = root.appendingPathComponent("docs")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: docs.appendingPathComponent("sub"), withIntermediateDirectories: true)
+    for path in ["a.md", "docs/one.md", "docs/sub/two.md"] {
+        try Data().write(to: root.appendingPathComponent(path))
+    }
+
+    func resolve(_ path: String) -> String {
+        guard let file = Links.resolveFile(path, documentFolder: docs, projectRoot: root) else { return "none" }
+        return String(file.path.dropFirst(root.standardizedFileURL.path.count + 1))
+    }
+    check("문서 옆의 파일", resolve("one.md"), "docs/one.md")
+    check("하위 폴더", resolve("sub/two.md"), "docs/sub/two.md")
+    check("위 폴더", resolve("../a.md"), "a.md")
+    check("프로젝트 폴더 기준", resolve("/a.md"), "a.md")
+    check("확장자 생략", resolve("one"), "docs/one.md")
+    check("없는 파일", resolve("missing.md"), "none")
+    check("문서 옆의 주소", Links.address(for: docs.appendingPathComponent("one.md"), documentFolder: docs), "one.md")
+    check("위 폴더의 주소", Links.address(for: root.appendingPathComponent("a.md"), documentFolder: docs), "../a.md")
+    check("공백이 있는 주소", Links.address(for: docs.appendingPathComponent("my note.md"), documentFolder: docs), "my%20note.md")
+}
+
+let spec = CommandLine.arguments.count > 1
+    ? URL(fileURLWithPath: CommandLine.arguments[1])
+    : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../spec").standardized
+
+func jsonFiles(_ folder: String) throws -> [URL] {
+    try FileManager.default.contentsOfDirectory(at: spec.appendingPathComponent(folder), includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "json" }
+        .sorted { $0.path < $1.path }
+}
+
+let caseFiles = try jsonFiles("cases")
+if caseFiles.isEmpty {
+    print("사례 파일이 없습니다: \(spec.path)")
     exit(1)
 }
-for file in files {
+for file in caseFiles {
     for item in try JSONDecoder().decode([Case].self, from: Data(contentsOf: file)) { run(item) }
 }
+for file in try jsonFiles("functions") { try runFunctions(file) }
+try checkResolve()
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

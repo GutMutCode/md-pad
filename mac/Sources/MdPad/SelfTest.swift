@@ -81,8 +81,69 @@ final class SelfTest {
         composition()
         normalKeysInHangul()
         undo()
+        preview()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
+    }
+
+    // 미리보기 페이지에서 스크립트를 실행하고 결과를 기다린다.
+    func js(_ script: String) -> Any? {
+        var result: Any?
+        var done = false
+        app.preview.web.evaluateJavaScript(script) { value, error in
+            result = value
+            if let error, ProcessInfo.processInfo.environment["MDPAD_DEBUG"] != nil { print("js error: \(error)") }
+            done = true
+        }
+        let limit = Date().addingTimeInterval(5)
+        while !done && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        return result
+    }
+
+    func waitFor(_ script: String) -> Bool {
+        let limit = Date().addingTimeInterval(5)
+        while Date() < limit {
+            if js(script) as? Bool == true { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return false
+    }
+
+    func preview() {
+        let fixtures = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
+        app.open(fixtures.appendingPathComponent("media.md"))
+        check("미리보기가 그려짐", waitFor("document.querySelector('blockquote') !== null"))
+        check("문서 폴더의 그림을 상대 경로로 보여 줌", waitFor("document.querySelector('img[src=\"pic.svg\"]')?.naturalWidth > 0"))
+        // onerror 속성 글은 남아 있으므로 글 전체가 아니라 그 스크립트가 바꿨을 결과를 본다.
+        check("마크다운 속 스크립트는 실행되지 않음", js("document.body.textContent.trim() !== 'SCRIPT RAN' && document.querySelector('blockquote') !== null") as? Bool == true)
+        check("블록마다 줄 번호", js("document.querySelector('blockquote').dataset.line") as? String == "6")
+
+        app.load("**\"인용\"**을 강조\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] 끝")
+        check("한글 조사 앞의 강조", waitFor("document.querySelector('strong')?.textContent === '\"인용\"'"))
+        check("표", js("document.querySelectorAll('td').length") as? Int == 2)
+        check("체크리스트", js("document.querySelector('.task-list-item input')?.checked") as? Bool == true)
+
+        // 구역만 보기 중에는 그 구역만 보여 준다.
+        app.load("# A\na\n\n# B\nb")
+        editor.narrow(7, 12)
+        check("구역만 미리보기", waitFor("document.body.textContent.trim() === 'B\\nb'"), js("document.body.textContent") as? String ?? "")
+        editor.widen()
+
+        // 커서를 따라 스크롤한다.
+        app.load((0..<200).map { "줄 \($0)\n" }.joined(separator: "\n"))
+        // 첫 블록이 화면에 들어가므로 그 위쪽 여백까지 보인다.
+        check("처음에는 맨 위", waitFor("scrollY < 40"), "\(js("scrollY") ?? "nil")")
+        editor.select((editor.text as NSString).range(of: "줄 150").location)
+        check("커서를 따라 내려감", waitFor("scrollY > 1000"), "\(js("scrollY") ?? "nil")")
+        check("커서가 있는 문단이 보임", js("(() => { const r = document.querySelector('[data-line=\"300\"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()") as? Bool == true)
+
+        // 글자 크기는 편집기와 미리보기를 함께 바꾼다.
+        let before = app.fontSize
+        app.setFontSize(before + 2)
+        check("편집기 글자", Int(app.view.font?.pointSize ?? 0) == before + 2)
+        check("미리보기 글자는 1 크게", waitFor("document.body.style.fontSize === '\(before + 3)px'"))
+        app.setFontSize(before)
     }
 
     func hiding() {

@@ -7,8 +7,9 @@ swift build -c release --product MdPad
 
 app=build/MdPad.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/MdPad" "$app/Contents/MacOS/MdPad"
+cp Sources/MdPad/Resources/* "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/Info.plist"
 # 혼자 쓸 때는 임시 서명으로 충분하다. 남에게 배포하려면 Developer ID 서명과 공증이 필요하다.
 codesign --force --sign - "$app"

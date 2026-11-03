@@ -1,9 +1,15 @@
 import AppKit
 import MdPadCore
 
-// 창 하나로 된 최소 앱. 미리보기, 탭, 사이드바는 아직 없다.
+// 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영되는 창 하나. 탭, 사이드바는 아직 없다.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindowDelegate {
     static let vimKey = "VimMode"
+    static let fontSizeKey = "FontSize"
+    static let defaultFontSize = 15
+    static let fontSizes = 8...48
+
+    // 미리보기의 줄은 편집기보다 높으므로, 커서가 편집기 맨 아래에 있어도 그 줄이 화면 밖으로 밀리지 않게 이 높이까지만 맞춘다.
+    static let maxFollowHeight = 0.85
 
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
@@ -13,9 +19,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     )
     let status = NSTextField(labelWithString: "")
     let layout = HidingLayoutManager()
+    let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
+    var renderTimer: Timer?
+    var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     var view: EditorView!
     var editor: EditorBuffer!
-    var path: URL?
+    var path: URL? {
+        didSet { preview.folder = path?.deletingLastPathComponent() }
+    }
     var pendingOpen: URL?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -24,7 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if let pendingOpen { open(pendingOpen) } else { updateTitle() }
 
         if CommandLine.arguments.contains("--self-test") {
-            DispatchQueue.main.async { exit(SelfTest(self).run() ? 0 : 1) }
+            // 메인 큐의 블록 안에서는 미리보기의 응답(메인 큐로 온다)을 기다릴 수 없으므로 타이머로 시작한다.
+            Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in exit(SelfTest(self).run() ? 0 : 1) }
             return
         }
         window.center()
@@ -50,51 +62,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         view.textContainerInset = NSSize(width: 12, height: 12)
         view.isVerticallyResizable = true
         view.autoresizingMask = .width
-        view.font = AppDelegate.writingFont()
-        view.typingAttributes = [
-            .font: AppDelegate.writingFont(),
-            .foregroundColor: NSColor.textColor,
-            .paragraphStyle: { () -> NSParagraphStyle in
-                let style = NSMutableParagraphStyle()
-                style.lineHeightMultiple = 1.2
-                return style
-            }(),
-        ]
+        applyFontSize()
 
         editor = EditorBuffer(store: TextViewStore(view))
         view.editor = editor
         layout.editor = editor
-        editor.onVisibilityChanged = { [unowned self] in layout.refresh() }
+        editor.onVisibilityChanged = { [unowned self] in
+            layout.refresh()
+            updateTitle()
+            scheduleRender()
+        }
         view.onVimChanged = { [unowned self] in updateStatus() }
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
+        preview.onLink = { [unowned self] in followLink($0) }
 
-        let scroll = NSScrollView()
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
         scroll.documentView = view
         scroll.hasVerticalScroller = true
-        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.contentView.postsBoundsChangedNotifications = true
         status.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         status.textColor = .secondaryLabelColor
         status.translatesAutoresizingMaskIntoConstraints = false
 
+        let split = NSSplitView()
+        split.isVertical = true
+        split.dividerStyle = .thin
+        split.translatesAutoresizingMaskIntoConstraints = false
+        split.addArrangedSubview(scroll)
+        split.addArrangedSubview(preview)
+
         let content = NSView()
-        content.addSubview(scroll)
+        content.addSubview(split)
         content.addSubview(status)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: content.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            status.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 4),
+            split.topAnchor.constraint(equalTo: content.topAnchor),
+            split.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            split.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            preview.widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            status.topAnchor.constraint(equalTo: split.bottomAnchor, constant: 4),
             status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
         ])
         window.contentView = content
         window.delegate = self
         window.makeFirstResponder(view)
+        split.setPosition(window.frame.width / 2, ofDividerAt: 0)
     }
 
     // 영문은 Maple Mono, 한글은 Paperlogy. 없으면 시스템 글꼴로 넘어간다.
-    static func writingFont() -> NSFont {
-        let size: CGFloat = 15
+    static func writingFont(_ points: Int) -> NSFont {
+        let size = CGFloat(points)
         let base = NSFont(name: "Maple Mono NF CN", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
         let cascade = ["Paperlogy 4", "Paperlogy", "Apple SD Gothic Neo"].map { NSFontDescriptor(name: $0, size: size) }
         return NSFont(descriptor: base.fontDescriptor.addingAttributes([.cascadeList: cascade]), size: size) ?? base
@@ -135,6 +152,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         add("보기", [
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
+            .separator(),
+            item("글자 크게", #selector(increaseFontSize), "="),
+            item("글자 작게", #selector(decreaseFontSize), "-"),
+            item("기본 글자 크기", #selector(resetFontSize), "0"),
         ])
         NSApp.mainMenu = main
     }
@@ -190,7 +211,107 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func textDidChange(_ notification: Notification) {
         window.isDocumentEdited = true
+        scheduleRender()
     }
+
+    // MARK: 미리보기
+
+    // 커서가 움직일 때만 따라간다. 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
+    func textViewDidChangeSelection(_ notification: Notification) {
+        followCaret()
+    }
+
+    func scheduleRender() {
+        renderTimer?.invalidate()
+        renderTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in self?.renderPreview() }
+    }
+
+    func renderPreview() {
+        renderTimer?.invalidate()
+        // 미리보기 글자는 편집기보다 1 크게 둔다.
+        preview.render(editor.text as String, fontSize: fontSize + 1)
+        followCaret()
+    }
+
+    func followCaret() {
+        let text = editor.text
+        let caret = editor.selectionStart
+        let spans = Outline.lineSpans(text)
+        let (line, column) = Outline.locate(text, caret)
+        // 줄 끝도 그 줄 안이다. 1에 닿으면 다음 줄의 시작과 같아져 미리보기가 다음 블록으로 넘어간다.
+        let along = Double(column) / Double(spans[line].end - spans[line].start + 1)
+
+        var height = 0.0
+        if let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, layout.numberOfGlyphs > 0 {
+            let glyph = layout.glyphIndexForCharacter(at: min(caret + editor.base, max(layout.numberOfGlyphs - 1, 0)))
+            let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + view.textContainerOrigin.y
+            height = min(max((top - scroll.contentView.bounds.minY) / scroll.contentView.bounds.height, 0), AppDelegate.maxFollowHeight)
+        }
+        preview.follow(line: Double(line) + along, lines: Double(spans.count), height: height)
+    }
+
+    // 미리보기에서 누른 링크. 웹 주소는 기본 브라우저로, 파일은 이 창에서, #제목은 그 제목으로 간다.
+    func followLink(_ target: String) {
+        if Links.isWebAddress(target) {
+            if let url = URL(string: target) { NSWorkspace.shared.open(url) }
+            return
+        }
+
+        let (file, anchor) = Links.splitTarget(target)
+        if !file.isEmpty {
+            guard let path else {
+                notice("문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다.")
+                return
+            }
+            let folder = path.deletingLastPathComponent()
+            guard let found = Links.resolveFile(file, documentFolder: folder, projectRoot: Links.projectRoot(folder)) else {
+                notice("파일을 찾을 수 없습니다: \(file)")
+                return
+            }
+            guard confirmDiscard() else { return }
+            open(found)
+        }
+        if let anchor, !anchor.isEmpty {
+            let text = editor.text
+            guard let line = Links.headingLine(text, anchor: anchor) else {
+                notice("제목을 찾을 수 없습니다: \(anchor)")
+                return
+            }
+            editor.folds.reveal(Outline.lineSpans(text)[line].start)
+            editor.select(Outline.lineSpans(text)[line].start)
+        }
+        window.makeFirstResponder(view)
+    }
+
+    // 상태 표시줄에 잠시 알린다.
+    func notice(_ message: String) {
+        status.stringValue = message
+    }
+
+    // MARK: 글자 크기
+
+    // 편집기와 미리보기를 함께 바꾸고, 다음 실행에도 크기를 기억한다.
+    func setFontSize(_ size: Int) {
+        fontSize = AppDelegate.fontSizes.clamped(size)
+        UserDefaults.standard.set(fontSize, forKey: AppDelegate.fontSizeKey)
+        applyFontSize()
+        renderPreview()
+    }
+
+    func applyFontSize() {
+        let font = AppDelegate.writingFont(fontSize)
+        let style = NSMutableParagraphStyle()
+        style.lineHeightMultiple = 1.2
+        view.font = font
+        view.typingAttributes = [.font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: style]
+        if let storage = view.textStorage, storage.length > 0 {
+            storage.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length))
+        }
+    }
+
+    @objc func increaseFontSize() { setFontSize(fontSize + 1) }
+    @objc func decreaseFontSize() { setFontSize(fontSize - 1) }
+    @objc func resetFontSize() { setFontSize(AppDelegate.defaultFontSize) }
 
     // MARK: 파일
 
@@ -213,8 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             show("UTF-8 텍스트 파일이 아니라 열지 않았습니다.\n\(url.path)")
             return
         }
-        load(text)
         path = url
+        load(text)
         updateTitle()
     }
 
@@ -227,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         view.vim?.enterNormal()
         window.isDocumentEdited = false
         layout.refresh()
+        renderPreview()
     }
 
     func show(_ message: String) {
@@ -237,8 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     @objc func newDocument() {
         guard confirmDiscard() else { return }
-        load("")
         path = nil
+        load("")
         updateTitle()
     }
 
@@ -299,6 +421,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+}
+
+extension ClosedRange where Bound == Int {
+    func clamped(_ value: Int) -> Int {
+        Swift.min(Swift.max(value, lowerBound), upperBound)
     }
 }
 

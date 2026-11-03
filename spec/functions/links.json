@@ -1,0 +1,36 @@
+[
+  { "name": "커서 위의 링크", "function": "linkAt", "args": ["see [x](a.md) end", 5], "expect": "a.md" },
+  { "name": "링크 전체가 링크", "function": "linkAt", "args": ["see [x](a.md) end", 12], "expect": "a.md" },
+  { "name": "링크 바로 앞", "function": "linkAt", "args": ["see [x](a.md) end", 3], "expect": null },
+  { "name": "링크 바로 뒤", "function": "linkAt", "args": ["see [x](a.md) end", 13], "expect": null },
+  { "name": "두 링크 중 둘째", "function": "linkAt", "args": ["[a](1.md) [b](2.md)", 11], "expect": "2.md" },
+  { "name": "그림 링크", "function": "linkAt", "args": ["![pic](p.png)", 3], "expect": "p.png" },
+  { "name": "제목이 있는 링크", "function": "linkAt", "args": ["[x](a.md \"title\")", 1], "expect": "a.md" },
+  { "name": "꺾쇠 안의 링크", "function": "linkAt", "args": ["[x](<a.md>)", 1], "expect": "a.md" },
+  { "name": "한글 링크", "function": "linkAt", "args": ["[글](노트.md)", 1], "expect": "노트.md" },
+  { "name": "맨 주소", "function": "linkAt", "args": ["go https://a.example/b now", 5], "expect": "https://a.example/b" },
+  { "name": "맨 주소 끝의 마침표는 뺌", "function": "linkAt", "args": ["https://a.example.", 3], "expect": "https://a.example" },
+  { "name": "www에는 https를 붙임", "function": "linkAt", "args": ["www.a.example", 2], "expect": "https://www.a.example" },
+  { "name": "자동 링크", "function": "linkAt", "args": ["<https://a.example>", 3], "expect": "https://a.example" },
+  { "name": "링크 없음", "function": "linkAt", "args": ["plain text", 2], "expect": null },
+  { "name": "꺾쇠 안의 메일 주소는 읽지 않음", "function": "linkAt", "args": ["<mailto:a@b.example>", 3], "expect": null },
+
+  { "name": "웹 주소", "function": "isWebAddress", "args": ["https://a"], "expect": true },
+  { "name": "메일 주소는 열지 않음", "function": "isWebAddress", "args": ["mailto:a@b"], "expect": false },
+  { "name": "파일은 웹 주소가 아님", "function": "isWebAddress", "args": ["a.md"], "expect": false },
+  { "name": "스크립트 주소는 웹 주소가 아님", "function": "isWebAddress", "args": ["javascript:alert(1)"], "expect": false },
+  { "name": "메일 주소는 입력한 웹 주소가 아님", "function": "looksLikeWebAddress", "args": ["mailto:a@b"], "expect": false },
+  { "name": "www는 웹 주소로 봄", "function": "looksLikeWebAddress", "args": ["www.a.example"], "expect": true },
+  { "name": "이름은 웹 주소가 아님", "function": "looksLikeWebAddress", "args": ["notes"], "expect": false },
+
+  { "name": "경로만", "function": "splitTarget", "args": ["a.md"], "expect": ["a.md", null] },
+  { "name": "경로와 제목", "function": "splitTarget", "args": ["a.md#b"], "expect": ["a.md", "b"] },
+  { "name": "제목만", "function": "splitTarget", "args": ["#b"], "expect": ["", "b"] },
+  { "name": "공백 표기를 풂", "function": "splitTarget", "args": ["my%20note.md"], "expect": ["my note.md", null] },
+
+  { "name": "제목 주소", "function": "slug", "args": ["Hello, World!"], "expect": "hello-world" },
+  { "name": "한글 제목 주소", "function": "slug", "args": ["첫 번째 제목"], "expect": "첫-번째-제목" },
+  { "name": "제목 주소는 -와 _를 남김", "function": "slug", "args": ["a-b_c"], "expect": "a-b_c" },
+  { "name": "제목 글", "function": "headingText", "args": ["## 제목 ##"], "expect": "제목" },
+  { "name": "들여쓴 제목 글", "function": "headingText", "args": ["  # a"], "expect": "a" }
+]

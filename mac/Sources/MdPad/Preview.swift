@@ -1,0 +1,205 @@
+import AppKit
+import UniformTypeIdentifiers
+import WebKit
+
+// 미리보기. 마크다운 변환은 페이지 안의 preview.js(markdown-it)가 하고, 앱은 글과 커서 위치만 보낸다.
+// 페이지를 다시 불러오지 않으므로 입력할 때마다 미리보기 스크롤이 맨 위로 튀지 않는다.
+final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
+    static let scheme = "mdpad-doc"
+
+    let web: WKWebView
+    let files = DocumentFiles()
+    var onLink: ((String) -> Void)?
+    var ready = false
+    var pending: (() -> Void)?
+
+    override init(frame: NSRect) {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(files, forURLScheme: PreviewView.scheme)
+        web = WKWebView(frame: .zero, configuration: configuration)
+        super.init(frame: frame)
+
+        configuration.userContentController.add(WeakMessageHandler(self), name: "link")
+        web.navigationDelegate = self
+        web.autoresizingMask = [.width, .height]
+        web.frame = bounds
+        addSubview(web)
+        web.loadHTMLString(PreviewView.shell(), baseURL: URL(string: "\(PreviewView.scheme)://doc/"))
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    // 문서 폴더의 그림을 상대 경로로 보여 준다.
+    var folder: URL? {
+        get { files.folder }
+        set { files.folder = newValue }
+    }
+
+    func render(_ markdown: String, fontSize: Int) {
+        run("mdpad.render(\(PreviewView.json(markdown)), \(fontSize))")
+    }
+
+    // 커서가 있는 줄을 그린 자리를, 편집기에서 커서가 있는 높이(0~1)에 맞춘다.
+    func follow(line: Double, lines: Double, height: Double) {
+        run("mdpad.follow({ line: \(line), lines: \(lines), height: \(height) })")
+    }
+
+    func run(_ script: String) {
+        guard ready else {
+            // 페이지가 준비되기 전에는 마지막 요청만 기억한다.
+            let previous = pending
+            pending = { previous?(); self.run(script) }
+            return
+        }
+        web.evaluateJavaScript(script)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        ready = true
+        let queued = pending
+        pending = nil
+        queued?()
+    }
+
+    // 미리보기 셸 말고 다른 페이지로 가는 것은 막는다. 링크는 페이지가 메시지로 알려 준다.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(ready ? .cancel : .allow)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let target = message.body as? String { onLink?(target) }
+    }
+
+    static func json(_ text: String) -> String {
+        let data = try! JSONSerialization.data(withJSONObject: [text])
+        let array = String(data: data, encoding: .utf8)!
+        return String(array.dropFirst().dropLast())
+    }
+
+    static func converter() -> String {
+        let bundled = Bundle.main.url(forResource: "preview", withExtension: "js")
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Resources/preview.js")
+        guard let url = bundled ?? (FileManager.default.fileExists(atPath: source.path) ? source : nil),
+              let script = try? String(contentsOf: url, encoding: .utf8)
+        else { return "globalThis.mdpadMarkdown = t => '<p>preview.js를 찾지 못했습니다.</p>';" }
+        return script
+    }
+
+    // 마크다운 속 HTML이 스크립트를 실행하지 못하게 CSP로 막는다. 글꼴과 색은 Windows 앱과 같다.
+    // 커서가 편집기 맨 위에 있어도 지금 쓰는 블록이 화면 위로 밀려나지 않게, 화면에 들어가는 블록은 그 위쪽까지 보이게 둔다.
+    static func shell() -> String {
+        """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(scheme): http: https: data:; style-src 'unsafe-inline'; script-src 'nonce-mdpad'">
+        <style>
+          @font-face { font-family: Paperlogy; font-weight: 400; src: local("Paperlogy 4 Regular"), local("Paperlogy-4Regular"); }
+          @font-face { font-family: Paperlogy; font-weight: 700; src: local("Paperlogy 7 Bold"), local("Paperlogy-7Bold"); }
+          :root { color-scheme: light; background: #fff; }
+          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF CN", Paperlogy, -apple-system, "Apple SD Gothic Neo", sans-serif; color: #1f2328; overflow-wrap: break-word; }
+          h1, h2 { padding-bottom: .3em; border-bottom: 1px solid #d1d9e0; }
+          a { color: #0969da; }
+          code, pre { font-family: "Maple Mono NF CN", Paperlogy, Menlo, "Apple SD Gothic Neo", monospace; background: #f6f8fa; border-radius: 6px; }
+          code { padding: .2em .4em; font-size: 85%; }
+          pre { padding: 16px; overflow: auto; }
+          pre code { padding: 0; font-size: 100%; }
+          blockquote { margin: 0; padding: 0 1em; color: #59636e; border-left: .25em solid #d1d9e0; }
+          table { border-collapse: collapse; }
+          th, td { padding: 6px 13px; border: 1px solid #d1d9e0; }
+          img { max-width: 100%; }
+          hr { border: 0; border-top: 1px solid #d1d9e0; }
+          .task-list-item { list-style: none; }
+          .footnotes { font-size: 90%; color: #59636e; }
+        </style>
+        <script nonce="mdpad">\(converter())</script>
+        <script nonce="mdpad">
+          const mdpad = (() => {
+            let caret = null;
+            function follow() {
+              if (!caret) return;
+              let before = null, after = null;
+              for (const mark of document.querySelectorAll('[data-line]')) {
+                if (+mark.dataset.line > caret.line) { after = mark; break; }
+                before = mark;
+              }
+              const top = mark => mark.getBoundingClientRect().top + scrollY;
+              const from = before ? top(before) : 0;
+              const to = after ? top(after) : document.documentElement.scrollHeight;
+              const first = before ? +before.dataset.line : 0;
+              const last = after ? +after.dataset.line : caret.lines;
+              const along = last > first ? (caret.line - first) / (last - first) : 0;
+              const aim = from + (to - from) * along - caret.height * innerHeight;
+              const fits = before && before.getBoundingClientRect().height < innerHeight;
+              scrollTo(0, fits ? Math.min(aim, from - 16) : aim);
+            }
+            document.addEventListener('load', follow, true);
+            document.addEventListener('click', e => {
+              const link = e.target.closest('a[href]');
+              if (!link) return;
+              e.preventDefault();
+              const href = link.getAttribute('href');
+              // 각주처럼 미리보기 안의 자리는 미리보기에서 옮겨 간다.
+              const inside = href.startsWith('#') && document.getElementById(decodeURIComponent(href.slice(1)));
+              if (inside) inside.scrollIntoView();
+              else webkit.messageHandlers.link.postMessage(href);
+            });
+            return {
+              render(text, size) {
+                document.body.style.fontSize = size + 'px';
+                document.body.innerHTML = mdpadMarkdown(text);
+                follow();
+              },
+              follow(next) {
+                caret = next;
+                follow();
+              },
+            };
+          })();
+        </script>
+        </head>
+        <body></body>
+        </html>
+        """
+    }
+}
+
+// WKUserContentController는 핸들러를 강하게 붙잡으므로 사이에 둔다.
+final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(_ target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(controller, didReceive: message)
+    }
+}
+
+// mdpad-doc://doc/그림.png를 지금 문서 폴더의 파일로 돌려준다. 폴더 밖의 파일은 주지 않는다.
+final class DocumentFiles: NSObject, WKURLSchemeHandler {
+    var folder: URL?
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard
+            let folder, let url = task.request.url,
+            let relative = url.path.removingPercentEncoding?.drop(while: { $0 == "/" }),
+            case let file = folder.appendingPathComponent(String(relative)).standardizedFileURL,
+            file.path.hasPrefix(folder.standardizedFileURL.path + "/"),
+            let data = try? Data(contentsOf: file)
+        else {
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        task.didReceive(URLResponse(url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: nil))
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
