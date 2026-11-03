@@ -2,8 +2,6 @@
 
 Windows 앱(C#)과 macOS 앱(Swift)은 코드를 공유하지 않습니다. 대신 같은 키를 눌렀을 때 같은 글이 나와야 한다는 약속을 이 폴더의 사례로 공유합니다.
 
-미리보기가 그리는 모양은 두 앱이 달라도 됩니다. 변환기가 달라서(Windows는 Markdig, macOS는 markdown-it) `==형광펜==` 같은 확장 문법은 한쪽에서만 그려질 수 있습니다. 같아야 하는 것은 키와 명령의 동작입니다.
-
 ## 형식
 
 `cases/*.json`은 사례의 목록입니다.
@@ -44,6 +42,8 @@ Windows 앱(C#)과 macOS 앱(Swift)은 코드를 공유하지 않습니다. 대�
 
 `functions/*.json`은 함수 하나의 입력(`args`)과 결과(`expect`)입니다. `null`은 "없음"입니다.
 
+`preview/render.json`은 미리보기가 마크다운(`markdown`)을 그린 HTML(`html`)입니다. 두 앱은 같은 글을 같은 모양으로 그려야 하므로 `data-line`까지 글자 하나하나 같아야 합니다. 줄바꿈 문자(`\r`)와 앞뒤 공백만 맞추고 비교합니다. 그리지 않는 문법(`^위첨자^` 등)도 글 그대로 나온다는 사례로 둡니다. 결과는 Windows의 Markdig이 기준이고, macOS의 markdown-it을 그에 맞춥니다.
+
 ## 실행
 
 macOS, 저장소 폴더에서:
@@ -52,4 +52,10 @@ macOS, 저장소 폴더에서:
 swift run --package-path mac MdPadChecks
 ```
 
-사례는 `tests/logic/Program.cs`에서 옮겼습니다. `commands/emphasis.json`만은 Windows 테스트가 없어 `EmphasisToggle.cs`의 동작을 읽고 썼습니다. Windows 로직 테스트는 아직 이 파일들을 읽지 않습니다.
+미리보기 사례는 Node로 확인합니다. Windows에서도 됩니다.
+
+```bash
+cd mac/Preview && npm test
+```
+
+사례는 `tests/logic/Program.cs`에서 옮겼습니다. `commands/emphasis.json`만은 Windows 테스트가 없어 `EmphasisToggle.cs`의 동작을 읽고 썼습니다. Windows 로직 테스트는 `preview/render.json`만 읽고, 나머지 파일은 아직 읽지 않습니다.

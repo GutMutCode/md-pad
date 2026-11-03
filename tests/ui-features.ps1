@@ -1,4 +1,4 @@
-# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, the preview following the caret and turning the preview off.
+# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, the preview following the caret, turning the preview off and footnote links.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>]
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
@@ -1340,6 +1340,21 @@ try {
   Send-Keys $app @(0x11, 0x10, 0x56)
   Check 'Ctrl+Shift+V turns it on again' ([bool](Wait-Until { Preview-Shown $app } 3)) ''
   Check 'it draws the document it skipped at start' (Wait-InPreview $app 'FIRSTMARK') ''
+  Close-Saying $app '7'
+
+  # 14. A footnote link moves within the preview, as on macOS, instead of looking for a heading of that name.
+  $footnoted = Join-Path $proj 'footnoted.md'
+  [IO.File]::WriteAllText($footnoted, "FOOTREF[^1]`n`n$filler`n`n[^1]: FOOTNOTETEXT`n")
+  $app = Start-App $Exe @("`"$footnoted`"")
+  [void](Wait-Until { Find-ByName $app.Win 'FOOTREF' } 15)
+  Set-Vim $app $false
+  Start-Sleep -Milliseconds 500
+  Check 'the footnote starts out of sight' (-not (In-Preview $app 'FOOTNOTETEXT')) ''
+  Click-Element $app (Find-ByName $app.Win '1')
+  Check 'a footnote link scrolls the preview to the footnote' (Wait-InPreview $app 'FOOTNOTETEXT') ''
+  Check 'a footnote link raises no warning' ((Find-Dialog $app 1) -eq $null) ''
+  Click-Element $app (Find-ByName $app.Win ([string][char]0x21A9))
+  Check 'the back link returns to the reference' (Wait-InPreview $app 'FOOTREF') ''
   Close-Saying $app '7'
 }
 catch {

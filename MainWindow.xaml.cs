@@ -62,6 +62,17 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
           img { max-width: 100%; }
           hr { border: 0; border-top: 1px solid #d1d9e0; }
           .task-list-item { list-style: none; }
+          .footnotes { font-size: 90%; color: #59636e; }
+          .markdown-alert { margin: 0 0 16px; padding: 8px 16px; border-left: .25em solid #d1d9e0; }
+          .markdown-alert > :first-child { margin-top: 0; }
+          .markdown-alert > :last-child { margin-bottom: 0; }
+          .markdown-alert-title { display: flex; align-items: center; font-weight: 500; line-height: 1; }
+          .markdown-alert-title svg { margin-right: 8px; fill: currentColor; }
+          .markdown-alert-note { border-color: #0969da; } .markdown-alert-note .markdown-alert-title { color: #0969da; }
+          .markdown-alert-tip { border-color: #1a7f37; } .markdown-alert-tip .markdown-alert-title { color: #1a7f37; }
+          .markdown-alert-important { border-color: #8250df; } .markdown-alert-important .markdown-alert-title { color: #8250df; }
+          .markdown-alert-warning { border-color: #9a6700; } .markdown-alert-warning .markdown-alert-title { color: #9a6700; }
+          .markdown-alert-caution { border-color: #d1242f; } .markdown-alert-caution .markdown-alert-title { color: #d1242f; }
         </style>
         <script nonce="mdpad">
           let caret = null;
@@ -92,7 +103,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             const link = e.target.closest('a[href]');
             if (!link) return;
             e.preventDefault();
-            chrome.webview.postMessage(link.getAttribute('href'));
+            const href = link.getAttribute('href');
+            // 각주처럼 미리보기 안의 자리는 미리보기에서 옮겨 간다.
+            const inside = href.startsWith('#') && document.getElementById(decodeURIComponent(href.slice(1)));
+            if (inside) inside.scrollIntoView();
+            else chrome.webview.postMessage(href);
           });
         </script>
         </head>

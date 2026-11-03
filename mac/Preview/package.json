@@ -2,13 +2,17 @@
   "private": true,
   "description": "미리보기의 마크다운 변환기. 결과는 Sources/MdPad/Resources/preview.js에 넣어 두므로 앱을 빌드할 때는 Node가 필요 없다.",
   "scripts": {
-    "bundle": "esbuild entry.js --bundle --minify --format=iife --target=safari16 --legal-comments=eof --outfile=../Sources/MdPad/Resources/preview.js"
+    "bundle": "esbuild entry.js --bundle --minify --format=iife --target=safari16 --legal-comments=eof --outfile=../Sources/MdPad/Resources/preview.js",
+    "test": "node check.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "markdown-it": "15.0.3",
+    "markdown-it-abbr": "2.0.0",
     "markdown-it-cjk-friendly": "3.0.0",
     "markdown-it-footnote": "4.0.0",
+    "markdown-it-ins": "4.0.0",
+    "markdown-it-mark": "4.0.0",
     "markdown-it-task-lists": "2.1.1"
   }
 }

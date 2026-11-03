@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -229,6 +230,7 @@ static class Program
         KeyGuideMatchesVim();
         KeyHints();
         PreviewLines();
+        PreviewMatchesSpec();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -2194,7 +2196,7 @@ static class Program
             .Select(m => (Tag: m.Groups[1].Value, Line: int.Parse(m.Groups[2].Value)))
             .ToList();
         Check("each block knows its line", string.Join(" ", marks.Select(m => $"{m.Tag}:{m.Line}")),
-            "h1:0 p:2 ul:5 li:5 li:6 ul:7 li:7 table:9 tr:9 th:9 th:9 tr:11 td:11 td:11 blockquote:13 p:13 code:15 hr:19 p:23");
+            "h1:0 p:2 ul:5 li:5 li:6 ul:7 li:7 table:9 tr:9 tr:11 blockquote:13 p:13 code:15 hr:19 p:23");
         Check("the lines only go forward, or the preview would stop at the wrong block",
             marks.Zip(marks.Skip(1)).All(pair => pair.First.Line <= pair.Second.Line));
         Check("raw HTML stays as written", html.Contains("<div>raw</div>"));
@@ -2217,6 +2219,17 @@ static class Program
         Check("the caret index counts from the top of the narrowed text", editor.CaretIndex, 5);
         editor.Widen();
         Check("the caret index counts from the top again", editor.CaretIndex, 12);
+    }
+
+    // macOS 앱의 변환기도 같은 사례로 확인한다(mac/Preview에서 npm test). 둘 다 통과하면 두 앱의 미리보기 HTML이 같다.
+    static void PreviewMatchesSpec()
+    {
+        using var cases = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/preview/render.json")));
+        foreach (var item in cases.RootElement.EnumerateArray())
+        {
+            var actual = PreviewHtml.Render(item.GetProperty("markdown").GetString()!).Replace("\r", "").Trim();
+            Check($"preview: {item.GetProperty("name").GetString()}", actual, item.GetProperty("html").GetString()!);
+        }
     }
 
     static void DocumentSwitching()
