@@ -219,6 +219,7 @@ public enum KeyGuide {
         KeyEntry("문서 맨 위로", vim: "gg", words: "이동 처음", range: true),
         KeyEntry("문서 맨 아래로", vim: "G", words: "이동 끝", range: true),
         KeyEntry("줄 번호로 이동", vim: ":숫자", words: "line goto"),
+        KeyEntry("짝 괄호로", vim: "%", words: "이동 괄호 짝 match bracket paren", range: true),
         KeyEntry("다음 문단으로", vim: "}", words: "이동 paragraph", range: true),
         KeyEntry("이전 문단으로", vim: "{", words: "이동 paragraph", range: true),
         KeyEntry("이 줄에서 글자 찾아가기", vim: "f", words: "이동", arg: "글자", range: true),

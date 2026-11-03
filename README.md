@@ -94,7 +94,7 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 
 | 종류 | 키 |
 | --- | --- |
-| 이동 | `h j k l`, `w b e W B E`, `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `gj gk`, `Ctrl+D Ctrl+U`, 앞에 숫자 |
+| 이동 | `h j k l`, `w b e W B E`, `0 ^ $`, `gg G`, `{ }`, `f F t T ; ,`, `%` 짝 괄호, `gj gk`, `Ctrl+D Ctrl+U`, 앞에 숫자 |
 | 제목으로 이동 | `]h [h` 같은 단계의 다음·이전 제목, `]] [[` 아무 단계의 다음·이전 제목, `gh` 상위 제목 |
 | 입력 | `i a I A o O`, 끝낼 때 `Esc` 또는 `Ctrl+[` |
 | 편집 | `x X s S r J ~ D C Y p P`, `u Ctrl+R`, `.`, 빈 줄 넣기 `] Space` `[ Space` |

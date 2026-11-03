@@ -1,5 +1,75 @@
 [
  {
+  "name": "VimMotions '|f(a, b) x' + '%'",
+  "input": "|f(a, b) x",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "f(a, b|) x"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'f(a, b|) x' + '%'",
+  "input": "f(a, b|) x",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "f|(a, b) x"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a |[b (c) d]' + '%'",
+  "input": "a |[b (c) d]",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "a [b (c) d|]"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a [b (c) d|]' + '%'",
+  "input": "a [b (c) d|]",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "a |[b (c) d]"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|{\\n  x\\n}' + '%'",
+  "input": "|{\n  x\n}",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "{\n  x\n|}"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|no brackets' + '%'",
+  "input": "|no brackets",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "|no brackets"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|f(a' + '%'",
+  "input": "|f(a",
+  "steps": [
+   {
+    "keys": "%",
+    "caret": "|f(a"
+   }
+  ]
+ },
+ {
   "name": "VimMotions 'a|bc' + 'h'",
   "input": "a|bc",
   "steps": [
@@ -646,6 +716,56 @@
    {
     "keys": "i",
     "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'f|(a, (b)) x' + 'd%'",
+  "input": "f|(a, (b)) x",
+  "steps": [
+   {
+    "keys": "d%",
+    "caret": "f| x"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|f(a) x' + 'd%'",
+  "input": "|f(a) x",
+  "steps": [
+   {
+    "keys": "d%",
+    "caret": "| x"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '(a|) b' + 'd%'",
+  "input": "(a|) b",
+  "steps": [
+   {
+    "keys": "d%",
+    "caret": "| b"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|f(a) x' + 'c%X\\x1b'",
+  "input": "|f(a) x",
+  "steps": [
+   {
+    "keys": "c%X\u001b",
+    "caret": "|X x"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|f(a) x' + 'v%d'",
+  "input": "|f(a) x",
+  "steps": [
+   {
+    "keys": "v%d",
+    "caret": "| x"
    }
   ]
  },

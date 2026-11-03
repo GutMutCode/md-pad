@@ -645,6 +645,14 @@ static class Program
 
     static void VimMotions()
     {
+        // %: 짝 괄호로. 괄호 위가 아니면 이 줄에서 커서 뒤의 첫 괄호의 짝으로 간다.
+        V("|f(a, b) x", "%", "f(a, b|) x");
+        V("f(a, b|) x", "%", "f|(a, b) x");
+        V("a |[b (c) d]", "%", "a [b (c) d|]");
+        V("a [b (c) d|]", "%", "a |[b (c) d]");
+        V("|{\n  x\n}", "%", "{\n  x\n|}");
+        V("|no brackets", "%", "|no brackets");
+        V("|f(a", "%", "|f(a");
         V("a|bc", "h", "|abc");
         V("a|bc", "l", "ab|c");
         V("ab|c", "l", "ab|c");
@@ -723,6 +731,11 @@ static class Program
 
     static void VimDelete()
     {
+        V("f|(a, (b)) x", "d%", "f| x");
+        V("|f(a) x", "d%", "| x");
+        V("(a|) b", "d%", "| b");
+        V("|f(a) x", "c%X" + E, "|X x");
+        V("|f(a) x", "v%d", "| x");
         V("a|bc", "x", "a|c");
         V("ab|c", "x", "a|b");
         V("|abcd", "3x", "|d");

@@ -1669,6 +1669,7 @@ sealed partial class VimMode
             'E' => new Motion(Repeat(count, i => WordEnd(i, true)), MotionKind.Inclusive),
             'G' => GoToLine(_count > 0 ? _count : int.MaxValue),
             '}' => new Motion(Repeat(count, ParagraphForward), MotionKind.Exclusive),
+            '%' => MatchPairMotion(),
             '{' => new Motion(Repeat(count, ParagraphBack), MotionKind.Exclusive),
             ';' => _findKind == '\0' ? null : FindMotion(_findKind, _findTarget, count, repeat: true),
             ',' => _findKind == '\0' ? null : FindMotion(Reversed(_findKind), _findTarget, count, repeat: true),
@@ -1891,6 +1892,30 @@ sealed partial class VimMode
             if (i < start || i >= end) return null;
         }
         return new Motion(till ? i - step : i, forward ? MotionKind.Inclusive : MotionKind.Exclusive);
+    }
+
+    // %: 커서의 괄호, 괄호 위가 아니면 이 줄에서 커서 뒤의 첫 괄호와 짝인 괄호로 간다. 따옴표는 Vim처럼 다루지 않는다.
+    Motion? MatchPairMotion()
+    {
+        const string opens = "([{";
+        const string closes = ")]}";
+        var text = Text;
+        var end = LineEnd(_cursor);
+        var i = _cursor;
+        while (i < end && opens.IndexOf(text[i]) < 0 && closes.IndexOf(text[i]) < 0) i++;
+        if (i >= end) return null;
+
+        var forward = opens.IndexOf(text[i]) >= 0;
+        var open = forward ? text[i] : opens[closes.IndexOf(text[i])];
+        var close = forward ? closes[opens.IndexOf(text[i])] : text[i];
+        var depth = 0;
+        for (var j = i; j >= 0 && j < text.Length; j += forward ? 1 : -1)
+        {
+            if (text[j] == open) depth += forward ? 1 : -1;
+            else if (text[j] == close) depth += forward ? -1 : 1;
+            if (depth == 0) return new Motion(j, MotionKind.Inclusive);
+        }
+        return null;
     }
 
     Motion? SearchMotion(bool forward)

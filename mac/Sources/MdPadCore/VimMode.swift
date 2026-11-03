@@ -1330,6 +1330,7 @@ public final class VimMode {
         case "E": return Motion(target: repeatStep(count) { self.wordEnd($0, big: true) }, kind: .inclusive)
         case "G": return goToLine(self.count > 0 ? self.count : Int.max)
         case "}": return Motion(target: repeatStep(count, paragraphForward), kind: .exclusive)
+        case "%": return matchPairMotion()
         case "{": return Motion(target: repeatStep(count, paragraphBack), kind: .exclusive)
         case ";": return findKind == VimMode.none ? nil : findMotion(findKind, findTarget, count, again: true)
         case ",": return findKind == VimMode.none ? nil : findMotion(VimMode.reversed(findKind), findTarget, count, again: true)
@@ -1544,6 +1545,31 @@ public final class VimMode {
             if i < start || i >= end { return nil }
         }
         return Motion(target: till ? i - step : i, kind: forward ? .inclusive : .exclusive)
+    }
+
+    // %: 커서의 괄호, 괄호 위가 아니면 이 줄에서 커서 뒤의 첫 괄호와 짝인 괄호로 간다. 따옴표는 Vim처럼 다루지 않는다.
+    func matchPairMotion() -> Motion? {
+        let opens = Array("([{".utf16)
+        let closes = Array(")]}".utf16)
+        let all = text
+        let end = lineEnd(cursorIndex)
+        var i = cursorIndex
+        while i < end && !opens.contains(all.character(at: i)) && !closes.contains(all.character(at: i)) { i += 1 }
+        if i >= end { return nil }
+
+        let found = all.character(at: i)
+        let forward = opens.contains(found)
+        let open = forward ? found : opens[closes.firstIndex(of: found)!]
+        let close = forward ? closes[opens.firstIndex(of: found)!] : found
+        var depth = 0
+        var j = i
+        while j >= 0 && j < all.length {
+            let c = all.character(at: j)
+            if c == open { depth += forward ? 1 : -1 } else if c == close { depth += forward ? -1 : 1 }
+            if depth == 0 { return Motion(target: j, kind: .inclusive) }
+            j += forward ? 1 : -1
+        }
+        return nil
     }
 
     func searchMotion(_ forward: Bool) -> Motion? {

@@ -235,6 +235,7 @@ static class KeyGuide
         new("문서 맨 위로", Vim: "gg", Words: "이동 처음", Range: true),
         new("문서 맨 아래로", Vim: "G", Words: "이동 끝", Range: true),
         new("줄 번호로 이동", Vim: ":숫자", Words: "line goto"),
+        new("짝 괄호로", Vim: "%", Words: "이동 괄호 짝 match bracket paren", Range: true),
         new("다음 문단으로", Vim: "}", Words: "이동 paragraph", Range: true),
         new("이전 문단으로", Vim: "{", Words: "이동 paragraph", Range: true),
         new("이 줄에서 글자 찾아가기", Vim: "f", Words: "이동", Arg: "글자", Range: true),
