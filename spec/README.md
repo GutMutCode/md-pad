@@ -32,6 +32,16 @@ Windows 앱(C#)과 macOS 앱(Swift)은 코드를 공유하지 않습니다. 대�
 
 줄바꿈은 `\n`으로 비교합니다.
 
+`commands/*.json`은 메뉴나 단축키 명령 하나의 사례입니다.
+
+- `input`: 처음 글. `|`가 커서이고, 표처럼 글에 `|`가 있으면 `«»`로 커서를, `«글»`로 선택을 표시합니다.
+- `command`, `args`: 실행할 명령과 인자.
+- `expected`: 커서를 `|`로 표시한 결과. 글이 바뀌었으면 실행 취소 한 번으로 글과 선택이 돌아와야 합니다.
+- `refused`: 명령이 거부되고 글이 그대로여야 합니다.
+- `returns`: 명령이 돌려주는 값만 봅니다.
+
+`functions/*.json`은 함수 하나의 입력(`args`)과 결과(`expect`)입니다. `null`은 "없음"입니다.
+
 ## 실행
 
 macOS, 저장소 폴더에서:
@@ -40,4 +50,4 @@ macOS, 저장소 폴더에서:
 swift run --package-path mac MdPadChecks
 ```
 
-지금의 사례는 `tests/logic/Program.cs`의 `VimFolding`, `VimNarrow`에서 옮겼습니다. Windows 로직 테스트는 아직 이 파일을 읽지 않습니다.
+사례는 `tests/logic/Program.cs`에서 옮겼습니다. `commands/emphasis.json`만은 Windows 테스트가 없어 `EmphasisToggle.cs`의 동작을 읽고 썼습니다. Windows 로직 테스트는 아직 이 파일들을 읽지 않습니다.

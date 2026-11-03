@@ -231,6 +231,8 @@ final class EditorView: NSTextView {
     var editor: EditorBuffer!
     var vim: VimMode?
     var onVimChanged: (() -> Void)?
+    // Option 조합의 구조 편집 키. 처리했으면 true. Option+글자는 특수 문자가 되므로 메뉴보다 먼저 물리 키로 받는다.
+    var onOptionKey: ((NSEvent) -> Bool)?
 
     // 조합 중인 글자를 확정한 뒤 Normal 모드로 간다. 입력기는 그대로 두므로 입력 모드로 돌아오면 한글 상태가 유지된다.
     func stopInsert() {
@@ -246,6 +248,11 @@ final class EditorView: NSTextView {
 
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.contains(.option), !flags.contains(.command), !hasMarkedText(), onOptionKey?(event) == true {
+            needsDisplay = true
+            onVimChanged?()
+            return
+        }
         guard let vim, !flags.contains(.command) else {
             if vim == nil, !flags.contains(.command), !hasMarkedText(), event.keyCode == UInt16(kVK_Tab), toggleFoldWithTab(event) { return }
             super.keyDown(with: event)

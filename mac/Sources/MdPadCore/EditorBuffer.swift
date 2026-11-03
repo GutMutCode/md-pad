@@ -45,6 +45,11 @@ public final class EditorBuffer {
         return store.text.substring(with: NSRange(location: narrow.start, length: narrow.end - narrow.start)) as NSString
     }
 
+    // 새로 넣는 줄바꿈. 파일의 줄바꿈 방식(LF/CRLF)을 따른다.
+    public var newline: String {
+        store.text.range(of: "\r\n").location != NSNotFound ? "\r\n" : "\n"
+    }
+
     public var selectionStart: Int { min(max(store.selection.location - base, 0), text.length) }
     public var selectionLength: Int { store.selection.length }
 
@@ -108,12 +113,18 @@ public final class MemoryStore: TextStore {
         let new: String
     }
 
+    // 실행 취소 한 번에 되돌리는 묶음. 되돌리면 묶음을 시작할 때의 선택으로 돌아간다.
+    struct Group {
+        var edits: [Edit]
+        let selection: NSRange
+    }
+
     let storage: NSMutableString
     public var selection = NSRange(location: 0, length: 0)
     public var onChange: ((Int, Int, Int) -> Void)?
-    var undoStack: [[Edit]] = []
-    var redoStack: [[Edit]] = []
-    var open: [Edit]?
+    var undoStack: [Group] = []
+    var redoStack: [Group] = []
+    var open: Group?
     var depth = 0
 
     public init(_ text: String) {
@@ -124,9 +135,10 @@ public final class MemoryStore: TextStore {
 
     public func replace(_ range: NSRange, with value: String) {
         let edit = Edit(offset: range.location, old: storage.substring(with: range), new: value)
+        let selectionBefore = selection
         apply(range, value)
         redoStack = []
-        if open != nil { open!.append(edit) } else { undoStack.append([edit]) }
+        if open != nil { open!.edits.append(edit) } else { undoStack.append(Group(edits: [edit], selection: selectionBefore)) }
     }
 
     func apply(_ range: NSRange, _ value: String) {
@@ -135,33 +147,33 @@ public final class MemoryStore: TextStore {
     }
 
     public func beginChange() {
-        if depth == 0 { open = [] }
+        if depth == 0 { open = Group(edits: [], selection: selection) }
         depth += 1
     }
 
     public func endChange() {
         depth -= 1
         if depth == 0, let group = open {
-            if !group.isEmpty { undoStack.append(group) }
+            if !group.edits.isEmpty { undoStack.append(group) }
             open = nil
         }
     }
 
     public func undo() -> Bool {
         guard let group = undoStack.popLast() else { return false }
-        for edit in group.reversed() {
+        for edit in group.edits.reversed() {
             apply(NSRange(location: edit.offset, length: (edit.new as NSString).length), edit.old)
-            selection = NSRange(location: edit.offset, length: 0)
         }
+        selection = group.selection
         redoStack.append(group)
         return true
     }
 
     public func redo() -> Bool {
         guard let group = redoStack.popLast() else { return false }
-        for edit in group {
+        for edit in group.edits {
             apply(NSRange(location: edit.offset, length: (edit.old as NSString).length), edit.new)
-            selection = NSRange(location: edit.offset, length: 0)
+            selection = NSRange(location: edit.offset + (edit.new as NSString).length, length: 0)
         }
         undoStack.append(group)
         return true

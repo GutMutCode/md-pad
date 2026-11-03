@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             scheduleRender()
         }
         view.onVimChanged = { [unowned self] in updateStatus() }
+        view.onOptionKey = { [unowned self] in handleOptionKey($0) }
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
         preview.onLink = { [unowned self] in followLink($0) }
 
@@ -149,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("붙여넣기", #selector(NSText.paste(_:)), "v"),
             item("전체 선택", #selector(NSText.selectAll(_:)), "a"),
         ])
+        add("서식", formatMenuItems(item))
         add("보기", [
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),

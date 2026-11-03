@@ -139,6 +139,78 @@ func checkResolve() throws {
     check("공백이 있는 주소", Links.address(for: docs.appendingPathComponent("my note.md"), documentFolder: docs), "my%20note.md")
 }
 
+// 표처럼 글에 | 가 있으면 빈 « » 로 커서를 표시하고, « » 사이의 글은 선택이다.
+func makeEditor(_ marked: String) -> (EditorBuffer, MemoryStore) {
+    let text = marked as NSString
+    let open = text.range(of: "«")
+    let plain = open.location != NSNotFound
+        ? marked.replacingOccurrences(of: "«", with: "").replacingOccurrences(of: "»", with: "")
+        : marked.replacingOccurrences(of: "|", with: "")
+    let store = MemoryStore(plain)
+    let editor = EditorBuffer(store: store)
+    if open.location != NSNotFound {
+        editor.select(open.location, text.range(of: "»").location - 1 - open.location)
+    } else {
+        editor.select(max(text.range(of: "|").location, 0))
+    }
+    return (editor, store)
+}
+
+func marked(_ editor: EditorBuffer, _ caret: Int) -> String {
+    editor.text.replacingCharacters(in: NSRange(location: caret, length: 0), with: "|")
+}
+
+// 구조 편집 명령. 돌려주는 값이 없는 명령은 nil이다.
+func command(_ name: String, _ args: [Any], _ editor: EditorBuffer) -> Bool? {
+    func int(_ i: Int) -> Int { args[i] as! Int }
+    switch name {
+    case "addHeading": Outline.addHeading(editor)
+    case "addSibling": Outline.addSibling(editor)
+    case "addAbove": Outline.addAbove(editor)
+    case "addSubheading": Outline.addSubheading(editor)
+    case "addCheckboxItem": Outline.addCheckboxItem(editor)
+    case "toggleCheckbox": return Outline.toggleCheckbox(editor)
+    case "toggleListItem": return Outline.toggleListItem(editor)
+    case "toggleHeading": return Outline.toggleHeading(editor)
+    case "move": return Outline.move(editor, int(0))
+    case "moveLines": return Outline.moveLines(editor, int(0))
+    case "changeLevel": return Outline.changeLevel(editor, int(0), withChildren: args[1] as! Bool)
+    case "shiftLines": return Outline.shiftLines(editor, int(0), int(1), int(2))
+    case "bold": Emphasis.apply(editor, Emphasis.bold)
+    case "italic": Emphasis.apply(editor, Emphasis.italic)
+    default: print("모르는 명령: \(name)")
+    }
+    return nil
+}
+
+func runCommands(_ file: URL) throws {
+    let items = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    for item in items {
+        let name = item["name"] as! String
+        let (editor, store) = makeEditor(item["input"] as! String)
+        let original = store.text as String
+        let selection = store.selection
+        let result = command(item["command"] as! String, item["args"] as? [Any] ?? [], editor)
+
+        if let returns = item["returns"] as? Bool {
+            check("\(name) 돌려주는 값", String(describing: result), String(describing: Optional(returns)))
+            continue
+        }
+        if item["refused"] as? Bool == true {
+            check("\(name) 거부", String(describing: result), "Optional(false)")
+            check("\(name) 글은 그대로", store.text as String, original)
+            continue
+        }
+        check(name, marked(editor, editor.selectionStart), item["expected"] as! String)
+        // 실행 취소 한 번으로 글과 선택이 돌아온다.
+        if store.text as String != original {
+            _ = editor.undo()
+            check("\(name) 실행 취소", store.text as String, original)
+            check("\(name) 실행 취소 뒤의 선택", "\(store.selection)", "\(selection)")
+        }
+    }
+}
+
 let spec = CommandLine.arguments.count > 1
     ? URL(fileURLWithPath: CommandLine.arguments[1])
     : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../spec").standardized
@@ -158,6 +230,7 @@ for file in caseFiles {
     for item in try JSONDecoder().decode([Case].self, from: Data(contentsOf: file)) { run(item) }
 }
 for file in try jsonFiles("functions") { try runFunctions(file) }
+for file in try jsonFiles("commands") { try runCommands(file) }
 try checkResolve()
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -1,0 +1,1481 @@
+[
+ {
+  "name": "addSibling '- a|'",
+  "input": "- a|",
+  "command": "addSibling",
+  "expected": "- a\n- |"
+ },
+ {
+  "name": "addSibling '- a|b'",
+  "input": "- a|b",
+  "command": "addSibling",
+  "expected": "- ab\n- |"
+ },
+ {
+  "name": "addSibling '- |ab'",
+  "input": "- |ab",
+  "command": "addSibling",
+  "expected": "- ab\n- |"
+ },
+ {
+  "name": "addSibling '- |'",
+  "input": "- |",
+  "command": "addSibling",
+  "expected": "- \n- |"
+ },
+ {
+  "name": "addSibling '  - a|\\n  - b'",
+  "input": "  - a|\n  - b",
+  "command": "addSibling",
+  "expected": "  - a\n  - |\n  - b"
+ },
+ {
+  "name": "addSibling '* a|'",
+  "input": "* a|",
+  "command": "addSibling",
+  "expected": "* a\n* |"
+ },
+ {
+  "name": "addSibling '1. a|\\n2. b'",
+  "input": "1. a|\n2. b",
+  "command": "addSibling",
+  "expected": "1. a\n2. |\n3. b"
+ },
+ {
+  "name": "addSibling '1) a|'",
+  "input": "1) a|",
+  "command": "addSibling",
+  "expected": "1) a\n2) |"
+ },
+ {
+  "name": "addSibling '- a|\\n  - b\\n- c'",
+  "input": "- a|\n  - b\n- c",
+  "command": "addSibling",
+  "expected": "- a\n  - b\n- |\n- c"
+ },
+ {
+  "name": "addSibling '- [ ] a|'",
+  "input": "- [ ] a|",
+  "command": "addSibling",
+  "expected": "- [ ] a\n- [ ] |"
+ },
+ {
+  "name": "addSibling '- [x] a|'",
+  "input": "- [x] a|",
+  "command": "addSibling",
+  "expected": "- [x] a\n- [ ] |"
+ },
+ {
+  "name": "addSibling '# A|\\nbody'",
+  "input": "# A|\nbody",
+  "command": "addSibling",
+  "expected": "# A\nbody\n\n# |"
+ },
+ {
+  "name": "addSibling '## A|'",
+  "input": "## A|",
+  "command": "addSibling",
+  "expected": "## A\n\n## |"
+ },
+ {
+  "name": "addSibling '## Ti|tle'",
+  "input": "## Ti|tle",
+  "command": "addSibling",
+  "expected": "## Title\n\n## |"
+ },
+ {
+  "name": "addSibling '## |Title'",
+  "input": "## |Title",
+  "command": "addSibling",
+  "expected": "## Title\n\n## |"
+ },
+ {
+  "name": "addSibling '# A|\\n## B\\n# C'",
+  "input": "# A|\n## B\n# C",
+  "command": "addSibling",
+  "expected": "# A\n## B\n\n# |\n\n# C"
+ },
+ {
+  "name": "addSibling 'text|'",
+  "input": "text|",
+  "command": "addSibling",
+  "expected": "text\n\n# |"
+ },
+ {
+  "name": "addSibling '|'",
+  "input": "|",
+  "command": "addSibling",
+  "expected": "# |"
+ },
+ {
+  "name": "addSibling '## S\\n\\nte|xt'",
+  "input": "## S\n\nte|xt",
+  "command": "addSibling",
+  "expected": "## S\n\ntext\n\n## |"
+ },
+ {
+  "name": "addSibling '가나|다'",
+  "input": "가나|다",
+  "command": "addSibling",
+  "expected": "가나다\n\n# |"
+ },
+ {
+  "name": "addSibling '- a\\n  te|xt\\n- c'",
+  "input": "- a\n  te|xt\n- c",
+  "command": "addSibling",
+  "expected": "- a\n  text\n- |\n- c"
+ },
+ {
+  "name": "addSibling '1. a\\n   te|xt\\n2. c'",
+  "input": "1. a\n   te|xt\n2. c",
+  "command": "addSibling",
+  "expected": "1. a\n   text\n2. |\n3. c"
+ },
+ {
+  "name": "addSibling '- [x] a\\n  te|xt'",
+  "input": "- [x] a\n  te|xt",
+  "command": "addSibling",
+  "expected": "- [x] a\n  text\n- [ ] |"
+ },
+ {
+  "name": "addSibling '- a\\n  - b\\n    te|xt\\n- c'",
+  "input": "- a\n  - b\n    te|xt\n- c",
+  "command": "addSibling",
+  "expected": "- a\n  - b\n    text\n  - |\n- c"
+ },
+ {
+  "name": "addSibling '- a\\n  - b\\n  te|xt\\n- c'",
+  "input": "- a\n  - b\n  te|xt\n- c",
+  "command": "addSibling",
+  "expected": "- a\n  - b\n  text\n- |\n- c"
+ },
+ {
+  "name": "addSibling '# S\\n- a\\n\\n  te|xt'",
+  "input": "# S\n- a\n\n  te|xt",
+  "command": "addSibling",
+  "expected": "# S\n- a\n\n  text\n\n- |"
+ },
+ {
+  "name": "addSibling 'para\\n  te|xt'",
+  "input": "para\n  te|xt",
+  "command": "addSibling",
+  "expected": "para\n  text\n\n# |"
+ },
+ {
+  "name": "addSibling '- a\\nte|xt'",
+  "input": "- a\nte|xt",
+  "command": "addSibling",
+  "expected": "- a\ntext\n\n# |"
+ },
+ {
+  "name": "addSibling '  in|dented'",
+  "input": "  in|dented",
+  "command": "addSibling",
+  "expected": "  indented\n\n# |"
+ },
+ {
+  "name": "addSibling '# H\\n  te|xt'",
+  "input": "# H\n  te|xt",
+  "command": "addSibling",
+  "expected": "# H\n  text\n\n# |"
+ },
+ {
+  "name": "addSibling '- a\\n\\nte|xt'",
+  "input": "- a\n\nte|xt",
+  "command": "addSibling",
+  "expected": "- a\n\ntext\n\n# |"
+ },
+ {
+  "name": "addSibling '- a\\n```\\n  co|de\\n```'",
+  "input": "- a\n```\n  co|de\n```",
+  "command": "addSibling",
+  "expected": "- a\n```\n  code\n```\n\n# |"
+ },
+ {
+  "name": "addSibling '- a|\\n\\n- b'",
+  "input": "- a|\n\n- b",
+  "command": "addSibling",
+  "expected": "- a\n\n- |\n\n- b"
+ },
+ {
+  "name": "addSibling '- a\\n\\n- b|'",
+  "input": "- a\n\n- b|",
+  "command": "addSibling",
+  "expected": "- a\n\n- b\n\n- |"
+ },
+ {
+  "name": "addSibling '- a|\\n\\n\\n- b'",
+  "input": "- a|\n\n\n- b",
+  "command": "addSibling",
+  "expected": "- a\n\n\n- |\n\n\n- b"
+ },
+ {
+  "name": "addSibling '1. a|\\n\\n2. b'",
+  "input": "1. a|\n\n2. b",
+  "command": "addSibling",
+  "expected": "1. a\n\n2. |\n\n3. b"
+ },
+ {
+  "name": "addSibling '- a|\\n  - b\\n\\n- c'",
+  "input": "- a|\n  - b\n\n- c",
+  "command": "addSibling",
+  "expected": "- a\n  - b\n\n- |\n\n- c"
+ },
+ {
+  "name": "addSibling '- a|\\n\\n  text'",
+  "input": "- a|\n\n  text",
+  "command": "addSibling",
+  "expected": "- a\n\n  text\n\n- |"
+ },
+ {
+  "name": "addSibling '- a|\\n  - b\\n- c\\n\\n- d'",
+  "input": "- a|\n  - b\n- c\n\n- d",
+  "command": "addSibling",
+  "expected": "- a\n  - b\n- |\n- c\n\n- d"
+ },
+ {
+  "name": "addSibling '- a\\n|\\n- b'",
+  "input": "- a\n|\n- b",
+  "command": "addSibling",
+  "expected": "- a\n\n- |\n\n- b"
+ },
+ {
+  "name": "addSibling '- a\\n  - b\\n|\\n- c'",
+  "input": "- a\n  - b\n|\n- c",
+  "command": "addSibling",
+  "expected": "- a\n  - b\n  - |\n\n- c"
+ },
+ {
+  "name": "addSibling '- a\\n|'",
+  "input": "- a\n|",
+  "command": "addSibling",
+  "expected": "- a\n\n# |\n"
+ },
+ {
+  "name": "addSibling '- a\\n|\\ntext'",
+  "input": "- a\n|\ntext",
+  "command": "addSibling",
+  "expected": "- a\n\ntext\n\n# |"
+ },
+ {
+  "name": "addSibling '|\\n- a'",
+  "input": "|\n- a",
+  "command": "addSibling",
+  "expected": "\n- a\n\n# |"
+ },
+ {
+  "name": "addSibling '# S\\n- ab|cd'",
+  "input": "# S\n- ab|cd",
+  "command": "addSibling",
+  "expected": "# S\n- abcd\n- |"
+ },
+ {
+  "name": "addSibling '# S\\n|- ab'",
+  "input": "# S\n|- ab",
+  "command": "addSibling",
+  "expected": "# S\n- ab\n- |"
+ },
+ {
+  "name": "addSibling '| a | b |\\n| - | - |\\n«»| 1 | 2 |'",
+  "input": "| a | b |\n| - | - |\n«»| 1 | 2 |",
+  "command": "addSibling",
+  "expected": "| a | b |\n| - | - |\n| 1 | 2 |\n| | |  |"
+ },
+ {
+  "name": "addSibling '«»| a | b |\\n| - | - |'",
+  "input": "«»| a | b |\n| - | - |",
+  "command": "addSibling",
+  "expected": "| a | b |\n| - | - |\n| | |  |"
+ },
+ {
+  "name": "addAbove '- a|'",
+  "input": "- a|",
+  "command": "addAbove",
+  "expected": "- |\n- a"
+ },
+ {
+  "name": "addAbove '1. a|'",
+  "input": "1. a|",
+  "command": "addAbove",
+  "expected": "1. |\n2. a"
+ },
+ {
+  "name": "addAbove '  - a\\n  - b|'",
+  "input": "  - a\n  - b|",
+  "command": "addAbove",
+  "expected": "  - a\n  - |\n  - b"
+ },
+ {
+  "name": "addAbove '- [ ] a|'",
+  "input": "- [ ] a|",
+  "command": "addAbove",
+  "expected": "- [ ] |\n- [ ] a"
+ },
+ {
+  "name": "addAbove '# A\\n\\nbo|dy'",
+  "input": "# A\n\nbo|dy",
+  "command": "addAbove",
+  "expected": "# |\n\n# A\n\nbody"
+ },
+ {
+  "name": "addAbove 'x\\n\\n## A|'",
+  "input": "x\n\n## A|",
+  "command": "addAbove",
+  "expected": "x\n\n## |\n\n## A"
+ },
+ {
+  "name": "addAbove 'x\\n## A|'",
+  "input": "x\n## A|",
+  "command": "addAbove",
+  "expected": "x\n\n## |\n\n## A"
+ },
+ {
+  "name": "addAbove 'pre|'",
+  "input": "pre|",
+  "command": "addAbove",
+  "expected": "# |\n\npre"
+ },
+ {
+  "name": "addAbove '|'",
+  "input": "|",
+  "command": "addAbove",
+  "expected": "# |"
+ },
+ {
+  "name": "addAbove '| a |\\n| - |\\n«»| 1 |'",
+  "input": "| a |\n| - |\n«»| 1 |",
+  "command": "addAbove",
+  "expected": "| a |\n| - |\n| | |\n| 1 |"
+ },
+ {
+  "name": "addAbove '- a\\n  te|xt'",
+  "input": "- a\n  te|xt",
+  "command": "addAbove",
+  "expected": "- |\n- a\n  text"
+ },
+ {
+  "name": "addAbove '- a\\n\\n- b|'",
+  "input": "- a\n\n- b|",
+  "command": "addAbove",
+  "expected": "- a\n\n- |\n\n- b"
+ },
+ {
+  "name": "addAbove '- a|\\n\\n- b'",
+  "input": "- a|\n\n- b",
+  "command": "addAbove",
+  "expected": "- |\n\n- a\n\n- b"
+ },
+ {
+  "name": "addAbove '1. a\\n\\n2. b|'",
+  "input": "1. a\n\n2. b|",
+  "command": "addAbove",
+  "expected": "1. a\n\n2. |\n\n3. b"
+ },
+ {
+  "name": "addSubheading '# A|\\nbody\\n\\n# B'",
+  "input": "# A|\nbody\n\n# B",
+  "command": "addSubheading",
+  "expected": "# A\nbody\n\n## |\n\n# B"
+ },
+ {
+  "name": "addSubheading '# A|\\n## C'",
+  "input": "# A|\n## C",
+  "command": "addSubheading",
+  "expected": "# A\n## C\n\n## |"
+ },
+ {
+  "name": "addSubheading '# A\\nbo|dy'",
+  "input": "# A\nbo|dy",
+  "command": "addSubheading",
+  "expected": "# A\nbody\n\n## |"
+ },
+ {
+  "name": "addSubheading '###### A|'",
+  "input": "###### A|",
+  "command": "addSubheading",
+  "expected": "###### A\n\n###### |"
+ },
+ {
+  "name": "addSubheading 'pre|'",
+  "input": "pre|",
+  "command": "addSubheading",
+  "expected": "pre\n\n# |"
+ },
+ {
+  "name": "addSubheading '- a|\\n- b'",
+  "input": "- a|\n- b",
+  "command": "addSubheading",
+  "expected": "- a\n  - |\n- b"
+ },
+ {
+  "name": "addSubheading '1. a|'",
+  "input": "1. a|",
+  "command": "addSubheading",
+  "expected": "1. a\n   1. |"
+ },
+ {
+  "name": "addSubheading '- a|\\n  - b'",
+  "input": "- a|\n  - b",
+  "command": "addSubheading",
+  "expected": "- a\n  - |\n  - b"
+ },
+ {
+  "name": "addCheckboxItem '- a|'",
+  "input": "- a|",
+  "command": "addCheckboxItem",
+  "expected": "- a\n- [ ] |"
+ },
+ {
+  "name": "addCheckboxItem '1. a|'",
+  "input": "1. a|",
+  "command": "addCheckboxItem",
+  "expected": "1. a\n2. [ ] |"
+ },
+ {
+  "name": "addCheckboxItem 'text|'",
+  "input": "text|",
+  "command": "addCheckboxItem",
+  "expected": "text\n- [ ] |"
+ },
+ {
+  "name": "addCheckboxItem '|'",
+  "input": "|",
+  "command": "addCheckboxItem",
+  "expected": "- [ ] |"
+ },
+ {
+  "name": "addCheckboxItem '- a|\\n  - b'",
+  "input": "- a|\n  - b",
+  "command": "addCheckboxItem",
+  "expected": "- a\n  - b\n- [ ] |"
+ },
+ {
+  "name": "addCheckboxItem '- a\\n  te|xt'",
+  "input": "- a\n  te|xt",
+  "command": "addCheckboxItem",
+  "expected": "- a\n  text\n- [ ] |"
+ },
+ {
+  "name": "addCheckboxItem '- a|\\n\\n- b'",
+  "input": "- a|\n\n- b",
+  "command": "addCheckboxItem",
+  "expected": "- a\n\n- [ ] |\n\n- b"
+ },
+ {
+  "name": "toggleCheckbox '- [ ] a|'",
+  "input": "- [ ] a|",
+  "command": "toggleCheckbox",
+  "expected": "- [x] a|"
+ },
+ {
+  "name": "toggleCheckbox '- [x] a|'",
+  "input": "- [x] a|",
+  "command": "toggleCheckbox",
+  "expected": "- [ ] a|"
+ },
+ {
+  "name": "toggleCheckbox '- [X] a|'",
+  "input": "- [X] a|",
+  "command": "toggleCheckbox",
+  "expected": "- [ ] a|"
+ },
+ {
+  "name": "toggleCheckbox '- [ ] |'",
+  "input": "- [ ] |",
+  "command": "toggleCheckbox",
+  "expected": "- [x] |"
+ },
+ {
+  "name": "toggleCheckbox '- a|'",
+  "input": "- a|",
+  "command": "toggleCheckbox",
+  "expected": "- [ ] a|"
+ },
+ {
+  "name": "toggleCheckbox 'a|'",
+  "input": "a|",
+  "command": "toggleCheckbox",
+  "expected": "- [ ] a|"
+ },
+ {
+  "name": "toggleCheckbox '|'",
+  "input": "|",
+  "command": "toggleCheckbox",
+  "expected": "- [ ] |"
+ },
+ {
+  "name": "toggleCheckbox '  1. a|'",
+  "input": "  1. a|",
+  "command": "toggleCheckbox",
+  "expected": "  1. [ ] a|"
+ },
+ {
+  "name": "toggleCheckbox '# a|'",
+  "input": "# a|",
+  "command": "toggleCheckbox",
+  "expected": "# a|"
+ },
+ {
+  "name": "toggleCheckbox '```\\n- [ ] a|\\n```'",
+  "input": "```\n- [ ] a|\n```",
+  "command": "toggleCheckbox",
+  "expected": "```\n- [ ] a|\n```"
+ },
+ {
+  "name": "toggleCheckbox '«- [ ] a\\n- [x] b»'",
+  "input": "«- [ ] a\n- [x] b»",
+  "command": "toggleCheckbox",
+  "expected": "|- [x] a\n- [x] b"
+ },
+ {
+  "name": "toggleCheckbox '«- [x] a\\n- [ ] b»'",
+  "input": "«- [x] a\n- [ ] b»",
+  "command": "toggleCheckbox",
+  "expected": "|- [ ] a\n- [ ] b"
+ },
+ {
+  "name": "toggleCheckbox '«- [ ] a\\n\\nb»'",
+  "input": "«- [ ] a\n\nb»",
+  "command": "toggleCheckbox",
+  "expected": "|- [x] a\n\n- [ ] b"
+ },
+ {
+  "name": "addHeading '# A|\\nbody\\n\\n# B'",
+  "input": "# A|\nbody\n\n# B",
+  "command": "addHeading",
+  "expected": "# A\nbody\n\n# |\n\n# B"
+ },
+ {
+  "name": "addHeading '# A\\n## B|\\ntext\\n## C\\n# D'",
+  "input": "# A\n## B|\ntext\n## C\n# D",
+  "command": "addHeading",
+  "expected": "# A\n## B\ntext\n\n## |\n\n## C\n# D"
+ },
+ {
+  "name": "addHeading '# A|\\n## sub\\ntext'",
+  "input": "# A|\n## sub\ntext",
+  "command": "addHeading",
+  "expected": "# A\n## sub\ntext\n\n# |"
+ },
+ {
+  "name": "addHeading 'preamble|'",
+  "input": "preamble|",
+  "command": "addHeading",
+  "expected": "preamble\n\n# |"
+ },
+ {
+  "name": "addHeading '|'",
+  "input": "|",
+  "command": "addHeading",
+  "expected": "# |"
+ },
+ {
+  "name": "addHeading 'pre|\\n\\n# A'",
+  "input": "pre|\n\n# A",
+  "command": "addHeading",
+  "expected": "pre\n\n# |\n\n# A"
+ },
+ {
+  "name": "addHeading '# A|\\n```\\n# not heading\\n```\\ntext'",
+  "input": "# A|\n```\n# not heading\n```\ntext",
+  "command": "addHeading",
+  "expected": "# A\n```\n# not heading\n```\ntext\n\n# |"
+ },
+ {
+  "name": "addHeading '# A\\n- x|\\n- y'",
+  "input": "# A\n- x|\n- y",
+  "command": "addHeading",
+  "expected": "# A\n- x\n- y\n\n# |"
+ },
+ {
+  "name": "addHeading '# A|\\n\\n'",
+  "input": "# A|\n\n",
+  "command": "addHeading",
+  "expected": "# A\n\n# |\n\n"
+ },
+ {
+  "name": "toggleListItem 'abc|'",
+  "input": "abc|",
+  "command": "toggleListItem",
+  "expected": "- abc|"
+ },
+ {
+  "name": "toggleListItem '- abc|'",
+  "input": "- abc|",
+  "command": "toggleListItem",
+  "expected": "abc|"
+ },
+ {
+  "name": "toggleListItem '|'",
+  "input": "|",
+  "command": "toggleListItem",
+  "expected": "- |"
+ },
+ {
+  "name": "toggleListItem '  abc|'",
+  "input": "  abc|",
+  "command": "toggleListItem",
+  "expected": "  - abc|"
+ },
+ {
+  "name": "toggleListItem '## Head|'",
+  "input": "## Head|",
+  "command": "toggleListItem",
+  "expected": "- Head|"
+ },
+ {
+  "name": "toggleListItem '1. abc|'",
+  "input": "1. abc|",
+  "command": "toggleListItem",
+  "expected": "abc|"
+ },
+ {
+  "name": "toggleListItem '«a\\nb\\n\\nc»'",
+  "input": "«a\nb\n\nc»",
+  "command": "toggleListItem",
+  "expected": "|- a\n- b\n\n- c"
+ },
+ {
+  "name": "toggleListItem '«- a\\n- b»'",
+  "input": "«- a\n- b»",
+  "command": "toggleListItem",
+  "expected": "|a\nb"
+ },
+ {
+  "name": "toggleListItem '«a\\nb\\n»c'",
+  "input": "«a\nb\n»c",
+  "command": "toggleListItem",
+  "expected": "|- a\n- b\nc"
+ },
+ {
+  "name": "toggleListItem '```\\n«x\\n```»'",
+  "input": "```\n«x\n```»",
+  "command": "toggleListItem",
+  "expected": "```\n|x\n```"
+ },
+ {
+  "name": "toggleHeading 'abc|'",
+  "input": "abc|",
+  "command": "toggleHeading",
+  "expected": "# abc|"
+ },
+ {
+  "name": "toggleHeading 'a|bc'",
+  "input": "a|bc",
+  "command": "toggleHeading",
+  "expected": "# a|bc"
+ },
+ {
+  "name": "toggleHeading '# abc|'",
+  "input": "# abc|",
+  "command": "toggleHeading",
+  "expected": "abc|"
+ },
+ {
+  "name": "toggleHeading '### a|bc'",
+  "input": "### a|bc",
+  "command": "toggleHeading",
+  "expected": "a|bc"
+ },
+ {
+  "name": "toggleHeading '# |'",
+  "input": "# |",
+  "command": "toggleHeading",
+  "expected": "|"
+ },
+ {
+  "name": "toggleHeading '|'",
+  "input": "|",
+  "command": "toggleHeading",
+  "expected": "# |"
+ },
+ {
+  "name": "toggleHeading '  abc|'",
+  "input": "  abc|",
+  "command": "toggleHeading",
+  "expected": "# abc|"
+ },
+ {
+  "name": "toggleHeading '- abc|'",
+  "input": "- abc|",
+  "command": "toggleHeading",
+  "expected": "# abc|"
+ },
+ {
+  "name": "toggleHeading '  - abc|'",
+  "input": "  - abc|",
+  "command": "toggleHeading",
+  "expected": "# abc|"
+ },
+ {
+  "name": "toggleHeading '1. abc|'",
+  "input": "1. abc|",
+  "command": "toggleHeading",
+  "expected": "# abc|"
+ },
+ {
+  "name": "toggleHeading '# A\\n\\nb|c'",
+  "input": "# A\n\nb|c",
+  "command": "toggleHeading",
+  "expected": "# A\n\n## b|c"
+ },
+ {
+  "name": "toggleHeading '## A\\n\\nb|c'",
+  "input": "## A\n\nb|c",
+  "command": "toggleHeading",
+  "expected": "## A\n\n### b|c"
+ },
+ {
+  "name": "toggleHeading '###### A\\nb|'",
+  "input": "###### A\nb|",
+  "command": "toggleHeading",
+  "expected": "###### A\n###### b|"
+ },
+ {
+  "name": "toggleHeading '# A\\n## B\\n# C\\nd|'",
+  "input": "# A\n## B\n# C\nd|",
+  "command": "toggleHeading",
+  "expected": "# A\n## B\n# C\n## d|"
+ },
+ {
+  "name": "toggleHeading '«a\\nb\\n\\nc»'",
+  "input": "«a\nb\n\nc»",
+  "command": "toggleHeading",
+  "expected": "|# a\n# b\n\n# c"
+ },
+ {
+  "name": "toggleHeading '«a\\nb\\n»c'",
+  "input": "«a\nb\n»c",
+  "command": "toggleHeading",
+  "expected": "|# a\n# b\nc"
+ },
+ {
+  "name": "toggleHeading '«# a\\nb\\n## c»'",
+  "input": "«# a\nb\n## c»",
+  "command": "toggleHeading",
+  "expected": "|a\nb\nc"
+ },
+ {
+  "name": "toggleHeading '«- a\\nb\\n- c»'",
+  "input": "«- a\nb\n- c»",
+  "command": "toggleHeading",
+  "expected": "|# a\nb\n# c"
+ },
+ {
+  "name": "toggleHeading '«a\\n- b\\n# c»'",
+  "input": "«a\n- b\n# c»",
+  "command": "toggleHeading",
+  "expected": "|# a\n- b\n# c"
+ },
+ {
+  "name": "toggleHeading '```\\n# x|\\n```'",
+  "input": "```\n# x|\n```",
+  "command": "toggleHeading",
+  "expected": "```\n# x|\n```"
+ },
+ {
+  "name": "toggleHeading '```\\nx|\\n```'",
+  "input": "```\nx|\n```",
+  "command": "toggleHeading",
+  "expected": "```\nx|\n```"
+ },
+ {
+  "name": "toggleHeading '```\\n# code\\n```\\nx|'",
+  "input": "```\n# code\n```\nx|",
+  "command": "toggleHeading",
+  "expected": "```\n# code\n```\n# x|"
+ },
+ {
+  "name": "move 1 '# A|\\na\\n\\n# B\\nb'",
+  "input": "# A|\na\n\n# B\nb",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "# B\nb\n\n# A|\na"
+ },
+ {
+  "name": "move -1 '# A\\na\\n\\n# B|\\nb'",
+  "input": "# A\na\n\n# B|\nb",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "# B|\nb\n\n# A\na"
+ },
+ {
+  "name": "move 1 '# A|\\n## S\\n\\n# B\\n'",
+  "input": "# A|\n## S\n\n# B\n",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "# B\n\n# A|\n## S\n"
+ },
+ {
+  "name": "move -1 '# A\\n## x\\n# B|'",
+  "input": "# A\n## x\n# B|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "# B|\n# A\n## x"
+ },
+ {
+  "name": "move 1 '# P\\n## A|\\n## B\\n# Q'",
+  "input": "# P\n## A|\n## B\n# Q",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "# P\n## B\n## A|\n# Q"
+ },
+ {
+  "name": "move 1 '# A|\\n```\\n# code\\n```\\n# B'",
+  "input": "# A|\n```\n# code\n```\n# B",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "# B\n# A|\n```\n# code\n```"
+ },
+ {
+  "name": "move 1 '## |A\\n\\n## B'",
+  "input": "## |A\n\n## B",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "## B\n\n## |A"
+ },
+ {
+  "name": "move 1 '- a|\\n- b'",
+  "input": "- a|\n- b",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "- b\n- a|"
+ },
+ {
+  "name": "move -1 '- a\\n- b|'",
+  "input": "- a\n- b|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "- b|\n- a"
+ },
+ {
+  "name": "move 1 '- a|\\n  - x\\n- b'",
+  "input": "- a|\n  - x\n- b",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "- b\n- a|\n  - x"
+ },
+ {
+  "name": "move -1 '- a\\n  - x\\n- b|'",
+  "input": "- a\n  - x\n- b|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "- b|\n- a\n  - x"
+ },
+ {
+  "name": "move 1 '- a\\n  - x|\\n  - y\\n- b'",
+  "input": "- a\n  - x|\n  - y\n- b",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "- a\n  - y\n  - x|\n- b"
+ },
+ {
+  "name": "move 1 '1. a|\\n2. b'",
+  "input": "1. a|\n2. b",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "1. b\n2. a|"
+ },
+ {
+  "name": "move -1 '3. a\\n4. b|'",
+  "input": "3. a\n4. b|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "3. b|\n4. a"
+ },
+ {
+  "name": "move 1 '- a|\\n\\n- b'",
+  "input": "- a|\n\n- b",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "- b\n\n- a|"
+ },
+ {
+  "name": "move -1 'a\\n\\nb|'",
+  "input": "a\n\nb|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "b|\n\na"
+ },
+ {
+  "name": "move 1 'a|\\n\\nb'",
+  "input": "a|\n\nb",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "b\n\na|"
+ },
+ {
+  "name": "move 1 'a\\nb|\\n\\nc'",
+  "input": "a\nb|\n\nc",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "c\n\na\nb|"
+ },
+ {
+  "name": "move -1 '- x\\n- y\\n\\nb|'",
+  "input": "- x\n- y\n\nb|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "b|\n\n- x\n- y"
+ },
+ {
+  "name": "move 1 '# H\\n\\na|\\n\\nb'",
+  "input": "# H\n\na|\n\nb",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "# H\n\nb\n\na|"
+ },
+ {
+  "name": "move -1 '| h |\\n| - |\\n| 1 |\\n«»| 2 |'",
+  "input": "| h |\n| - |\n| 1 |\n«»| 2 |",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "| h |\n| - |\n|| 2 |\n| 1 |"
+ },
+ {
+  "name": "move 1 '```\\na|\\nb\\n```'",
+  "input": "```\na|\nb\n```",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "```\nb\na|\n```"
+ },
+ {
+  "name": "move -1 'a\\n\\n```|\\nx\\n```'",
+  "input": "a\n\n```|\nx\n```",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "expected": "```|\nx\n```\n\na"
+ },
+ {
+  "name": "move 1 '«a\\nb»\\nc'",
+  "input": "«a\nb»\nc",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "expected": "c\n|a\nb"
+ },
+ {
+  "name": "move refused 1 '# P\\n## A|\\n# Q'",
+  "input": "# P\n## A|\n# Q",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused -1 '# P\\n## A|'",
+  "input": "# P\n## A|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 '# A|'",
+  "input": "# A|",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused -1 '# A|'",
+  "input": "# A|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused -1 'pre\\n\\n# A|\\n\\n# B\\n\\n# C\\n\\n## D'",
+  "input": "pre\n\n# A|\n\n# B\n\n# C\n\n## D",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 '- a\\n  - x|\\n- b'",
+  "input": "- a\n  - x|\n- b",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused -1 '- a\\n  - x|\\n- b'",
+  "input": "- a\n  - x|\n- b",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 '- a|'",
+  "input": "- a|",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused -1 '# H\\n\\na|'",
+  "input": "# H\n\na|",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 'a|\\n\\n# H'",
+  "input": "a|\n\n# H",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 'a\\n|\\nb'",
+  "input": "a\n|\nb",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused -1 '| h |\\n| - |\\n«»| 1 |'",
+  "input": "| h |\n| - |\n«»| 1 |",
+  "command": "move",
+  "args": [
+   -1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 '«»| h |\\n| - |'",
+  "input": "«»| h |\n| - |",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "move refused 1 '```\\na|\\n```'",
+  "input": "```\na|\n```",
+  "command": "move",
+  "args": [
+   1
+  ],
+  "refused": true
+ },
+ {
+  "name": "moveLines 1 'a|\\nb'",
+  "input": "a|\nb",
+  "command": "moveLines",
+  "args": [
+   1
+  ],
+  "expected": "b\na|"
+ },
+ {
+  "name": "moveLines -1 'a\\nb|'",
+  "input": "a\nb|",
+  "command": "moveLines",
+  "args": [
+   -1
+  ],
+  "expected": "b|\na"
+ },
+ {
+  "name": "moveLines 1 '# A|\\nb\\n# C'",
+  "input": "# A|\nb\n# C",
+  "command": "moveLines",
+  "args": [
+   1
+  ],
+  "expected": "b\n# A|\n# C"
+ },
+ {
+  "name": "moveLines 1 'a\\n«b\\n»c'",
+  "input": "a\n«b\n»c",
+  "command": "moveLines",
+  "args": [
+   1
+  ],
+  "expected": "a\nc\n|b"
+ },
+ {
+  "name": "moveLines -1 'a\\n«b\\n»c'",
+  "input": "a\n«b\n»c",
+  "command": "moveLines",
+  "args": [
+   -1
+  ],
+  "expected": "|b\na\nc"
+ },
+ {
+  "name": "changeLevel 1 False '## A|'",
+  "input": "## A|",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "### A|"
+ },
+ {
+  "name": "changeLevel -1 False '## A|'",
+  "input": "## A|",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   false
+  ],
+  "expected": "# A|"
+ },
+ {
+  "name": "changeLevel 1 True '# A|\\n## B\\ntext\\n# C'",
+  "input": "# A|\n## B\ntext\n# C",
+  "command": "changeLevel",
+  "args": [
+   1,
+   true
+  ],
+  "expected": "## A|\n### B\ntext\n# C"
+ },
+ {
+  "name": "changeLevel 1 False '# A|\\n## B'",
+  "input": "# A|\n## B",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "## A|\n## B"
+ },
+ {
+  "name": "changeLevel 1 True '# A|\\n```\\n# x\\n```\\n## B'",
+  "input": "# A|\n```\n# x\n```\n## B",
+  "command": "changeLevel",
+  "args": [
+   1,
+   true
+  ],
+  "expected": "## A|\n```\n# x\n```\n### B"
+ },
+ {
+  "name": "changeLevel 1 True '## A|\\n- x\\n  - y'",
+  "input": "## A|\n- x\n  - y",
+  "command": "changeLevel",
+  "args": [
+   1,
+   true
+  ],
+  "expected": "### A|\n- x\n  - y"
+ },
+ {
+  "name": "changeLevel 1 False '- a\\n- b|'",
+  "input": "- a\n- b|",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "- a\n  - b|"
+ },
+ {
+  "name": "changeLevel -1 False '- a\\n  - b|'",
+  "input": "- a\n  - b|",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   false
+  ],
+  "expected": "- a\n- b|"
+ },
+ {
+  "name": "changeLevel 1 False '- a\\n- b|\\n  - c'",
+  "input": "- a\n- b|\n  - c",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "- a\n  - b|\n  - c"
+ },
+ {
+  "name": "changeLevel 1 True '- a\\n- b|\\n  - c'",
+  "input": "- a\n- b|\n  - c",
+  "command": "changeLevel",
+  "args": [
+   1,
+   true
+  ],
+  "expected": "- a\n  - b|\n    - c"
+ },
+ {
+  "name": "changeLevel -1 True '- a\\n  - b|\\n    - c'",
+  "input": "- a\n  - b|\n    - c",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   true
+  ],
+  "expected": "- a\n- b|\n  - c"
+ },
+ {
+  "name": "changeLevel 1 False '- a\\n\\n- b|'",
+  "input": "- a\n\n- b|",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "- a\n\n  - b|"
+ },
+ {
+  "name": "changeLevel 1 False '1. a\\n2. b|\\n3. c'",
+  "input": "1. a\n2. b|\n3. c",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "1. a\n   1. b|\n2. c"
+ },
+ {
+  "name": "changeLevel -1 False '1. a\\n   1. b|\\n2. c'",
+  "input": "1. a\n   1. b|\n2. c",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   false
+  ],
+  "expected": "1. a\n2. b|\n3. c"
+ },
+ {
+  "name": "changeLevel -1 False '1. a\\n   1. b|\\n   2. c'",
+  "input": "1. a\n   1. b|\n   2. c",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   false
+  ],
+  "expected": "1. a\n2. b|\n   1. c"
+ },
+ {
+  "name": "changeLevel 1 False '«# A\\n# B»'",
+  "input": "«# A\n# B»",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "|## A\n## B"
+ },
+ {
+  "name": "changeLevel 1 False '- a\\n«- b\\n- c»'",
+  "input": "- a\n«- b\n- c»",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "expected": "- a\n|  - b\n  - c"
+ },
+ {
+  "name": "changeLevel refused -1 False '# A|'",
+  "input": "# A|",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   false
+  ],
+  "refused": true
+ },
+ {
+  "name": "changeLevel refused 1 False '###### A|'",
+  "input": "###### A|",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "refused": true
+ },
+ {
+  "name": "changeLevel refused 1 True '# A|\\n###### B'",
+  "input": "# A|\n###### B",
+  "command": "changeLevel",
+  "args": [
+   1,
+   true
+  ],
+  "refused": true
+ },
+ {
+  "name": "changeLevel refused 1 False '- a|'",
+  "input": "- a|",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "refused": true
+ },
+ {
+  "name": "changeLevel refused -1 False '- a|'",
+  "input": "- a|",
+  "command": "changeLevel",
+  "args": [
+   -1,
+   false
+  ],
+  "refused": true
+ },
+ {
+  "name": "changeLevel refused 1 False 'abc|'",
+  "input": "abc|",
+  "command": "changeLevel",
+  "args": [
+   1,
+   false
+  ],
+  "refused": true
+ },
+ {
+  "name": "shiftLines [0, 0, 1] 'abc|'",
+  "input": "abc|",
+  "command": "shiftLines",
+  "args": [
+   0,
+   0,
+   1
+  ],
+  "expected": "  abc|"
+ },
+ {
+  "name": "shiftLines [0, 0, -1] '  abc|'",
+  "input": "  abc|",
+  "command": "shiftLines",
+  "args": [
+   0,
+   0,
+   -1
+  ],
+  "expected": "abc|"
+ },
+ {
+  "name": "new empty checkbox item is reported",
+  "input": "|",
+  "command": "toggleCheckbox",
+  "returns": true
+ },
+ {
+  "name": "existing line is not a new empty checkbox item",
+  "input": "a|",
+  "command": "toggleCheckbox",
+  "returns": false
+ },
+ {
+  "name": "first line cannot go up",
+  "input": "a|\nb",
+  "command": "moveLines",
+  "returns": false,
+  "args": [
+   -1
+  ]
+ },
+ {
+  "name": "last line cannot go down",
+  "input": "a\nb|",
+  "command": "moveLines",
+  "returns": false,
+  "args": [
+   1
+  ]
+ },
+ {
+  "name": "new empty item is reported",
+  "input": "|",
+  "command": "toggleListItem",
+  "returns": true
+ },
+ {
+  "name": "existing line is not a new empty item",
+  "input": "a|",
+  "command": "toggleListItem",
+  "returns": false
+ },
+ {
+  "name": "new empty heading is reported",
+  "input": "|",
+  "command": "toggleHeading",
+  "returns": true
+ },
+ {
+  "name": "existing line is not a new empty heading",
+  "input": "a|",
+  "command": "toggleHeading",
+  "returns": false
+ }
+]

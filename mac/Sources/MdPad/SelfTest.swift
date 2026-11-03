@@ -82,8 +82,33 @@ final class SelfTest {
         normalKeysInHangul()
         undo()
         preview()
+        format()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
+    }
+
+    // 서식 명령과 Option 키. 한글 입력 상태에서도 물리 키로 받는다.
+    func format() {
+        app.load("- a\n- b")
+        view.vim?.enterNormal()
+        press(kVK_Return, characters: "\r", flags: .option)
+        check("Option+Return은 아래에 새 항목", editor.store.text as String == "- a\n- \n- b", editor.store.text as String)
+        check("새 항목에서는 입력 모드", view.vim?.state == .insert)
+        press(kVK_Escape, characters: "\u{1b}")
+
+        app.load("- a\n- b")
+        view.vim?.enterNormal()
+        press(kVK_ANSI_J, characters: "∆", flags: .option)
+        check("Option+J는 항목을 아래로", editor.store.text as String == "- b\n- a", editor.store.text as String)
+        check("옮긴 뒤에는 Normal 모드", view.vim?.state == .normal)
+        press(kVK_ANSI_L, characters: "¬", flags: .option)
+        check("Option+L은 단계 내리기", editor.store.text as String == "- b\n  - a", editor.store.text as String)
+
+        app.load("word")
+        view.setSelectedRange(NSRange(location: 0, length: 4))
+        app.bold()
+        check("굵게", editor.store.text as String == "**word**", editor.store.text as String)
+        check("고른 글을 굵게 한 뒤에는 Normal 모드", view.vim?.state == .normal)
     }
 
     // 미리보기 페이지에서 스크립트를 실행하고 결과를 기다린다.

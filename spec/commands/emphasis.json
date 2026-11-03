@@ -1,0 +1,11 @@
+[
+ { "name": "선택 없이 굵게를 시작", "input": "a|b", "command": "bold", "expected": "a**|**b" },
+ { "name": "고른 글을 굵게", "input": "«word»", "command": "bold", "expected": "**|word**" },
+ { "name": "굵은 글을 다시 누르면 벗김", "input": "**«word»**", "command": "bold", "expected": "|word" },
+ { "name": "별표까지 고른 굵은 글을 벗김", "input": "«**word**»", "command": "bold", "expected": "|word" },
+ { "name": "닫는 별표 앞에서 누르면 강조 밖으로", "input": "**word|**", "command": "bold", "expected": "**word**|" },
+ { "name": "고른 글을 기울임", "input": "«word»", "command": "italic", "expected": "*|word*" },
+ { "name": "굵은 글에 기울임을 겹침", "input": "**«word»**", "command": "italic", "expected": "***|word***" },
+ { "name": "선택 앞뒤의 공백은 빼고 감쌈", "input": "« word »", "command": "bold", "expected": " **|word** " },
+ { "name": "목록 기호의 별표는 강조가 아님", "input": "* item|", "command": "italic", "expected": "* item*|*" }
+]

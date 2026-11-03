@@ -455,6 +455,17 @@ public final class VimMode {
         editor.select(at)
     }
 
+    // 메뉴나 단축키로 글을 바꾼 뒤. 새 제목·항목을 만들었으면 바로 쓸 수 있게 입력 모드로 간다.
+    public func afterExternalEdit(enterInsert: Bool) {
+        pending = ""
+        if enterInsert {
+            state = .insert
+        } else {
+            state = .normal
+            moveTo(cursor)
+        }
+    }
+
     // 앱에서 Vim 모드를 끄거나 입력 모드로 시작할 때 쓴다.
     public func enterNormal() {
         pending = ""
