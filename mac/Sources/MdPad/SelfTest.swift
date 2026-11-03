@@ -87,6 +87,7 @@ final class SelfTest {
         commandLine()
         pickers()
         documents()
+        sidebar()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -151,6 +152,51 @@ final class SelfTest {
         let limit = Date().addingTimeInterval(5)
         while !condition() && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         return condition()
+    }
+
+    // 파일 사이드바.
+    func sidebar() {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
+        let pane = app.sidebarPane
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        app.openSidebar()
+        check("사이드바가 열림", app.isSidebarOpen && window.firstResponder === pane.table)
+        check("지금 문서를 찾아 고름", pane.sidebar.tree.selectedItem?.name == "sample.md" && pane.sidebar.tree.selectedItem?.isCurrent == true)
+        check("프로젝트 폴더에서 시작", pane.sidebar.tree.root.hasSuffix("md-pad"), pane.sidebar.tree.root)
+        check("목록이 그려짐", pane.table.numberOfRows == pane.sidebar.tree.items.count && pane.table.numberOfRows > 3)
+
+        pane.sidebar.tree.reveal(fixtures.appendingPathComponent("media.md").path)
+        pane.sidebar.process(FileSidebar.enter)
+        check("Return으로 파일을 엶", app.current.name == "media.md" && window.firstResponder === view)
+        view.vim?.enterNormal()
+        press(kVK_ANSI_W, characters: "\u{17}", flags: .control)
+        press(kVK_ANSI_H, characters: "\u{8}", flags: .control)
+        check("Ctrl+W h로 사이드바로", window.firstResponder === pane.table)
+        pane.sidebar.process(FileSidebar.escape)
+        check("Esc로 편집기로", window.firstResponder === view && app.isSidebarOpen)
+
+        // 열린 문서의 이름을 바꾸면 문서도 따라간다.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-sidebar-\(UUID().uuidString)").standardizedFileURL
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let note = folder.appendingPathComponent("note.md")
+        try? "글".write(to: note, atomically: true, encoding: .utf8)
+        app.open(note)
+        pane.sidebar.tree.setRoot(folder.path)
+        pane.sidebar.tree.reveal(note.path)
+        pane.sidebar.process("R")
+        check("이름 바꾸기 입력 줄", !pane.prompt.isHidden && pane.promptField.stringValue == "note.md")
+        pane.promptField.stringValue = "renamed.md"
+        _ = pane.control(pane.promptField, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        check("파일 이름이 바뀜", FileManager.default.fileExists(atPath: folder.appendingPathComponent("renamed.md").path))
+        check("문서가 새 이름을 따라감", app.current.name == "renamed.md", app.current.name)
+
+        pane.sidebar.process("d")
+        pane.sidebar.process("y")
+        check("휴지통으로 보내면 문서도 닫힘", !app.documents.items.contains { $0.name == "renamed.md" })
+
+        pane.sidebar.process("q")
+        check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
     }
 
     // 여러 문서와 탭.

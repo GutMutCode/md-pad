@@ -1,0 +1,316 @@
+import AppKit
+import Carbon.HIToolbox
+import MdPadCore
+
+// 사이드바 목록. 키는 FileSidebar가 처리한다. 한글 입력 상태에서도 물리 키로 판단한다.
+final class SidebarTable: NSTableView {
+    weak var sidebar: FileSidebar?
+
+    override func keyDown(with event: NSEvent) {
+        guard let sidebar else { return super.keyDown(with: event) }
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if flags.contains(.command) { return super.keyDown(with: event) }
+
+        if flags == [.option, .shift] {
+            switch Int(event.keyCode) {
+            case kVK_ANSI_H: sidebar.rootUp()
+            case kVK_ANSI_L: sidebar.rootDown()
+            default: super.keyDown(with: event)
+            }
+            return
+        }
+        if flags.contains(.option) { return }
+        if flags.contains(.control) {
+            let key = PhysicalKeys.translate(event.keyCode, shift: false)
+            if key == "w" { sidebar.process(FileSidebar.ctrlW) }
+            else if (key == "h" || key == "l") && sidebar.isWaiting { sidebar.process(key!) }
+            return
+        }
+
+        let c: Character?
+        switch Int(event.keyCode) {
+        case kVK_Escape: c = FileSidebar.escape
+        case kVK_Return, kVK_ANSI_KeypadEnter: c = FileSidebar.enter
+        case kVK_Tab: c = FileSidebar.tab
+        case kVK_DownArrow: c = "j"
+        case kVK_UpArrow: c = "k"
+        case kVK_LeftArrow: c = "h"
+        case kVK_RightArrow: c = "l"
+        case kVK_Home: c = FileSidebar.home
+        case kVK_End: c = "G"
+        case kVK_ForwardDelete: c = "d"
+        case kVK_F2: c = "R"
+        default:
+            let typed = PhysicalKeys.translate(event.keyCode, shift: flags.contains(.shift))
+            c = flags.contains(.shift) || typed == nil ? typed : (event.modifierFlags.contains(.capsLock) ? Character(typed!.uppercased()) : typed)
+        }
+        if let c { sidebar.process(c) }
+    }
+}
+
+// 왼쪽의 파일 사이드바. 지금 문서의 프로젝트 폴더(.git이 있는 곳)에서 시작한다.
+final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    let table = SidebarTable()
+    let message = NSTextField(wrappingLabelWithString: "")
+    let promptLabel = NSTextField(labelWithString: "")
+    let promptField = NSTextField()
+    let sidebar: FileSidebar
+    var promptAccept: ((String) -> Void)?
+    var syncing = false
+
+    init(_ host: FileSidebarHost) {
+        sidebar = FileSidebar(host)
+        super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 600))
+        table.sidebar = sidebar
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.rowHeight = 20
+        table.style = .sourceList
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.doubleAction = #selector(doubleClicked)
+        table.menu = contextMenu()
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+
+        message.font = .systemFont(ofSize: 11)
+        message.textColor = .secondaryLabelColor
+        promptLabel.font = .systemFont(ofSize: 11)
+        promptField.delegate = self
+        let prompt = NSStackView(views: [promptLabel, promptField])
+        prompt.orientation = .vertical
+        prompt.alignment = .leading
+        prompt.isHidden = true
+        prompt.identifier = NSUserInterfaceItemIdentifier("prompt")
+
+        let stack = NSStackView(views: [scroll, prompt, message])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 6, right: 0)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            prompt.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -12),
+            promptField.widthAnchor.constraint(equalTo: prompt.widthAnchor),
+            message.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -12),
+        ])
+        sidebar.onChanged = { [weak self] in self?.sync() }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    var prompt: NSView { promptField.superview! }
+
+    // 오른쪽 클릭 메뉴. 키와 같은 명령을 부른다.
+    func contextMenu() -> NSMenu {
+        let menu = NSMenu()
+        for (title, keys) in [("열기", "l"), ("새 파일…", "cf"), ("새 폴더…", "cd"), ("이름 바꾸기…", "R"), ("옮기기…", "m"), ("복사…", "yf"), ("휴지통으로 보내기", "d"), ("전체 경로 복사", "ya"), ("상대 경로 복사", "yr"), ("이름 복사", "yn"), ("새로 고침", "gr"), ("숨김 파일 보이기·숨기기", "th")] {
+            let item = NSMenuItem(title: title, action: #selector(menuChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = keys
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc func menuChosen(_ sender: NSMenuItem) {
+        if table.clickedRow >= 0 { sidebar.tree.select(table.clickedRow) }
+        for c in sender.representedObject as! String { sidebar.process(c) }
+        window?.makeFirstResponder(table)
+    }
+
+    @objc func doubleClicked() {
+        if table.clickedRow >= 0 {
+            sidebar.tree.select(table.clickedRow)
+            sidebar.process(FileSidebar.enter)
+        }
+    }
+
+    // 폴더를 펴고 접어도 스크롤이 튀지 않도록 선택한 줄만 보이게 한다.
+    func sync() {
+        syncing = true
+        table.reloadData()
+        let selected = sidebar.tree.selected
+        if selected < table.numberOfRows {
+            table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
+            table.scrollRowToVisible(selected)
+        }
+        syncing = false
+        message.stringValue = sidebar.message
+        message.isHidden = sidebar.message.isEmpty
+        if !sidebar.tree.root.isEmpty { UserDefaults.standard.set(sidebar.tree.root, forKey: SidebarPane.rootKey) }
+    }
+
+    static let rootKey = "SidebarRoot"
+
+    static func lastRoot() -> String {
+        if let saved = UserDefaults.standard.string(forKey: rootKey), FileManager.default.fileExists(atPath: saved) { return saved }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+    }
+
+    func ask(_ label: String, _ initial: String, _ selectionLength: Int, _ accept: @escaping (String) -> Void) {
+        promptAccept = accept
+        promptLabel.stringValue = label
+        promptField.stringValue = initial
+        prompt.isHidden = false
+        window?.makeFirstResponder(promptField)
+        promptField.currentEditor()?.selectedRange = NSRange(location: 0, length: selectionLength)
+    }
+
+    func closePrompt() {
+        promptAccept = nil
+        prompt.isHidden = true
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            let accept = promptAccept
+            let input = promptField.stringValue
+            closePrompt()
+            window?.makeFirstResponder(table)
+            accept?(input)
+        case #selector(NSResponder.cancelOperation(_:)):
+            closePrompt()
+            window?.makeFirstResponder(table)
+        default:
+            return false
+        }
+        return true
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        sidebar.tree.items.count
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let item = sidebar.tree.items[row]
+        let label = NSTextField(labelWithString: "\(String(repeating: "   ", count: item.depth))\(item.arrow.isEmpty ? "  " : item.arrow) \(item.name)")
+        label.font = item.isCurrent ? AppDelegate.writingFont(13).bold : AppDelegate.writingFont(13)
+        label.lineBreakMode = .byTruncatingTail
+        label.toolTip = item.fullPath
+        return label
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        if !syncing && table.selectedRow >= 0 { sidebar.tree.select(table.selectedRow) }
+    }
+}
+
+extension NSFont {
+    var bold: NSFont {
+        NSFont(descriptor: fontDescriptor.withSymbolicTraits(.bold), size: pointSize) ?? self
+    }
+}
+
+// 사이드바가 앱에 부탁하는 일.
+extension AppDelegate: FileSidebarHost {
+    var isSidebarOpen: Bool { !sidebarPane.isHidden }
+
+    @objc func toggleSidebarPane() {
+        if isSidebarOpen { closeSidebar() } else { openSidebar() }
+    }
+
+    func openSidebar() {
+        let tree = sidebarPane.sidebar.tree
+        tree.current = path?.path
+        if let path {
+            if !tree.reveal(path.path) {
+                tree.setRoot(FileTreeModel.projectRoot(path.deletingLastPathComponent().path))
+                tree.reveal(path.path)
+            }
+        } else if tree.root.isEmpty {
+            tree.setRoot(SidebarPane.lastRoot())
+        } else {
+            tree.refresh()
+        }
+
+        sidebarPane.isHidden = false
+        mainSplit.adjustSubviews()
+        if mainSplit.subviews.first?.frame.width ?? 0 < 120 { mainSplit.setPosition(220, ofDividerAt: 0) }
+        sidebarPane.sync()
+        window.makeFirstResponder(sidebarPane.table)
+    }
+
+    func closeSidebar() {
+        sidebarPane.closePrompt()
+        sidebarPane.isHidden = true
+        mainSplit.adjustSubviews()
+        window.makeFirstResponder(view)
+    }
+
+    // 지금 문서가 바뀌면 사이드바의 굵은 표시도 따라간다.
+    func refreshSidebarDocument() {
+        sidebarPane.sidebar.tree.current = path?.path
+        guard isSidebarOpen else { return }
+        sidebarPane.sidebar.tree.refresh()
+        sidebarPane.sync()
+    }
+
+    func openDocument(_ path: String) -> String? {
+        view.vim?.recordJump()
+        let problem = openFile(URL(fileURLWithPath: path))
+        if problem == nil { window.makeFirstResponder(view) }
+        return problem
+    }
+
+    func focusEditor() {
+        window.makeFirstResponder(view)
+    }
+
+    func askForText(_ label: String, _ initial: String, _ selectionLength: Int, _ accept: @escaping (String) -> Void) {
+        sidebarPane.ask(label, initial, selectionLength, accept)
+    }
+
+    // 지우는 파일이나 폴더에 든 문서를 모두 묻는다.
+    func beforeDeleting(_ path: String) -> Bool {
+        documents.items.filter { $0.isInside(path) }.allSatisfy(confirmDiscard)
+    }
+
+    func afterDeleted(_ path: String) {
+        for document in documents.items where document.isInside(path) { removeDocument(document) }
+    }
+
+    func documentMoved(_ from: String, _ to: String) {
+        for document in documents.items where document.isInside(from) {
+            document.path = URL(fileURLWithPath: to + String(document.path!.path.dropFirst(from.count)))
+            saveRecoveryCopy(document)
+        }
+        sidebarPane.sidebar.tree.current = path?.path
+        preview.folder = path?.deletingLastPathComponent()
+        updateTitle()
+        scheduleRender()
+    }
+
+    // 자체 검사는 휴지통 대신 임시 폴더로 보낸다.
+    func sendToTrash(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        if CommandLine.arguments.contains("--self-test") {
+            let trash = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-self-test-trash-\(UUID().uuidString)")
+            return (try? FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)) != nil
+                && (try? FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent))) != nil
+        }
+        return (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
+    }
+
+    func copyText(_ text: String) {
+        writeClipboard(text)
+    }
+
+    func showKeys() {
+        openKeySearch()
+    }
+}

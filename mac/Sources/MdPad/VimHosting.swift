@@ -26,11 +26,13 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     }
 
     func toggleSidebar() {
-        notice("파일 사이드바는 아직 Mac 앱에 없습니다.")
+        toggleSidebarPane()
     }
 
     func focusSidebar() -> Bool {
-        false
+        if !isSidebarOpen { return false }
+        window.makeFirstResponder(sidebarPane.table)
+        return true
     }
 
     func run(_ command: HostCommand) {
@@ -50,6 +52,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .previousDocument: cycleDocument(-1)
         case .closeDocument: closeDocument(current)
         case .discardDocument: removeDocument(current)
+        case .keySearch: openKeySearch()
         default: notice("아직 Mac 앱에 없는 기능입니다.")
         }
     }

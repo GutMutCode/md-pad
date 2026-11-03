@@ -1,7 +1,7 @@
 import AppKit
 import MdPadCore
 
-// 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영되는 창 하나. 사이드바는 아직 없다.
+// 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영되는 창 하나.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindowDelegate {
     static let vimKey = "VimMode"
     static let fontSizeKey = "FontSize"
@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
     lazy var findBar = FindBar(self)
     let picker = PickerPanel(frame: .zero)
+    lazy var sidebarPane = SidebarPane(self)
+    let mainSplit = NSSplitView()
     var renderTimer: Timer?
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     var view: EditorView!
@@ -113,10 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.textColor = .secondaryLabelColor
         status.translatesAutoresizingMaskIntoConstraints = false
 
-        let split = NSSplitView()
+        let split = mainSplit
         split.isVertical = true
         split.dividerStyle = .thin
         split.translatesAutoresizingMaskIntoConstraints = false
+        sidebarPane.isHidden = true
+        split.addArrangedSubview(sidebarPane)
         split.addArrangedSubview(scroll)
         split.addArrangedSubview(preview)
 
@@ -167,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.contentView = content
         window.delegate = self
         window.makeFirstResponder(view)
-        split.setPosition(window.frame.width / 2, ofDividerAt: 0)
+        split.setPosition(window.frame.width / 2, ofDividerAt: 1)
     }
 
     // 영문은 Maple Mono, 한글은 Paperlogy. 없으면 시스템 글꼴로 넘어간다.
@@ -197,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         add("MdPad", [item("MdPad 종료", #selector(NSApplication.terminate(_:)), "q")])
         add("파일", [
             item("새로 만들기", #selector(newDocument), "n"),
-            item("열기…", #selector(openDocument), "o"),
+            item("열기…", #selector(showOpenPanel), "o"),
             item("저장", #selector(saveDocument), "s"),
             item("다른 이름으로 저장…", #selector(saveDocumentAs), "s", [.command, .shift]),
             .separator(),
@@ -221,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             .separator(),
         ] + finderMenuItems(item))
         add("보기", [
+            item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
             .separator(),

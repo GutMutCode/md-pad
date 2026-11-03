@@ -63,6 +63,7 @@ extension AppDelegate {
 
     func afterDocumentShown() {
         preview.folder = path?.deletingLastPathComponent()
+        refreshSidebarDocument()
         updateTitle()
         layout.refresh()
         applyHighlights()
@@ -131,7 +132,7 @@ extension AppDelegate {
         showDocument(makeDocument())
     }
 
-    @objc func openDocument() {
+    @objc func showOpenPanel() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
