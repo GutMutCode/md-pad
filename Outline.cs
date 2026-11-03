@@ -40,6 +40,7 @@ static class OutlineCommands
     public static readonly RoutedCommand CloseDocument = new();
     public static readonly RoutedCommand ToggleVim = new();
     public static readonly RoutedCommand KeySearch = new();
+    public static readonly RoutedCommand TogglePreview = new();
 }
 
 enum HeadingJump { Next, Previous, NextSameLevel, PreviousSameLevel, Parent }

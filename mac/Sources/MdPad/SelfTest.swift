@@ -81,6 +81,8 @@ final class SelfTest {
     }
 
     func run() -> Bool {
+        // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
+        if !app.previewShown { app.setPreviewShown(true) }
         hiding()
         narrowing()
         composition()
@@ -280,6 +282,32 @@ final class SelfTest {
         check("글을 가운데에", view.textContainerInset.height == 32)
         app.toggleZen(fullscreen: false)
         check("집중 모드를 나가면 미리보기가 돌아옴", !app.isZen && !app.preview.isHidden && view.textContainerInset.height == 12)
+
+        // 미리보기는 끄고 켤 수 있다. 집중 모드를 나가도 집중 모드 밖에서 고른 대로 돌아온다.
+        let width = app.preview.frame.width
+        app.togglePreview()
+        check("미리보기를 끔", !app.previewShown && app.preview.isHidden && app.previewMenuItem.state == .off)
+        check("끈 미리보기를 기억", UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool == false)
+        app.toggleZen(fullscreen: false)
+        app.toggleZen(fullscreen: false)
+        check("꺼 둔 미리보기는 집중 모드를 나가도 꺼져 있음", app.preview.isHidden)
+        app.toggleZen(fullscreen: false)
+        app.togglePreview()
+        check("집중 모드 중에는 켜도 숨겨 둠", app.preview.isHidden && app.previewMenuItem.state == .on)
+        app.toggleZen(fullscreen: false)
+        check("집중 모드를 나가면 켠 미리보기가 앞서 쓰던 폭으로 보임", !app.preview.isHidden && abs(app.preview.frame.width - width) < 2, "\(width) → \(app.preview.frame.width)")
+        press(kVK_Space, characters: " ")
+        press(kVK_ANSI_T, characters: "t")
+        press(kVK_ANSI_P, characters: "p")
+        check("Space t p로 끔", app.preview.isHidden)
+
+        // 꺼진 채로 시작한 것처럼 쓰던 폭이 없으면 글과 반씩 나눈다.
+        app.previewWidthBeforeHiding = 0
+        app.togglePreview()
+        let editorWidth = view.enclosingScrollView!.frame.width
+        check("꺼진 채로 시작했으면 반씩 나눔", !app.preview.isHidden && abs(app.preview.frame.width - editorWidth) < 2, "\(editorWidth) | \(app.preview.frame.width)")
+        check("다시 켠 것을 기억", UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool == true)
+        app.mainSplit.setPosition(app.mainSplit.bounds.width - width - app.mainSplit.dividerThickness, ofDividerAt: 1)
 
         // 저장하지 않은 글은 복사본으로 남고, 주인이 없어지면 다음 실행에서 살린다.
         try? FileManager.default.removeItem(at: AppDelegate.recoveryFolder)

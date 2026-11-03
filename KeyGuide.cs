@@ -69,7 +69,7 @@ static class KeyGuide
         ["Space f"] = "파일",
         ["Space b"] = "문서",
         ["Space l"] = "링크",
-        ["Space t"] = "집중 모드",
+        ["Space t"] = "켜고 끄기",
         ["Space u"] = "집중 모드",
         ["Space o"] = "사이드바",
         ["g"] = "이동·링크",
@@ -207,6 +207,7 @@ static class KeyGuide
         new("사이드바로 옮겨 가기", Vim: "Ctrl+W h", Words: "파일 탐색기 포커스"),
         new("전체 화면 집중 모드", "F11", "Space t Z", "젠 글쓰기 zen fullscreen", OutlineCommands.ToggleZen),
         new("집중 모드", Vim: "Space t z|Space u z", Words: "젠 글쓰기 zen"),
+        new("미리보기 켜고 끄기", "Ctrl+Shift+V", "Space t p", "렌더링 프리뷰 오른쪽 화면 preview", OutlineCommands.TogglePreview),
         new("Vim 모드 켜고 끄기", Words: "빔 vi vim", Command: OutlineCommands.ToggleVim),
         new("단축키 찾기", "F1|Ctrl+Shift+P", "Space ?|Space :|:help|:h", "도움말 명령 키 목록 help command palette", OutlineCommands.KeySearch),
 

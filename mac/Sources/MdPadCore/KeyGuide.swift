@@ -76,7 +76,7 @@ public enum KeyGuide {
     // 다음 키를 고르는 묶음의 이름.
     static let groupNames: [String: String] = [
         "Space": "명령", "Space m": "Space와 같은 명령", "Space s": "구역·찾기", "Space f": "파일", "Space b": "문서",
-        "Space l": "링크", "Space t": "집중 모드", "Space u": "집중 모드", "Space o": "사이드바", "g": "이동·링크", "z": "접기",
+        "Space l": "링크", "Space t": "켜고 끄기", "Space u": "집중 모드", "Space o": "사이드바", "g": "이동·링크", "z": "접기",
         "[": "이전으로", "]": "다음으로", "Z": "닫기", "Ctrl+W": "사이드바로", "d": "지울 범위", "c": "바꿀 범위", "y": "복사할 범위",
         ">": "들여쓸 범위", "<": "내어쓸 범위", "ys": "감쌀 범위", "i": "안쪽 범위", "a": "바깥쪽 범위",
     ]
@@ -191,6 +191,7 @@ public enum KeyGuide {
         KeyEntry("사이드바로 옮겨 가기", vim: "Ctrl+W h", words: "파일 탐색기 포커스"),
         KeyEntry("전체 화면 집중 모드", "⌃⌘F", vim: "Space t Z", words: "젠 글쓰기 zen fullscreen F11 fn F 지구본 globe", command: "zenFullscreenMenu"),
         KeyEntry("집중 모드", "⌃⌘↩", vim: "Space t z|Space u z", words: "젠 글쓰기 zen", command: "zenMenu"),
+        KeyEntry("미리보기 켜고 끄기", "⌥⌘P", vim: "Space t p", words: "렌더링 프리뷰 오른쪽 화면 preview", command: "togglePreview"),
         KeyEntry("Vim 모드 켜고 끄기", words: "빔 vi vim", command: "toggleVim"),
         KeyEntry("단축키 찾기", "F1|⇧⌘P", vim: "Space ?|Space :|:help|:h", words: "도움말 명령 키 목록 help command palette", command: "keySearch"),
 

@@ -55,6 +55,7 @@ enum HostCommand
     ToggleZenFullscreen,
     SaveAs,
     KeySearch,
+    TogglePreview,
 }
 
 // 편집기 위에서 Vim의 Normal·Insert·Visual 모드를 흉내 낸다.
@@ -1041,6 +1042,7 @@ sealed partial class VimMode
             case TogglePrefix:
                 if (c == 'z') _host.Run(HostCommand.ToggleZen);
                 else if (c == 'Z') _host.Run(HostCommand.ToggleZenFullscreen);
+                else if (c == 'p') _host.Run(HostCommand.TogglePreview);
                 else Message = $"없는 명령입니다: SPC t {c}";
                 break;
             case InterfacePrefix:

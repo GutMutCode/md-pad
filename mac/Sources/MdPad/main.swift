@@ -5,6 +5,7 @@ import MdPadCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindowDelegate {
     static let vimKey = "VimMode"
     static let fontSizeKey = "FontSize"
+    static let previewKey = "PreviewShown"
     static let defaultFontSize = 15
     static let fontSizes = 8...48
 
@@ -48,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var isZen = false
     var zenFullscreen = false
     var sidebarBeforeZen = false
+    var previewShown = UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool ?? true
+    var previewWidthBeforeHiding: CGFloat = 0
+    var previewMenuItem: NSMenuItem!
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
     var closeConfirmed = false
     var pendingOpen: [URL] = []
@@ -154,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         split.addArrangedSubview(sidebarPane)
         split.addArrangedSubview(scroll)
         split.addArrangedSubview(preview)
+        preview.isHidden = !previewShown
 
         for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
         commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -261,9 +266,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("이전 찾기", #selector(findPrevious), "g", [.command, .shift]),
             .separator(),
         ] + finderMenuItems(item))
+        previewMenuItem = item("미리보기", #selector(togglePreview), "p", [.command, .option])
+        previewMenuItem.state = previewShown ? .on : .off
         add("보기", [
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
+            previewMenuItem,
             item("Vim 모드", #selector(toggleVim), ""),
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
@@ -388,6 +396,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func renderPreview() {
         renderTimer?.invalidate()
+        // 꺼 둔 미리보기는 그리지 않는다. 켤 때 다시 그린다.
+        if preview.isHidden { return }
         // 미리보기 글자는 편집기보다 1 크게 둔다.
         preview.render(editor.text as String, fontSize: fontSize + 1)
         followCaret()

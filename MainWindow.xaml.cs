@@ -111,6 +111,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string VimModeFile = Path.Combine(DataFolder, "vim-mode.txt");
 
+    static readonly string PreviewFile = Path.Combine(DataFolder, "preview.txt");
+
     static readonly string SidebarRootFile = Path.Combine(DataFolder, "sidebar-root.txt");
 
     // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
@@ -152,6 +154,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     bool _sidebarBeforeZen;
     GridLength _editorWidthBeforeZen;
     GridLength _previewWidthBeforeZen;
+    bool _previewShown = true;
+    GridLength _previewWidthBeforeHiding = new(1, GridUnitType.Star);
     WindowState _windowStateBeforeZen;
     WindowStyle _windowStyleBeforeZen;
 
@@ -222,6 +226,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
+        if (!LoadPreviewShown()) SetPreviewShown(false);
     }
 
     bool IsDirty => _current.IsDirty;
@@ -627,6 +632,56 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
     }
 
+    static bool LoadPreviewShown()
+    {
+        try
+        {
+            return File.ReadAllText(PreviewFile).Trim() != "off";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    void TogglePreview_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreview();
+
+    // 좁은 화면에서 글 쓰는 칸을 넓힌다. 다음 실행에도 기억한다. 집중 모드 중에는 나갈 때 적용한다.
+    void TogglePreview()
+    {
+        SetPreviewShown(!_previewShown);
+        SaveSetting(PreviewFile, _previewShown ? "on" : "off");
+        _vim?.ShowMessage(_previewShown ? "미리보기를 켰습니다." : "미리보기를 껐습니다.");
+        Editor.Focus();
+    }
+
+    void SetPreviewShown(bool shown)
+    {
+        _previewShown = shown;
+        PreviewMenuItem.IsChecked = shown;
+        if (_isZen) return;
+
+        ShowPreviewColumn(shown);
+        if (shown) RenderPreview();
+    }
+
+    void ShowPreviewColumn(bool shown)
+    {
+        if (shown)
+        {
+            PreviewColumn.MinWidth = 200;
+            PreviewColumn.Width = _previewWidthBeforeHiding;
+        }
+        else
+        {
+            if (PreviewColumn.Width.Value > 0) _previewWidthBeforeHiding = PreviewColumn.Width;
+            PreviewColumn.MinWidth = 0;
+            PreviewColumn.Width = new GridLength(0);
+        }
+        PreviewSplitter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        Preview.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     static bool LoadVimMode()
     {
         try
@@ -969,6 +1024,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;
             case HostCommand.SaveAs: SaveAs(); break;
             case HostCommand.KeySearch: OpenKeySearch(); break;
+            case HostCommand.TogglePreview: TogglePreview(); break;
         }
     }
 
@@ -1402,6 +1458,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         PreviewSplitter.Visibility = Visibility.Visible;
         Preview.Visibility = Visibility.Visible;
         MainMenu.Visibility = Visibility.Visible;
+
+        // 집중 모드 전에 미리보기를 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다. 집중 모드 중에 켰으면 켜고 돌아온다.
+        if (!_previewShown || PreviewColumn.Width.Value == 0) ShowPreviewColumn(_previewShown);
+        RenderPreview();
         UpdateTabs();
         ApplyZenLayout();
         if (_sidebarBeforeZen) OpenSidebar();
@@ -1523,7 +1583,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void RenderPreview()
     {
-        if (!_previewReady) return;
+        // 꺼 둔 미리보기는 그리지 않는다. 켤 때 다시 그린다.
+        if (!_previewReady || !_previewShown) return;
 
         // 미리보기 글자는 편집기보다 1 크게 둔다.
         var fontSizeStyle = $"<style>body {{ font-size: {_fontSize + 1}px; }}</style>";

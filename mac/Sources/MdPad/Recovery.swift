@@ -105,6 +105,36 @@ extension AppDelegate {
         if recovery(current).lastError == nil { orphan.discard() } else { orphan.release() }
     }
 
+    // MARK: 미리보기 켜고 끄기
+
+    // 좁은 화면에서 글 쓰는 칸을 넓힌다. 다음 실행에도 기억한다. 집중 모드 중에는 나갈 때 적용한다.
+    @objc func togglePreview() {
+        setPreviewShown(!previewShown)
+        UserDefaults.standard.set(previewShown, forKey: AppDelegate.previewKey)
+        notice(previewShown ? "미리보기를 켰습니다." : "미리보기를 껐습니다.")
+        window.makeFirstResponder(view)
+    }
+
+    func setPreviewShown(_ shown: Bool) {
+        previewShown = shown
+        previewMenuItem.state = shown ? .on : .off
+        if !isZen { showPreviewPane(shown) }
+    }
+
+    func showPreviewPane(_ shown: Bool) {
+        if shown != preview.isHidden { return }
+        if !shown { previewWidthBeforeHiding = preview.frame.width }
+        preview.isHidden = !shown
+        mainSplit.adjustSubviews()
+        guard shown else { return }
+
+        // 앞서 쓰던 폭으로 돌아간다. 꺼진 채로 시작했으면 글과 반씩 나눈다.
+        let editorStart = view.enclosingScrollView!.frame.minX
+        let width = previewWidthBeforeHiding > 0 ? previewWidthBeforeHiding : (mainSplit.bounds.width - editorStart) / 2
+        mainSplit.setPosition(mainSplit.bounds.width - width - mainSplit.dividerThickness, ofDividerAt: 1)
+        renderPreview()
+    }
+
     // MARK: 집중 모드
 
     // 메뉴, 탭, 사이드바, 미리보기를 치우고 글만 가운데에 보여 준다.
@@ -120,7 +150,7 @@ extension AppDelegate {
         zenFullscreen = fullscreen && !window.styleMask.contains(.fullScreen)
         sidebarBeforeZen = isSidebarOpen
         if isSidebarOpen { closeSidebar() }
-        preview.isHidden = true
+        showPreviewPane(false)
         if zenFullscreen { window.toggleFullScreen(nil) }
         applyZenLayout()
         window.makeFirstResponder(view)
@@ -130,11 +160,10 @@ extension AppDelegate {
         isZen = false
         if zenFullscreen && window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         zenFullscreen = false
-        preview.isHidden = false
-        mainSplit.adjustSubviews()
+        // 집중 모드 전에 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다.
+        showPreviewPane(previewShown)
         applyZenLayout()
         if sidebarBeforeZen { openSidebar() }
-        renderPreview()
     }
 
     // 집중 모드에서 글이 차지하는 폭은 글자 크기의 48배다.

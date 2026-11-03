@@ -45,6 +45,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | Ctrl+Y 다시 실행 | ⇧⌘Z |
 | F11 전체 화면 집중 모드 | ⌃⌘F (macOS 15는 fn F로도 보여 줌) |
 | 집중 모드 키 없음 | ⌃⌘↩ |
+| Ctrl+Shift+V 미리보기 켜고 끄기 | ⌥⌘P |
 | Space s s 줄 찾기 | ⌥⌘L도 됨 |
 | 최근 파일 키 없음 | ⌘E |
 | 문서 목록 키 없음 | ⇧⌘B |

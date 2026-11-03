@@ -447,6 +447,7 @@ func vimHostCommands() {
     command(" tz", .toggleZen)
     command(" uz", .toggleZen)
     command(" tZ", .toggleZenFullscreen)
+    command(" tp", .togglePreview)
 
     // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.
     check("SPC m . does not change SPC .", run("|a", " m. .").2.commands.map { "\($0)" }.joined(separator: ","), "headings,findFile")

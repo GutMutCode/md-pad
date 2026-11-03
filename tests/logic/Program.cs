@@ -2957,6 +2957,7 @@ static class Program
         Command(" tz", HostCommand.ToggleZen);
         Command(" uz", HostCommand.ToggleZen);
         Command(" tZ", HostCommand.ToggleZenFullscreen);
+        Command(" tp", HostCommand.TogglePreview);
 
         // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.
         var (_, _, sequence) = Run("|a", " m. .");
