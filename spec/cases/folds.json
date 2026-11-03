@@ -1,0 +1,45 @@
+[
+  { "name": "Tab으로 접음", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\t", "shown": "# A...\n# B\nb", "whole": "# A\na\n\n# B\nb" }] },
+  { "name": "za로 접음", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "za", "shown": "# A...\n# B\nb", "whole": "# A\na\n\n# B\nb" }] },
+  { "name": "zc로 접음", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "zc", "shown": "# A...\n# B\nb", "whole": "# A\na\n\n# B\nb" }] },
+  { "name": "Tab 두 번이면 원래대로", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\t\t", "shown": "# A\na\n\n# B\nb" }] },
+  { "name": "본문에서 Tab은 구역을 접음", "input": "# A\n|a\n\n# B", "steps": [{ "keys": "\t", "shown": "# A...\n# B" }] },
+  { "name": "펼 때 하위 제목은 접힌 채로", "input": "|# A\na\n## B\nb\n# C\nc", "steps": [{ "keys": "\t\t", "shown": "# A\na\n## B...\n# C\nc" }] },
+  { "name": "zO는 하위까지 폄", "input": "|# A\na\n## B\nb\n# C\nc", "steps": [{ "keys": "zczO", "shown": "# A\na\n## B\nb\n# C\nc" }] },
+  { "name": "zM은 맨 위 제목만", "input": "|# A\na\n## B\nb\n# C\nc", "steps": [{ "keys": "zM", "shown": "# A...\n# C..." }] },
+  { "name": "zR은 모두 폄", "input": "|# A\na\n## B\nb\n# C\nc", "steps": [{ "keys": "zMzR", "shown": "# A\na\n## B\nb\n# C\nc" }] },
+  {
+    "name": "zA 전체 순환",
+    "input": "|# A\na\n## B\nb\n# C\nc",
+    "steps": [
+      { "keys": "zA", "shown": "# A...\n# C..." },
+      { "keys": "zA", "shown": "# A...\n## B...\n# C..." },
+      { "keys": "zA", "shown": "# A\na\n## B\nb\n# C\nc" }
+    ]
+  },
+  {
+    "name": "zm zr 단계 조절",
+    "input": "|# A\na\n## B\nb\n# C\nc",
+    "steps": [
+      { "keys": "zm", "shown": "# A...\n## B...\n# C..." },
+      { "keys": "zm", "shown": "# A...\n# C..." },
+      { "keys": "zr", "shown": "# A...\n## B...\n# C..." }
+    ]
+  },
+  { "name": "목록 항목 접기", "input": "|- a\n  - b\n- c", "steps": [{ "keys": "\t", "shown": "- a...\n- c" }] },
+  { "name": "코드 블록 접기", "input": "|```\ncode\n```\nx", "steps": [{ "keys": "\t", "shown": "```...\nx" }] },
+  { "name": "접을 것이 없는 글", "input": "|plain\ntext", "steps": [{ "keys": "\t", "shown": "plain\ntext" }] },
+  { "name": "하위 없는 목록 항목", "input": "- a\n- |b", "steps": [{ "keys": "\t", "shown": "- a\n- b" }] },
+  { "name": "j는 접힌 곳을 건너뜀", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tjx", "shown": "# A...\n B\nb", "whole": "# A\na\n\n B\nb" }] },
+  { "name": "접으면 커서가 제목으로", "input": "# A\na\n\n|# B\nb", "steps": [{ "keys": "k\tkx", "shown": " A...\n# B\nb", "whole": " A\na\n\n# B\nb" }] },
+  { "name": "k는 접힌 곳을 건너뜀", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tGkx", "shown": "# A...\n B\nb", "whole": "# A\na\n\n B\nb" }] },
+  { "name": "]]는 접힌 제목을 건너뜀", "input": "|# A\n## B\nb\n# C", "steps": [{ "keys": "zc]]x", "shown": "# A...\n C", "whole": "# A\n## B\nb\n C" }] },
+  { "name": "dd는 접힌 줄까지 지움", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tdd", "shown": "# B\nb", "whole": "# B\nb" }] },
+  { "name": "dd를 u로 되돌림", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tddu", "shown": "# A\na\n\n# B\nb" }] },
+  { "name": "yy는 접힌 줄까지 복사", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tyyGp", "shown": "# A...\n# B\nb\n# A\na\n", "whole": "# A\na\n\n# B\nb\n# A\na\n" }] },
+  { "name": "cc는 보이는 제목만 바꿈", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tccX\u001b", "shown": "X...\n# B\nb", "whole": "X\na\n\n# B\nb" }] },
+  { "name": "dw는 숨은 글을 건드리지 않음", "input": "# |A\na\n\n# B", "steps": [{ "keys": "\tdw", "shown": "# ...\n# B", "whole": "# \na\n\n# B" }] },
+  { "name": "o는 숨은 글 뒤에 새 줄", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\toN\u001b", "shown": "# A...\nN\n# B\nb", "whole": "# A\na\n\nN\n# B\nb" }] },
+  { "name": "A는 보이는 줄 끝에 씀", "input": "|# A\na\n\n# B\nb", "steps": [{ "keys": "\tAx\u001b", "shown": "# Ax...\n# B\nb", "whole": "# Ax\na\n\n# B\nb" }] },
+  { "name": "찾기로 접힌 곳에 가면 폄", "input": "|# A\nneedle\n\n# B", "steps": [{ "keys": "\t" }, { "search": "needle", "shown": "# A\nneedle\n\n# B" }] }
+]

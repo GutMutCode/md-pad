@@ -1,0 +1,328 @@
+import AppKit
+import Carbon.HIToolbox
+import MdPadCore
+
+// 접힘과 구역 밖의 글을 화면에서 숨긴다. TextKit 2에는 글리프를 숨기는 길이 없어서 TextKit 1을 쓴다.
+final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+    weak var editor: EditorBuffer?
+    private(set) var hidden: [NSRange] = []
+    var placeholderColor = NSColor.secondaryLabelColor
+
+    override init() {
+        super.init()
+        delegate = self
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    func isHidden(_ index: Int) -> Bool {
+        hidden.contains { NSLocationInRange(index, $0) }
+    }
+
+    // 숨긴 줄은 줄바꿈까지 통째로 숨겨야 빈 줄이 남지 않는다. 글이 거기서 끝나면 제목 줄의 줄바꿈을 대신 숨긴다.
+    func recalculate() {
+        guard let editor else { return }
+        let text = editor.store.text
+        var ranges: [NSRange] = []
+        for fold in editor.folds.closedInDocument {
+            let after = HidingLayoutManager.newlineLength(text, fold.end)
+            let start = after > 0 ? fold.start + HidingLayoutManager.newlineLength(text, fold.start) : fold.start
+            ranges.append(NSRange(location: start, length: fold.end + after - start))
+        }
+        if let narrow = editor.narrow {
+            ranges.append(NSRange(location: 0, length: narrow.start))
+            ranges.append(NSRange(location: narrow.end, length: text.length - narrow.end))
+        }
+        hidden = ranges.filter { $0.length > 0 }
+    }
+
+    static func newlineLength(_ text: NSString, _ i: Int) -> Int {
+        guard i < text.length else { return 0 }
+        let c = text.character(at: i)
+        if c == 10 { return 1 }
+        return c == 13 && i + 1 < text.length && text.character(at: i + 1) == 10 ? 2 : 0
+    }
+
+    func refresh() {
+        recalculate()
+        guard let storage = textStorage else { return }
+
+        // 글을 지우다 접힘이 사라진 경우다. 편집이 끝나기 전에는 배치를 건드릴 수 없다.
+        if !storage.editedMask.isEmpty {
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
+            return
+        }
+
+        let all = NSRange(location: 0, length: storage.length)
+        invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil)
+        invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+        for view in textContainers.compactMap(\.textView) {
+            view.needsDisplay = true
+            view.sizeToFit()
+        }
+    }
+
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+        properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+        characterIndexes: UnsafePointer<Int>,
+        font: NSFont,
+        forGlyphRange range: NSRange
+    ) -> Int {
+        if hidden.isEmpty { return 0 }
+
+        var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
+        // 줄바꿈은 남긴다. 함께 숨기면 앞뒤 줄이 한 줄로 붙어 다음에 보이는 줄이 엉뚱한 곳에서 꺾인다.
+        for i in 0..<range.length where isHidden(characterIndexes[i]) && !changed[i].contains(.controlCharacter) { changed[i] = .null }
+        layoutManager.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        return range.length
+    }
+
+    // 글리프를 숨겨도 줄의 높이는 남으므로 없앤다.
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        let chars = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+        guard chars.length > 0, hidden.contains(where: { NSIntersectionRange($0, chars).length == chars.length }) else { return false }
+
+        lineFragmentRect.pointee.size.height = 0
+        lineFragmentUsedRect.pointee.size = .zero
+        baselineOffset.pointee = 0
+        return true
+    }
+
+    // 접힌 줄 끝에 `...`을 그린다. 글에는 넣지 않으므로 저장에도 들어가지 않는다.
+    override func drawGlyphs(forGlyphRange range: NSRange, at origin: NSPoint) {
+        super.drawGlyphs(forGlyphRange: range, at: origin)
+        guard let editor, let font = textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont else { return }
+
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: placeholderColor]
+        for fold in editor.folds.closedInDocument where fold.start > 0 && !isHidden(fold.start - 1) {
+            let glyph = glyphIndexForCharacter(at: fold.start - 1)
+            guard NSLocationInRange(glyph, range) else { continue }
+
+            let used = lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+            ("..." as NSString).draw(at: NSPoint(x: origin.x + used.maxX, y: origin.y + used.minY), withAttributes: attributes)
+        }
+    }
+}
+
+// NSTextView를 EditorBuffer의 글로 쓴다.
+final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
+    unowned let view: NSTextView
+    var onChange: ((Int, Int, Int) -> Void)?
+
+    init(_ view: NSTextView) {
+        self.view = view
+        super.init()
+        view.textStorage?.delegate = self
+    }
+
+    var text: NSString { (view.textStorage?.string ?? "") as NSString }
+
+    var selection: NSRange {
+        get { view.selectedRange() }
+        set {
+            view.setSelectedRange(newValue)
+            view.scrollRangeToVisible(newValue)
+        }
+    }
+
+    func replace(_ range: NSRange, with value: String) {
+        guard view.shouldChangeText(in: range, replacementString: value) else { return }
+        view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: value, attributes: view.typingAttributes))
+        view.didChangeText()
+    }
+
+    // 한 키의 편집은 NSUndoManager가 이벤트 단위로 묶어 준다.
+    func beginChange() {}
+    func endChange() {}
+
+    func undo() -> Bool {
+        guard let manager = view.undoManager, manager.canUndo else { return false }
+        manager.undo()
+        return true
+    }
+
+    func redo() -> Bool {
+        guard let manager = view.undoManager, manager.canRedo else { return false }
+        manager.redo()
+        return true
+    }
+
+    // 입력기의 조합과 실행 취소도 여기로 지나간다.
+    func textStorage(
+        _ textStorage: NSTextStorage,
+        didProcessEditing editedMask: NSTextStorageEditActions,
+        range editedRange: NSRange,
+        changeInLength delta: Int
+    ) {
+        guard editedMask.contains(.editedCharacters) else { return }
+        onChange?(editedRange.location, editedRange.length - delta, editedRange.length)
+        (view.layoutManager as? HidingLayoutManager)?.recalculate()
+    }
+}
+
+// 키보드의 물리 키를 영문 배열의 글자로 바꾼다. 한글 입력 상태에서도 Vim 명령이 그대로 동작하는 이유다.
+enum PhysicalKeys {
+    static func character(_ event: NSEvent) -> Character? {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        switch Int(event.keyCode) {
+        case kVK_Escape: return VimMode.escape
+        case kVK_Return, kVK_ANSI_KeypadEnter: return "\r"
+        case kVK_Tab: return flags.contains(.shift) ? VimMode.backTab : "\t"
+        case kVK_LeftArrow, kVK_Delete: return "h"
+        case kVK_DownArrow: return "j"
+        case kVK_UpArrow: return "k"
+        case kVK_RightArrow: return "l"
+        case kVK_ForwardDelete: return "x"
+        default: break
+        }
+
+        guard let c = translate(event.keyCode, shift: flags.contains(.shift)) else { return nil }
+        if flags.contains(.control) {
+            switch c {
+            case "r": return VimMode.ctrlR
+            case "[": return VimMode.escape
+            default: return nil
+            }
+        }
+        return flags.contains(.capsLock) && c.isLetter ? Character(c.isUppercase ? c.lowercased() : c.uppercased()) : c
+    }
+
+    static func translate(_ keyCode: UInt16, shift: Bool) -> Character? {
+        guard
+            let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+            let pointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+        else { return nil }
+
+        let data = Unmanaged<CFData>.fromOpaque(pointer).takeUnretainedValue() as Data
+        var dead: UInt32 = 0
+        var length = 0
+        var chars = [UniChar](repeating: 0, count: 4)
+        let status = data.withUnsafeBytes { bytes -> OSStatus in
+            UCKeyTranslate(
+                bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress!,
+                keyCode,
+                UInt16(kUCKeyActionDown),
+                shift ? UInt32(shiftKey >> 8) : 0,
+                UInt32(LMGetKbdType()),
+                OptionBits(kUCKeyTranslateNoDeadKeysBit),
+                &dead,
+                chars.count,
+                &length,
+                &chars
+            )
+        }
+        guard status == noErr, length == 1 else { return nil }
+        return String(utf16CodeUnits: chars, count: 1).first
+    }
+}
+
+final class EditorView: NSTextView {
+    var editor: EditorBuffer!
+    var vim: VimMode?
+    var onVimChanged: (() -> Void)?
+
+    // 조합 중인 글자를 확정한 뒤 Normal 모드로 간다. 입력기는 그대로 두므로 입력 모드로 돌아오면 한글 상태가 유지된다.
+    func stopInsert() {
+        if hasMarkedText() {
+            unmarkText()
+            inputContext?.discardMarkedText()
+        }
+        vim?.process(VimMode.escape)
+        breakUndoCoalescing()
+        needsDisplay = true
+        onVimChanged?()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard let vim, !flags.contains(.command) else {
+            if vim == nil, !flags.contains(.command), !hasMarkedText(), event.keyCode == UInt16(kVK_Tab), toggleFoldWithTab(event) { return }
+            super.keyDown(with: event)
+            return
+        }
+
+        if vim.state == .insert {
+            let isCtrlBracket = flags.contains(.control) && PhysicalKeys.translate(event.keyCode, shift: false) == "["
+            if event.keyCode == UInt16(kVK_Escape) || isCtrlBracket { stopInsert() } else { super.keyDown(with: event) }
+            return
+        }
+
+        // Normal 모드의 키는 입력기에 넘기지 않는다.
+        if !flags.contains(.option), let c = PhysicalKeys.character(event) { vim.process(c) }
+        needsDisplay = true
+        onVimChanged?()
+    }
+
+    // Vim 모드가 아니어도 제목에서 Tab은 접고 펴고, Shift+Tab은 전체를 순환한다.
+    func toggleFoldWithTab(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.shift) {
+            editor.folds.cycleAll()
+        } else if !editor.folds.toggle(editor.selectionStart) {
+            return false
+        }
+        moveCaretOutOfFold()
+        return true
+    }
+
+    func moveCaretOutOfFold() {
+        if let fold = editor.folds.around(editor.selectionStart) { editor.select(fold.start) }
+    }
+
+    // 구역 밖은 고칠 수 없다.
+    override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
+        if let narrow = editor?.narrow, range.location < narrow.start || NSMaxRange(range) > narrow.end { return false }
+        return super.shouldChangeText(in: range, replacementString: replacementString)
+    }
+
+    // 숨긴 곳에는 커서를 두지 않는다.
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        guard
+            let editor, ranges.count == 1, let range = ranges.first?.rangeValue, range.length == 0
+        else {
+            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+            return
+        }
+
+        var at = range.location
+        if let narrow = editor.narrow { at = min(max(at, narrow.start), narrow.end) }
+        if let fold = editor.folds.around(at - editor.base) { at = fold.start + editor.base }
+        super.setSelectedRanges([NSValue(range: NSRange(location: at, length: 0))], affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    // Normal 모드에서는 글자를 덮는 커서로 그린다.
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        guard vim?.state == .normal else {
+            super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
+            return
+        }
+        guard flag else {
+            setNeedsDisplay(blockRect(rect), avoidAdditionalLayout: true)
+            return
+        }
+        color.withAlphaComponent(0.45).setFill()
+        blockRect(rect).fill(using: .sourceOver)
+    }
+
+    func blockRect(_ rect: NSRect) -> NSRect {
+        var block = rect
+        block.size.width = (font ?? .systemFont(ofSize: 15)).maximumAdvancement.width
+        return block
+    }
+
+    override func setNeedsDisplay(_ invalidRect: NSRect, avoidAdditionalLayout flag: Bool) {
+        var rect = invalidRect
+        if vim?.state == .normal { rect.size.width += (font ?? .systemFont(ofSize: 15)).maximumAdvancement.width }
+        super.setNeedsDisplay(rect, avoidAdditionalLayout: flag)
+    }
+}

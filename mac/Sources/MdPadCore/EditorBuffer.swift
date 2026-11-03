@@ -1,0 +1,169 @@
+import Foundation
+
+// 글을 실제로 가진 쪽. 앱에서는 NSTextView, 확인 프로그램에서는 MemoryStore다.
+public protocol TextStore: AnyObject {
+    var text: NSString { get }
+    var selection: NSRange { get set }
+    // 어떤 경로로 글이 바뀌든(입력기, 실행 취소 포함) (위치, 지운 길이, 넣은 길이)로 알려 준다.
+    var onChange: ((Int, Int, Int) -> Void)? { get set }
+    func replace(_ range: NSRange, with value: String)
+    func beginChange()
+    func endChange()
+    func undo() -> Bool
+    func redo() -> Bool
+}
+
+// 편집 명령이 보는 글. 평소에는 문서 전체이고, 구역만 보기 중에는 그 구역이 문서 전체인 것처럼 보인다.
+public final class EditorBuffer {
+    public let store: TextStore
+    public private(set) var narrow: Span?
+    public private(set) lazy var folds = Folds(self)
+    // 접힘이나 구역이 바뀌어 화면을 다시 그려야 할 때.
+    public var onVisibilityChanged: (() -> Void)?
+    var watch: ((Int, Int) -> Void)?
+
+    public init(store: TextStore) {
+        self.store = store
+        store.onChange = { [unowned self] offset, removed, inserted in
+            watch?(offset, removed)
+            if let current = narrow {
+                // 구역 끝에 쓴 글은 구역에 들어간다.
+                narrow = (
+                    EditorBuffer.moved(current.start, offset, removed, inserted, afterInsertion: false),
+                    EditorBuffer.moved(current.end, offset, removed, inserted, afterInsertion: true)
+                )
+            }
+            folds.documentChanged(offset, removed, inserted)
+        }
+    }
+
+    public var isNarrowed: Bool { narrow != nil }
+    public var base: Int { narrow?.start ?? 0 }
+
+    public var text: NSString {
+        guard let narrow else { return store.text }
+        return store.text.substring(with: NSRange(location: narrow.start, length: narrow.end - narrow.start)) as NSString
+    }
+
+    public var selectionStart: Int { min(max(store.selection.location - base, 0), text.length) }
+    public var selectionLength: Int { store.selection.length }
+
+    public func select(_ start: Int, _ length: Int = 0) {
+        store.selection = NSRange(location: start + base, length: length)
+    }
+
+    public func replace(_ start: Int, _ length: Int, _ value: String) {
+        store.replace(NSRange(location: start + base, length: length), with: value)
+    }
+
+    public func beginChange() { store.beginChange() }
+    public func endChange() { store.endChange() }
+
+    public func undo() -> Bool { stayInside(store.undo, revert: store.redo) }
+    public func redo() -> Bool { stayInside(store.redo, revert: store.undo) }
+
+    // Emacs처럼 구역 밖을 바꾸는 실행 취소는 하지 않는다. 보이지 않는 글이 바뀌기 때문이다.
+    func stayInside(_ run: () -> Bool, revert: () -> Bool) -> Bool {
+        guard let before = narrow else { return run() }
+
+        var outside = false
+        watch = { [unowned self] offset, removed in
+            if let narrow { outside = outside || offset < narrow.start || offset + removed > narrow.end }
+        }
+        _ = run()
+        watch = nil
+        if !outside { return true }
+
+        _ = revert()
+        narrow = before
+        return false
+    }
+
+    // 지금 보이는 글의 일부만 남기고 숨긴다.
+    public func narrow(_ start: Int, _ end: Int) {
+        folds.prepareToNarrow(start, end)
+        narrow = (start + base, end + base)
+        onVisibilityChanged?()
+    }
+
+    public func widen() {
+        if narrow == nil { return }
+        narrow = nil
+        onVisibilityChanged?()
+    }
+
+    // 글이 바뀐 뒤의 위치. 넣은 자리에 있던 위치는 afterInsertion에 따라 넣은 글의 앞이나 뒤로 간다.
+    static func moved(_ position: Int, _ offset: Int, _ removed: Int, _ inserted: Int, afterInsertion: Bool) -> Int {
+        if position < offset { return position }
+        if position > offset + removed { return position + inserted - removed }
+        return afterInsertion ? offset + inserted : offset
+    }
+}
+
+// 메모리에만 있는 글. 창 없이 명세를 확인할 때 쓴다.
+public final class MemoryStore: TextStore {
+    struct Edit {
+        let offset: Int
+        let old: String
+        let new: String
+    }
+
+    let storage: NSMutableString
+    public var selection = NSRange(location: 0, length: 0)
+    public var onChange: ((Int, Int, Int) -> Void)?
+    var undoStack: [[Edit]] = []
+    var redoStack: [[Edit]] = []
+    var open: [Edit]?
+    var depth = 0
+
+    public init(_ text: String) {
+        storage = NSMutableString(string: text)
+    }
+
+    public var text: NSString { storage }
+
+    public func replace(_ range: NSRange, with value: String) {
+        let edit = Edit(offset: range.location, old: storage.substring(with: range), new: value)
+        apply(range, value)
+        redoStack = []
+        if open != nil { open!.append(edit) } else { undoStack.append([edit]) }
+    }
+
+    func apply(_ range: NSRange, _ value: String) {
+        storage.replaceCharacters(in: range, with: value)
+        onChange?(range.location, range.length, (value as NSString).length)
+    }
+
+    public func beginChange() {
+        if depth == 0 { open = [] }
+        depth += 1
+    }
+
+    public func endChange() {
+        depth -= 1
+        if depth == 0, let group = open {
+            if !group.isEmpty { undoStack.append(group) }
+            open = nil
+        }
+    }
+
+    public func undo() -> Bool {
+        guard let group = undoStack.popLast() else { return false }
+        for edit in group.reversed() {
+            apply(NSRange(location: edit.offset, length: (edit.new as NSString).length), edit.old)
+            selection = NSRange(location: edit.offset, length: 0)
+        }
+        redoStack.append(group)
+        return true
+    }
+
+    public func redo() -> Bool {
+        guard let group = redoStack.popLast() else { return false }
+        for edit in group {
+            apply(NSRange(location: edit.offset, length: (edit.old as NSString).length), edit.new)
+            selection = NSRange(location: edit.offset, length: 0)
+        }
+        undoStack.append(group)
+        return true
+    }
+}

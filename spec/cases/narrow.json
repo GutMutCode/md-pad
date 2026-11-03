@@ -1,0 +1,29 @@
+[
+  {
+    "name": "구역만 보기",
+    "input": "# A\na\n\n# |B\nb\n\n# C\nc",
+    "steps": [
+      { "keys": " sn", "narrowed": true, "text": "# B\nb", "whole": "# A\na\n\n# B\nb\n\n# C\nc", "caret": "# |B\nb" },
+      { "keys": "G", "caret": "# B\n|b" },
+      { "keys": "x", "whole": "# A\na\n\n# B\n\n\n# C\nc" },
+      { "keys": "u", "whole": "# A\na\n\n# B\nb\n\n# C\nc" },
+      { "keys": "ggdG", "whole": "# A\na\n\n\n\n# C\nc" },
+      { "keys": "u", "whole": "# A\na\n\n# B\nb\n\n# C\nc" },
+      { "keys": "GoN\u001b", "text": "# B\nb\nN" },
+      { "keys": " sN", "narrowed": false, "whole": "# A\na\n\n# B\nb\nN\n\n# C\nc", "text": "# A\na\n\n# B\nb\nN\n\n# C\nc" }
+    ]
+  },
+  {
+    "name": "구역 밖의 변경은 되돌리지 않음",
+    "input": "|# A\na\n\n# B\nb",
+    "steps": [
+      { "keys": "xG sn", "text": "# B\nb" },
+      { "keys": "u", "whole": " A\na\n\n# B\nb", "text": "# B\nb", "hasMessage": true }
+    ]
+  },
+  {
+    "name": "제목 앞에서는 좁힐 수 없음",
+    "input": "|text",
+    "steps": [{ "keys": " sn", "narrowed": false, "hasMessage": true }]
+  }
+]
