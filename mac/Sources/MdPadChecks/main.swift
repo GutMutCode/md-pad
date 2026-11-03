@@ -19,10 +19,56 @@ struct Case: Decodable {
     var steps: [Step]
 }
 
+// 앱 대신 Vim의 부탁을 받아 적는다.
+final class FakeHost: VimHost {
+    var dirty = false
+    var saveResult = true
+    var saves = 0
+    var closed = false
+    var discarded = false
+    var prompt: Character?
+    var clipboard: String?
+    var clipboardWrites = 0
+    var sidebarToggles = 0
+    var sidebarOpen = false
+    var sidebarFocuses = 0
+    var commands: [HostCommand] = []
+    var followedLinks: [String] = []
+    var linkProblem: String?
+    var openedPaths: [String] = []
+    var switchedTo: [DocumentState] = []
+    var pickTitle: String?
+    var pickItems: [PickerItem] = []
+    var pickAccept: ((PickerItem) -> Void)?
+    var saveAllResult = true
+    var saveAlls = 0
+    var closeAllProblem: String?
+    var closeAlls: [Bool] = []
+    weak var editor: EditorBuffer?
+
+    var isDirty: Bool { dirty }
+    func save() -> Bool { saves += 1; return saveResult }
+    func closeWindow(discardChanges: Bool) { closed = true; discarded = discardChanges }
+    func openCommandLine(_ prompt: Character) { self.prompt = prompt }
+    func readClipboard() -> String? { clipboard }
+    func writeClipboard(_ text: String) { clipboard = text; clipboardWrites += 1 }
+    func toggleSidebar() { sidebarToggles += 1 }
+    func focusSidebar() -> Bool { sidebarFocuses += 1; return sidebarOpen }
+    func run(_ command: HostCommand) { commands.append(command) }
+    func followLink(_ target: String) -> String? { followedLinks.append(target); return linkProblem }
+    func openPath(_ path: String) -> String? { openedPaths.append(path); return nil }
+    func switchTo(_ document: DocumentState) { switchedTo.append(document); editor?.switchTo(document) }
+    func pick(_ title: String, _ items: [PickerItem], _ accept: @escaping (PickerItem) -> Void) { pickTitle = title; pickItems = items; pickAccept = accept }
+    func saveAll() -> Bool { saveAlls += 1; return saveAllResult }
+    func closeAll(discardChanges: Bool) -> String? { closeAlls.append(discardChanges); return closeAllProblem }
+}
+
 var passed = 0
 var failed = 0
 
+// 줄바꿈은 \n으로 비교한다.
 func check(_ name: String, _ actual: String, _ expected: String) {
+    let actual = actual.replacingOccurrences(of: "\r\n", with: "\n")
     if actual == expected {
         passed += 1
     } else {
@@ -64,13 +110,15 @@ func run(_ item: Case) {
     let caret = (item.input as NSString).range(of: "|")
     let store = MemoryStore(item.input.replacingOccurrences(of: "|", with: ""))
     let editor = EditorBuffer(store: store)
-    let vim = VimMode(editor)
+    let host = FakeHost()
+    host.editor = editor
     editor.select(caret.location == NSNotFound ? 0 : caret.location)
+    let vim = VimMode(editor, host: host)
 
     for (n, step) in item.steps.enumerated() {
         let name = "\(item.name) #\(n + 1)"
         if let keys = step.keys { feed(keys, editor, vim) }
-        if let query = step.search { vim.search(query) }
+        if let query = step.search { vim.executeCommandLine("/", query) }
         if let expected = step.shown { check("\(name) shown", shown(editor), expected) }
         if let expected = step.whole { check("\(name) whole", store.text as String, expected) }
         if let expected = step.text { check("\(name) text", editor.text as String, expected) }
@@ -236,5 +284,6 @@ for file in caseFiles {
 for file in try jsonFiles("functions") { try runFunctions(file) }
 for file in try jsonFiles("commands") { try runCommands(file) }
 try checkResolve()
+runVimChecks()
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -1,0 +1,3162 @@
+[
+ {
+  "name": "VimMotions 'a|bc' + 'h'",
+  "input": "a|bc",
+  "steps": [
+   {
+    "keys": "h",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a|bc' + 'l'",
+  "input": "a|bc",
+  "steps": [
+   {
+    "keys": "l",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'ab|c' + 'l'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": "l",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|abc' + 'h'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "h",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|abcd' + '2l'",
+  "input": "|abcd",
+  "steps": [
+   {
+    "keys": "2l",
+    "caret": "ab|cd"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'ab|cd\\nx\\nefgh' + 'j'",
+  "input": "ab|cd\nx\nefgh",
+  "steps": [
+   {
+    "keys": "j",
+    "caret": "abcd\n|x\nefgh"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'ab|cd\\nx\\nefgh' + 'jj'",
+  "input": "ab|cd\nx\nefgh",
+  "steps": [
+   {
+    "keys": "jj",
+    "caret": "abcd\nx\nef|gh"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a\\nb|c' + 'k'",
+  "input": "a\nb|c",
+  "steps": [
+   {
+    "keys": "k",
+    "caret": "|a\nbc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a' + 'k'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "k",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\nb\\nc' + '5j'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "5j",
+    "caret": "a\nb\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|abc\\nlonger' + '$j'",
+  "input": "|abc\nlonger",
+  "steps": [
+   {
+    "keys": "$j",
+    "caret": "abc\nlonge|r"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|abc' + '$'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "$",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '  a|b' + '0'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "0",
+    "caret": "|  ab"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '  a|b' + '^'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "^",
+    "caret": "  |ab"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|one two' + 'w'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "w",
+    "caret": "one |two"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'one |two' + 'w'",
+  "input": "one |two",
+  "steps": [
+   {
+    "keys": "w",
+    "caret": "one tw|o"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a b c d' + '3w'",
+  "input": "|a b c d",
+  "steps": [
+   {
+    "keys": "3w",
+    "caret": "a b c |d"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'one tw|o' + 'b'",
+  "input": "one tw|o",
+  "steps": [
+   {
+    "keys": "b",
+    "caret": "one |two"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'one |two' + 'b'",
+  "input": "one |two",
+  "steps": [
+   {
+    "keys": "b",
+    "caret": "|one two"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|one two' + 'e'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "e",
+    "caret": "on|e two"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|one two' + 'ee'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "ee",
+    "caret": "one tw|o"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|foo.bar' + 'w'",
+  "input": "|foo.bar",
+  "steps": [
+   {
+    "keys": "w",
+    "caret": "foo|.bar"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|foo.bar baz' + 'W'",
+  "input": "|foo.bar baz",
+  "steps": [
+   {
+    "keys": "W",
+    "caret": "foo.bar |baz"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'foo.bar |baz' + 'B'",
+  "input": "foo.bar |baz",
+  "steps": [
+   {
+    "keys": "B",
+    "caret": "|foo.bar baz"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|foo.bar baz' + 'E'",
+  "input": "|foo.bar baz",
+  "steps": [
+   {
+    "keys": "E",
+    "caret": "foo.ba|r baz"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|가나 다라' + 'w'",
+  "input": "|가나 다라",
+  "steps": [
+   {
+    "keys": "w",
+    "caret": "가나 |다라"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|가나 다라' + 'e'",
+  "input": "|가나 다라",
+  "steps": [
+   {
+    "keys": "e",
+    "caret": "가|나 다라"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '가나 다|라' + 'b'",
+  "input": "가나 다|라",
+  "steps": [
+   {
+    "keys": "b",
+    "caret": "가나 |다라"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\n\\nb' + 'w'",
+  "input": "|a\n\nb",
+  "steps": [
+   {
+    "keys": "w",
+    "caret": "a\n|\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\n\\nb' + 'ww'",
+  "input": "|a\n\nb",
+  "steps": [
+   {
+    "keys": "ww",
+    "caret": "a\n\n|b"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a\\n\\n|b' + 'b'",
+  "input": "a\n\n|b",
+  "steps": [
+   {
+    "keys": "b",
+    "caret": "a\n|\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a\\nb\\n|c' + 'gg'",
+  "input": "a\nb\n|c",
+  "steps": [
+   {
+    "keys": "gg",
+    "caret": "|a\nb\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\nb\\nc' + 'G'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "G",
+    "caret": "a\nb\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\nb\\nc' + '2G'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "2G",
+    "caret": "a\n|b\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\nb\\nc' + '3gg'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "3gg",
+    "caret": "a\nb\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\nb\\n\\nc' + '}'",
+  "input": "|a\nb\n\nc",
+  "steps": [
+   {
+    "keys": "}",
+    "caret": "a\nb\n|\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a\\n\\n|c' + '{'",
+  "input": "a\n\n|c",
+  "steps": [
+   {
+    "keys": "{",
+    "caret": "a\n|\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a,b,c' + 'f,'",
+  "input": "|a,b,c",
+  "steps": [
+   {
+    "keys": "f,",
+    "caret": "a|,b,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a,b,c' + 'f,;'",
+  "input": "|a,b,c",
+  "steps": [
+   {
+    "keys": "f,;",
+    "caret": "a,b|,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a,b,c' + 'f,;,'",
+  "input": "|a,b,c",
+  "steps": [
+   {
+    "keys": "f,;,",
+    "caret": "a|,b,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a,b,c' + '2f,'",
+  "input": "|a,b,c",
+  "steps": [
+   {
+    "keys": "2f,",
+    "caret": "a,b|,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|xa,b' + 't,'",
+  "input": "|xa,b",
+  "steps": [
+   {
+    "keys": "t,",
+    "caret": "x|a,b"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|xa,b,c' + 't,;'",
+  "input": "|xa,b,c",
+  "steps": [
+   {
+    "keys": "t,;",
+    "caret": "xa,|b,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a,b|,c' + 'F,'",
+  "input": "a,b|,c",
+  "steps": [
+   {
+    "keys": "F,",
+    "caret": "a|,b,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a,b|,c' + 'T,'",
+  "input": "a,b|,c",
+  "steps": [
+   {
+    "keys": "T,",
+    "caret": "a,|b,c"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|abc' + 'fz'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "fz",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\n  b' + '\\r'",
+  "input": "|a\n  b",
+  "steps": [
+   {
+    "keys": "\r",
+    "caret": "a\n  |b"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a\\n  |b' + '-'",
+  "input": "a\n  |b",
+  "steps": [
+   {
+    "keys": "-",
+    "caret": "|a\n  b"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions '|a\\r\\nb\\r\\nc' + 'j'",
+  "input": "|a\r\nb\r\nc",
+  "steps": [
+   {
+    "keys": "j",
+    "caret": "a\n|b\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'a\\r\\n|b\\r\\nc' + '$'",
+  "input": "a\r\n|b\r\nc",
+  "steps": [
+   {
+    "keys": "$",
+    "caret": "a\n|b\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMotions 'ab\\r\\n|cd' + 'k'",
+  "input": "ab\r\n|cd",
+  "steps": [
+   {
+    "keys": "k",
+    "caret": "|ab\ncd"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert 'a|b' + 'iX\\x1b'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "iX\u001b",
+    "caret": "a|Xb"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert 'a|b' + 'aX\\x1b'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "aX\u001b",
+    "caret": "ab|X"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '  a|b' + 'AX\\x1b'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "AX\u001b",
+    "caret": "  ab|X"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '  a|b' + 'IX\\x1b'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "IX\u001b",
+    "caret": "  |Xab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '## a|b' + 'IX\\x1b'",
+  "input": "## a|b",
+  "steps": [
+   {
+    "keys": "IX\u001b",
+    "caret": "## |Xab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '  - a|b' + 'IX\\x1b'",
+  "input": "  - a|b",
+  "steps": [
+   {
+    "keys": "IX\u001b",
+    "caret": "  - |Xab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '- [ ] a|b' + 'IX\\x1b'",
+  "input": "- [ ] a|b",
+  "steps": [
+   {
+    "keys": "IX\u001b",
+    "caret": "- [ ] |Xab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '1. a|b' + 'IX\\x1b'",
+  "input": "1. a|b",
+  "steps": [
+   {
+    "keys": "IX\u001b",
+    "caret": "1. |Xab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '  a|b\\nc' + 'oX\\x1b'",
+  "input": "  a|b\nc",
+  "steps": [
+   {
+    "keys": "oX\u001b",
+    "caret": "  ab\n  |X\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '  a|b' + 'OX\\x1b'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "OX\u001b",
+    "caret": "  |X\n  ab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '|ab' + 'i\\x1b'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "i\u001b",
+    "caret": "|ab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert 'a|b' + 'i\\x1b'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "i\u001b",
+    "caret": "|ab"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '|' + 'ihi\\x1b'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": "ihi\u001b",
+    "caret": "h|i"
+   }
+  ]
+ },
+ {
+  "name": "VimInsert '|' + 'i'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": "i",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a|bc' + 'x'",
+  "input": "a|bc",
+  "steps": [
+   {
+    "keys": "x",
+    "caret": "a|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'ab|c' + 'x'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": "x",
+    "caret": "a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|abcd' + '3x'",
+  "input": "|abcd",
+  "steps": [
+   {
+    "keys": "3x",
+    "caret": "|d"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'ab|c' + 'X'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": "X",
+    "caret": "a|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|' + 'x'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": "x",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one |two three' + 'dw'",
+  "input": "one |two three",
+  "steps": [
+   {
+    "keys": "dw",
+    "caret": "one |three"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a b c d' + '2dw'",
+  "input": "|a b c d",
+  "steps": [
+   {
+    "keys": "2dw",
+    "caret": "|c d"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a b c d' + 'd2w'",
+  "input": "|a b c d",
+  "steps": [
+   {
+    "keys": "d2w",
+    "caret": "|c d"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a b c d e' + '2d2w'",
+  "input": "|a b c d e",
+  "steps": [
+   {
+    "keys": "2d2w",
+    "caret": "|e"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one |two\\nthree' + 'dw'",
+  "input": "one |two\nthree",
+  "steps": [
+   {
+    "keys": "dw",
+    "caret": "one| \nthree"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one tw|o' + 'db'",
+  "input": "one tw|o",
+  "steps": [
+   {
+    "keys": "db",
+    "caret": "one |o"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|one two' + 'de'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "de",
+    "caret": "| two"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one |two' + 'D'",
+  "input": "one |two",
+  "steps": [
+   {
+    "keys": "D",
+    "caret": "one| "
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one |two' + 'd$'",
+  "input": "one |two",
+  "steps": [
+   {
+    "keys": "d$",
+    "caret": "one| "
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one |two' + 'd0'",
+  "input": "one |two",
+  "steps": [
+   {
+    "keys": "d0",
+    "caret": "|two"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\n|b\\nc' + 'dd'",
+  "input": "a\n|b\nc",
+  "steps": [
+   {
+    "keys": "dd",
+    "caret": "a\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\n|b' + 'dd'",
+  "input": "a\n|b",
+  "steps": [
+   {
+    "keys": "dd",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a' + 'dd'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "dd",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a\\nb\\nc' + '2dd'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "2dd",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a\\nb\\nc' + 'dj'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "dj",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\n|b\\nc' + 'dk'",
+  "input": "a\n|b\nc",
+  "steps": [
+   {
+    "keys": "dk",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\n|b\\nc' + 'dG'",
+  "input": "a\n|b\nc",
+  "steps": [
+   {
+    "keys": "dG",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\n|b\\nc' + 'dgg'",
+  "input": "a\n|b\nc",
+  "steps": [
+   {
+    "keys": "dgg",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a\\nb\\n\\nc' + 'd}'",
+  "input": "|a\nb\n\nc",
+  "steps": [
+   {
+    "keys": "d}",
+    "caret": "|\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a|b\\nc\\n\\nd' + 'd}'",
+  "input": "a|b\nc\n\nd",
+  "steps": [
+   {
+    "keys": "d}",
+    "caret": "|a\n\nd"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a,b' + 'df,'",
+  "input": "|a,b",
+  "steps": [
+   {
+    "keys": "df,",
+    "caret": "|b"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|a,b' + 'dt,'",
+  "input": "|a,b",
+  "steps": [
+   {
+    "keys": "dt,",
+    "caret": "|,b"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one t|wo three' + 'diw'",
+  "input": "one t|wo three",
+  "steps": [
+   {
+    "keys": "diw",
+    "caret": "one | three"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one t|wo three' + 'daw'",
+  "input": "one t|wo three",
+  "steps": [
+   {
+    "keys": "daw",
+    "caret": "one |three"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'one t|wo' + 'daw'",
+  "input": "one t|wo",
+  "steps": [
+   {
+    "keys": "daw",
+    "caret": "on|e"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'say \"he|llo\" now' + 'di\"'",
+  "input": "say \"he|llo\" now",
+  "steps": [
+   {
+    "keys": "di\"",
+    "caret": "say \"|\" now"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'say \"he|llo\" now' + 'da\"'",
+  "input": "say \"he|llo\" now",
+  "steps": [
+   {
+    "keys": "da\"",
+    "caret": "say | now"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'f(a|,b)x' + 'di('",
+  "input": "f(a|,b)x",
+  "steps": [
+   {
+    "keys": "di(",
+    "caret": "f(|)x"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'f(a|,b)x' + 'da('",
+  "input": "f(a|,b)x",
+  "steps": [
+   {
+    "keys": "da(",
+    "caret": "f|x"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'f(a,(b|)c)' + 'dib'",
+  "input": "f(a,(b|)c)",
+  "steps": [
+   {
+    "keys": "dib",
+    "caret": "f(a,(|)c)"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\r\\n|b\\r\\nc' + 'dd'",
+  "input": "a\r\n|b\r\nc",
+  "steps": [
+   {
+    "keys": "dd",
+    "caret": "a\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete 'a\\r\\n|b' + 'dd'",
+  "input": "a\r\n|b",
+  "steps": [
+   {
+    "keys": "dd",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|ab' + 'd\\x1bx'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "d\u001bx",
+    "caret": "|b"
+   }
+  ]
+ },
+ {
+  "name": "VimDelete '|ab' + 'dzx'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "dzx",
+    "caret": "|b"
+   }
+  ]
+ },
+ {
+  "name": "VimChange '|one two' + 'cwX\\x1b'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "cwX\u001b",
+    "caret": "|X two"
+   }
+  ]
+ },
+ {
+  "name": "VimChange '|one two' + 'cWX\\x1b'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "cWX\u001b",
+    "caret": "|X two"
+   }
+  ]
+ },
+ {
+  "name": "VimChange '|a b c' + 'c2wX\\x1b'",
+  "input": "|a b c",
+  "steps": [
+   {
+    "keys": "c2wX\u001b",
+    "caret": "|X c"
+   }
+  ]
+ },
+ {
+  "name": "VimChange 'one| two' + 'cwX\\x1b'",
+  "input": "one| two",
+  "steps": [
+   {
+    "keys": "cwX\u001b",
+    "caret": "one|Xtwo"
+   }
+  ]
+ },
+ {
+  "name": "VimChange 'one t|wo three' + 'ciwX\\x1b'",
+  "input": "one t|wo three",
+  "steps": [
+   {
+    "keys": "ciwX\u001b",
+    "caret": "one |X three"
+   }
+  ]
+ },
+ {
+  "name": "VimChange '  a|b\\nc' + 'ccX\\x1b'",
+  "input": "  a|b\nc",
+  "steps": [
+   {
+    "keys": "ccX\u001b",
+    "caret": "  |X\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimChange 'a|bc' + 'CX\\x1b'",
+  "input": "a|bc",
+  "steps": [
+   {
+    "keys": "CX\u001b",
+    "caret": "a|X"
+   }
+  ]
+ },
+ {
+  "name": "VimChange 'a|bc' + 'sX\\x1b'",
+  "input": "a|bc",
+  "steps": [
+   {
+    "keys": "sX\u001b",
+    "caret": "a|Xc"
+   }
+  ]
+ },
+ {
+  "name": "VimChange '  a|b' + 'SX\\x1b'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "SX\u001b",
+    "caret": "  |X"
+   }
+  ]
+ },
+ {
+  "name": "VimChange 'say \"he|llo\"' + 'ci\"X\\x1b'",
+  "input": "say \"he|llo\"",
+  "steps": [
+   {
+    "keys": "ci\"X\u001b",
+    "caret": "say \"|X\""
+   }
+  ]
+ },
+ {
+  "name": "VimChange 'say \"|\" x' + 'ci\"X\\x1b'",
+  "input": "say \"|\" x",
+  "steps": [
+   {
+    "keys": "ci\"X\u001b",
+    "caret": "say \"|X\" x"
+   }
+  ]
+ },
+ {
+  "name": "VimChange '|abc' + 'cw'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "cw",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|a\\nb' + 'yyp'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "yyp",
+    "caret": "a\n|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|a' + 'yyP'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "yyP",
+    "caret": "|a\na"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|one two' + 'ywP'",
+  "input": "|one two",
+  "steps": [
+   {
+    "keys": "ywP",
+    "caret": "one| one two"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|a\\nb' + 'ddp'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "ddp",
+    "caret": "b\n|a"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|ab' + 'xp'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "xp",
+    "caret": "b|a"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|a' + 'yl3p'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "yl3p",
+    "caret": "aaa|a"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|a' + 'yy2p'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "yy2p",
+    "caret": "a\n|a\na"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste 'a\\nb|c' + 'yyk'",
+  "input": "a\nb|c",
+  "steps": [
+   {
+    "keys": "yyk",
+    "caret": "|a\nbc"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste 'a\\n|b' + 'ykk'",
+  "input": "a\n|b",
+  "steps": [
+   {
+    "keys": "ykk",
+    "caret": "|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimYankAndPaste '|ab\\ncd' + 'yjG'",
+  "input": "|ab\ncd",
+  "steps": [
+   {
+    "keys": "yjG",
+    "caret": "ab\n|cd"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits 'a|b\\n  c\\nd' + 'J'",
+  "input": "a|b\n  c\nd",
+  "steps": [
+   {
+    "keys": "J",
+    "caret": "ab| c\nd"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|a\\nb\\nc' + '3J'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "3J",
+    "caret": "a b| c"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|a' + 'J'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "J",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|a \\nb' + 'J'",
+  "input": "|a \nb",
+  "steps": [
+   {
+    "keys": "J",
+    "caret": "a |b"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|a\\n\\nb' + 'J'",
+  "input": "|a\n\nb",
+  "steps": [
+   {
+    "keys": "J",
+    "caret": "|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits 'a|bc' + 'rX'",
+  "input": "a|bc",
+  "steps": [
+   {
+    "keys": "rX",
+    "caret": "a|Xc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + '2rX'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "2rX",
+    "caret": "X|Xc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|ab' + '3rX'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "3rX",
+    "caret": "|ab"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|ab' + '~'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "~",
+    "caret": "A|b"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + 'x'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "x",
+    "caret": "|bc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + 'xu'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "xu",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + 'xu\\x12'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "xu\u0012",
+    "caret": "|bc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + 'xxu'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "xxu",
+    "caret": "|bc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + 'xx2u'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "xx2u",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|abc' + 'u'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "u",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimOtherEdits '|a\\nb' + 'ddu'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "ddu",
+    "caret": "|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|abcd' + 'x.'",
+  "input": "|abcd",
+  "steps": [
+   {
+    "keys": "x.",
+    "caret": "|cd"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|abcdef' + '2x.'",
+  "input": "|abcdef",
+  "steps": [
+   {
+    "keys": "2x.",
+    "caret": "|ef"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|one two three' + 'dw.'",
+  "input": "|one two three",
+  "steps": [
+   {
+    "keys": "dw.",
+    "caret": "|three"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|a\\nb\\nc' + 'dd.'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "dd.",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|foo bar' + 'ciwX\\x1bw.'",
+  "input": "|foo bar",
+  "steps": [
+   {
+    "keys": "ciwX\u001bw.",
+    "caret": "X |X"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|a' + 'AX\\x1b.'",
+  "input": "|a",
+  "steps": [
+   {
+    "keys": "AX\u001b.",
+    "caret": "aX|X"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|a b' + 'iX\\x1bww.'",
+  "input": "|a b",
+  "steps": [
+   {
+    "keys": "iX\u001bww.",
+    "caret": "Xa |Xb"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|a\\nb' + 'oX\\x1b.'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "oX\u001b.",
+    "caret": "a\nX\n|X\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|abcd' + 'x2.'",
+  "input": "|abcd",
+  "steps": [
+   {
+    "keys": "x2.",
+    "caret": "|d"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|abc' + '.'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": ".",
+    "caret": "|abc"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|ab cd' + 'wylb.'",
+  "input": "|ab cd",
+  "steps": [
+   {
+    "keys": "wylb.",
+    "caret": "|ab cd"
+   }
+  ]
+ },
+ {
+  "name": "VimRepeat '|a\\nb' + '>>j.'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": ">>j.",
+    "caret": "  a\n  |b"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|abc' + 'vld'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "vld",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|abc' + 'v$d'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "v$d",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual 'a\\n|b\\nc' + 'Vd'",
+  "input": "a\n|b\nc",
+  "steps": [
+   {
+    "keys": "Vd",
+    "caret": "a\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|a\\nb\\nc' + 'Vjd'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "Vjd",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual 'a|b\\ncd' + 'vjd'",
+  "input": "a|b\ncd",
+  "steps": [
+   {
+    "keys": "vjd",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual 'one t|wo x' + 'viwd'",
+  "input": "one t|wo x",
+  "steps": [
+   {
+    "keys": "viwd",
+    "caret": "one | x"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|abc' + 'vlcX\\x1b'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "vlcX\u001b",
+    "caret": "|Xc"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|abc' + 'Vc\\x1b'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "Vc\u001b",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|abc' + 'vl\\x1b'",
+  "input": "|abc",
+  "steps": [
+   {
+    "keys": "vl\u001b",
+    "caret": "a|bc"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual 'a|b' + 'vv'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "vv",
+    "caret": "a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '## a|' + 'V>'",
+  "input": "## a|",
+  "steps": [
+   {
+    "keys": "V>",
+    "caret": "|### a"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|a\\nb' + 'Vj>'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "Vj>",
+    "caret": "  |a\n  b"
+   }
+  ]
+ },
+ {
+  "name": "VimVisual '|ab cd' + 'ywwviwp'",
+  "input": "|ab cd",
+  "steps": [
+   {
+    "keys": "ywwviwp",
+    "caret": "ab |ab "
+   }
+  ]
+ },
+ {
+  "name": "VimVisual 'ab|cd' + 'vloh'",
+  "input": "ab|cd",
+  "steps": [
+   {
+    "keys": "vloh",
+    "caret": "a|bcd"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '## a|' + '>>'",
+  "input": "## a|",
+  "steps": [
+   {
+    "keys": ">>",
+    "caret": "|### a"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '## a|' + '<<'",
+  "input": "## a|",
+  "steps": [
+   {
+    "keys": "<<",
+    "caret": "|# a"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '# a|' + '<<'",
+  "input": "# a|",
+  "steps": [
+   {
+    "keys": "<<",
+    "caret": "|# a"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '- a\\n- |b' + '>>'",
+  "input": "- a\n- |b",
+  "steps": [
+   {
+    "keys": ">>",
+    "caret": "- a\n  |- b"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '- a\\n  - |b' + '<<'",
+  "input": "- a\n  - |b",
+  "steps": [
+   {
+    "keys": "<<",
+    "caret": "- a\n|- b"
+   }
+  ]
+ },
+ {
+  "name": "VimShift 'a|b' + '>>'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": ">>",
+    "caret": "  |ab"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '  a|b' + '<<'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "<<",
+    "caret": "|ab"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '|a\\nb' + '2>>'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "2>>",
+    "caret": "  |a\n  b"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '|a\\nb' + '>j'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": ">j",
+    "caret": "  |a\n  b"
+   }
+  ]
+ },
+ {
+  "name": "VimShift '  a|b' + '<<u'",
+  "input": "  a|b",
+  "steps": [
+   {
+    "keys": "<<u",
+    "caret": "  a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'ab|c' + ' h'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": " h",
+    "caret": "# ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# ab|c' + ' h'",
+  "input": "# ab|c",
+  "steps": [
+   {
+    "keys": " h",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'ab|c' + ' mh'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": " mh",
+    "caret": "# ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'ab|c' + ' h h'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": " h h",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'ab|c' + ' i'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": " i",
+    "caret": "- ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '- ab|c' + ' i'",
+  "input": "- ab|c",
+  "steps": [
+   {
+    "keys": " i",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '- ab|c' + ' h'",
+  "input": "- ab|c",
+  "steps": [
+   {
+    "keys": " h",
+    "caret": "# ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\n\\nb|c' + ' h'",
+  "input": "# A\n\nb|c",
+  "steps": [
+   {
+    "keys": " h",
+    "caret": "# A\n\n## b|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|' + ' h'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": " h",
+    "caret": "# |"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|' + ' hX\\x1b'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": " hX\u001b",
+    "caret": "# |X"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|' + ' iX\\x1b'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": " iX\u001b",
+    "caret": "- |X"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|a\\nb' + 'Vj h'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "Vj h",
+    "caret": "|# a\n# b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|a\\nb' + 'Vj i'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "Vj i",
+    "caret": "|- a\n- b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'a|b' + 'v h'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "v h",
+    "caret": "# a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|a\\nb' + ' hj.'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": " hj.",
+    "caret": "# a\n## |b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|a\\nb' + 'Vj h\\x1b'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "Vj h\u001b",
+    "caret": "|# a\n# b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'ab|c' + ' hu'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": " hu",
+    "caret": "ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|ab' + ' zx'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": " zx",
+    "caret": "|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|ab' + ' \\x1bx'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": " \u001bx",
+    "caret": "|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|ab' + 'd x'",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "d x",
+    "caret": "|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|ab' + 'r '",
+  "input": "|ab",
+  "steps": [
+   {
+    "keys": "r ",
+    "caret": "| b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|a b' + 'f '",
+  "input": "|a b",
+  "steps": [
+   {
+    "keys": "f ",
+    "caret": "a| b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '- a|b' + ' x'",
+  "input": "- a|b",
+  "steps": [
+   {
+    "keys": " x",
+    "caret": "- [ ] a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '- [ ] a|b' + ' x'",
+  "input": "- [ ] a|b",
+  "steps": [
+   {
+    "keys": " x",
+    "caret": "- [x] a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '- [ ] a|b' + ' mx'",
+  "input": "- [ ] a|b",
+  "steps": [
+   {
+    "keys": " mx",
+    "caret": "- [x] a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|' + ' xhi\\x1b'",
+  "input": "|",
+  "steps": [
+   {
+    "keys": " xhi\u001b",
+    "caret": "- [ ] h|i"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'ab|c' + ' *'",
+  "input": "ab|c",
+  "steps": [
+   {
+    "keys": " *",
+    "caret": "# ab|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '|a\\nb' + 'Vj x'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "Vj x",
+    "caret": "|- [ ] a\n- [ ] b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|\\n\\n# B\\ny' + ' sj'",
+  "input": "# A\nx|\n\n# B\ny",
+  "steps": [
+   {
+    "keys": " sj",
+    "caret": "# B\ny\n\n|# A\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx\\n\\n# B\\ny|' + ' sk'",
+  "input": "# A\nx\n\n# B\ny|",
+  "steps": [
+   {
+    "keys": " sk",
+    "caret": "|# B\ny\n\n# A\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx\\n\\n# B\\ny|' + ' msk'",
+  "input": "# A\nx\n\n# B\ny|",
+  "steps": [
+   {
+    "keys": " msk",
+    "caret": "|# B\ny\n\n# A\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|' + ' sl'",
+  "input": "# A\nx|",
+  "steps": [
+   {
+    "keys": " sl",
+    "caret": "|## A\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '## A\\n### B\\nx|' + ' sh'",
+  "input": "## A\n### B\nx|",
+  "steps": [
+   {
+    "keys": " sh",
+    "caret": "## A\n|## B\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|\\n\\n# B' + ' sd'",
+  "input": "# A\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": " sd",
+    "caret": "|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|\\n\\n# B' + ' sdp'",
+  "input": "# A\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": " sdp",
+    "caret": "# B\n|# A\nx\n"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|\\n\\n# B' + ' syG'",
+  "input": "# A\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": " syG",
+    "caret": "# A\nx\n\n|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|\\n\\n# B' + ' syGp'",
+  "input": "# A\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": " syGp",
+    "caret": "# A\nx\n\n# B\n|# A\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A\\nx|\\n\\n# B\\n\\n# C' + ' sj'",
+  "input": "# A\nx|\n\n# B\n\n# C",
+  "steps": [
+   {
+    "keys": " sj",
+    "caret": "# B\n\n|# A\nx\n\n# C"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A|\\n# B\\n# C' + ' sj.'",
+  "input": "# A|\n# B\n# C",
+  "steps": [
+   {
+    "keys": " sj.",
+    "caret": "# B\n# C\n|# A"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader 'a|b' + ' sd'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": " sd",
+    "caret": "a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLeader '# A|' + ' sz'",
+  "input": "# A|",
+  "steps": [
+   {
+    "keys": " sz",
+    "caret": "# |A"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A\\nx\\n# B' + ']h'",
+  "input": "|# A\nx\n# B",
+  "steps": [
+   {
+    "keys": "]h",
+    "caret": "# A\nx\n|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# A\\nx\\n|# B' + '[h'",
+  "input": "# A\nx\n|# B",
+  "steps": [
+   {
+    "keys": "[h",
+    "caret": "|# A\nx\n# B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# A\\nx|\\n## S\\n# B' + ']h'",
+  "input": "# A\nx|\n## S\n# B",
+  "steps": [
+   {
+    "keys": "]h",
+    "caret": "# A\nx\n## S\n|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# A\\nx|\\n## S\\n# B' + '[h'",
+  "input": "# A\nx|\n## S\n# B",
+  "steps": [
+   {
+    "keys": "[h",
+    "caret": "|# A\nx\n## S\n# B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# P\\n|## A\\n# Q' + ']h'",
+  "input": "# P\n|## A\n# Q",
+  "steps": [
+   {
+    "keys": "]h",
+    "caret": "# P\n|## A\n# Q"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# P\\n## A\\n|## B' + '[h'",
+  "input": "# P\n## A\n|## B",
+  "steps": [
+   {
+    "keys": "[h",
+    "caret": "# P\n|## A\n## B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A\\n# B\\n# C' + '2]h'",
+  "input": "|# A\n# B\n# C",
+  "steps": [
+   {
+    "keys": "2]h",
+    "caret": "# A\n# B\n|# C"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A\\n## S' + ']]'",
+  "input": "|# A\n## S",
+  "steps": [
+   {
+    "keys": "]]",
+    "caret": "# A\n|## S"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# A\\n## S\\nx|' + '[['",
+  "input": "# A\n## S\nx|",
+  "steps": [
+   {
+    "keys": "[[",
+    "caret": "# A\n|## S\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|x\\n# A' + ']]'",
+  "input": "|x\n# A",
+  "steps": [
+   {
+    "keys": "]]",
+    "caret": "x\n|# A"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A\\n```\\n# code\\n```\\n# B' + ']]'",
+  "input": "|# A\n```\n# code\n```\n# B",
+  "steps": [
+   {
+    "keys": "]]",
+    "caret": "# A\n```\n# code\n```\n|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# A\\n## S\\nx|' + 'gh'",
+  "input": "# A\n## S\nx|",
+  "steps": [
+   {
+    "keys": "gh",
+    "caret": "# A\n|## S\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '# A\\n|## S' + 'gh'",
+  "input": "# A\n|## S",
+  "steps": [
+   {
+    "keys": "gh",
+    "caret": "|# A\n## S"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A' + 'gh'",
+  "input": "|# A",
+  "steps": [
+   {
+    "keys": "gh",
+    "caret": "|# A"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions 'a|b' + 'gh'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "gh",
+    "caret": "a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A\\nx\\n# B' + 'd]h'",
+  "input": "|# A\nx\n# B",
+  "steps": [
+   {
+    "keys": "d]h",
+    "caret": "|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|# A\\n## S\\nx' + 'd]]'",
+  "input": "|# A\n## S\nx",
+  "steps": [
+   {
+    "keys": "d]]",
+    "caret": "|## S\nx"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions '|a\\nb\\n# H' + 'v]]d'",
+  "input": "|a\nb\n# H",
+  "steps": [
+   {
+    "keys": "v]]d",
+    "caret": "| H"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions 'a|b' + '] '",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "] ",
+    "caret": "a|b\n"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions 'a|b' + '[ '",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "[ ",
+    "caret": "\na|b"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions 'a|b\\nc' + '2] '",
+  "input": "a|b\nc",
+  "steps": [
+   {
+    "keys": "2] ",
+    "caret": "a|b\n\n\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimHeadingMotions 'a|b' + '[ u'",
+  "input": "a|b",
+  "steps": [
+   {
+    "keys": "[ u",
+    "caret": "a|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'a\\nb|\\n\\nc' + 'dip'",
+  "input": "a\nb|\n\nc",
+  "steps": [
+   {
+    "keys": "dip",
+    "caret": "|\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'a\\nb|\\n\\nc' + 'dap'",
+  "input": "a\nb|\n\nc",
+  "steps": [
+   {
+    "keys": "dap",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'c\\n\\na|' + 'dap'",
+  "input": "c\n\na|",
+  "steps": [
+   {
+    "keys": "dap",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'a\\n|\\n\\nb' + 'dip'",
+  "input": "a\n|\n\nb",
+  "steps": [
+   {
+    "keys": "dip",
+    "caret": "a\n|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'a|\\nb\\n\\nc' + 'yipGp'",
+  "input": "a|\nb\n\nc",
+  "steps": [
+   {
+    "keys": "yipGp",
+    "caret": "a\nb\n\nc\n|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'a|\\nb\\n\\nc' + 'cipX\\x1b'",
+  "input": "a|\nb\n\nc",
+  "steps": [
+   {
+    "keys": "cipX\u001b",
+    "caret": "|X\n\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'a|\\nb\\n\\nc' + 'vipd'",
+  "input": "a|\nb\n\nc",
+  "steps": [
+   {
+    "keys": "vipd",
+    "caret": "|\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A\\nx|\\n\\n# B' + 'daR'",
+  "input": "# A\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": "daR",
+    "caret": "|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A\\nx|\\ny\\n\\n# B' + 'diR'",
+  "input": "# A\nx|\ny\n\n# B",
+  "steps": [
+   {
+    "keys": "diR",
+    "caret": "# A\n|\n# B"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A\\n## S\\nx|\\n\\n# B' + 'daR'",
+  "input": "# A\n## S\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": "daR",
+    "caret": "# A\n|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A\\n## S\\n\\n# B|' + 'daR'",
+  "input": "# A\n## S\n\n# B|",
+  "steps": [
+   {
+    "keys": "daR",
+    "caret": "# A\n## S\n|"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A|' + 'diR'",
+  "input": "# A|",
+  "steps": [
+   {
+    "keys": "diR",
+    "caret": "# |A"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects 'x|' + 'daR'",
+  "input": "x|",
+  "steps": [
+   {
+    "keys": "daR",
+    "caret": "|x"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A\\nx|\\n\\n# B' + 'yaRG'",
+  "input": "# A\nx|\n\n# B",
+  "steps": [
+   {
+    "keys": "yaRG",
+    "caret": "# A\nx\n\n|# B"
+   }
+  ]
+ },
+ {
+  "name": "VimLineObjects '# A\\nx|' + 'vaRd'",
+  "input": "# A\nx|",
+  "steps": [
+   {
+    "keys": "vaRd",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |word b' + 'ysiw\"'",
+  "input": "a |word b",
+  "steps": [
+   {
+    "keys": "ysiw\"",
+    "caret": "a |\"word\" b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |word b' + 'ysiw('",
+  "input": "a |word b",
+  "steps": [
+   {
+    "keys": "ysiw(",
+    "caret": "a |( word ) b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |word b' + 'ysiw)'",
+  "input": "a |word b",
+  "steps": [
+   {
+    "keys": "ysiw)",
+    "caret": "a |(word) b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |word b' + 'ysiwb'",
+  "input": "a |word b",
+  "steps": [
+   {
+    "keys": "ysiwb",
+    "caret": "a |(word) b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |word b' + 'ysiw*'",
+  "input": "a |word b",
+  "steps": [
+   {
+    "keys": "ysiw*",
+    "caret": "a |*word* b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround '|word next' + \"ysw'\"",
+  "input": "|word next",
+  "steps": [
+   {
+    "keys": "ysw'",
+    "caret": "|'word' next"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround '- |item' + 'yss*'",
+  "input": "- |item",
+  "steps": [
+   {
+    "keys": "yss*",
+    "caret": "- |*item*"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |word' + 'ysiw\"u'",
+  "input": "a |word",
+  "steps": [
+   {
+    "keys": "ysiw\"u",
+    "caret": "a |word"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a |bc d' + 'vlS\"'",
+  "input": "a |bc d",
+  "steps": [
+   {
+    "keys": "vlS\"",
+    "caret": "a |\"bc\" d"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a \"w|ord\" b' + 'ds\"'",
+  "input": "a \"w|ord\" b",
+  "steps": [
+   {
+    "keys": "ds\"",
+    "caret": "a |word b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a ( w|ord ) b' + 'ds('",
+  "input": "a ( w|ord ) b",
+  "steps": [
+   {
+    "keys": "ds(",
+    "caret": "a |word b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a (w|ord) b' + 'ds)'",
+  "input": "a (w|ord) b",
+  "steps": [
+   {
+    "keys": "ds)",
+    "caret": "a |word b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a **w|ord** b' + 'ds*'",
+  "input": "a **w|ord** b",
+  "steps": [
+   {
+    "keys": "ds*",
+    "caret": "a *|word* b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a \"w|ord\" b' + 'dsXx'",
+  "input": "a \"w|ord\" b",
+  "steps": [
+   {
+    "keys": "dsXx",
+    "caret": "a \"w|rd\" b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a \"w|ord\" b' + 'cs\"\\''",
+  "input": "a \"w|ord\" b",
+  "steps": [
+   {
+    "keys": "cs\"'",
+    "caret": "a |'word' b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a (w|ord) b' + 'cs)]'",
+  "input": "a (w|ord) b",
+  "steps": [
+   {
+    "keys": "cs)]",
+    "caret": "a |[word] b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a ( w|ord ) b' + 'cs(*'",
+  "input": "a ( w|ord ) b",
+  "steps": [
+   {
+    "keys": "cs(*",
+    "caret": "a |*word* b"
+   }
+  ]
+ },
+ {
+  "name": "VimSurround 'a \"w|ord\" b' + 'ds\"u'",
+  "input": "a \"w|ord\" b",
+  "steps": [
+   {
+    "keys": "ds\"u",
+    "caret": "a \"w|ord\" b"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness 'a\\n|' + 'k'",
+  "input": "a\n|",
+  "steps": [
+   {
+    "keys": "k",
+    "caret": "|a\n"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness '|a\\n' + 'j'",
+  "input": "|a\n",
+  "steps": [
+   {
+    "keys": "j",
+    "caret": "a\n|"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness 'a\\n|' + 'dd'",
+  "input": "a\n|",
+  "steps": [
+   {
+    "keys": "dd",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness '|a\\n' + 'G'",
+  "input": "|a\n",
+  "steps": [
+   {
+    "keys": "G",
+    "caret": "a\n|"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness '|a\\n' + '$'",
+  "input": "|a\n",
+  "steps": [
+   {
+    "keys": "$",
+    "caret": "|a\n"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness '|😀a' + 'l'",
+  "input": "|😀a",
+  "steps": [
+   {
+    "keys": "l",
+    "caret": "😀|a"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness '😀|a' + 'h'",
+  "input": "😀|a",
+  "steps": [
+   {
+    "keys": "h",
+    "caret": "|😀a"
+   }
+  ]
+ },
+ {
+  "name": "VimRobustness '|😀a' + 'x'",
+  "input": "|😀a",
+  "steps": [
+   {
+    "keys": "x",
+    "caret": "|a"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|cat concat cat' + '*'",
+  "input": "|cat concat cat",
+  "steps": [
+   {
+    "keys": "*",
+    "caret": "cat concat |cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord 'c|at concat cat' + '*'",
+  "input": "c|at concat cat",
+  "steps": [
+   {
+    "keys": "*",
+    "caret": "cat concat |cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord 'cat concat |cat' + '#'",
+  "input": "cat concat |cat",
+  "steps": [
+   {
+    "keys": "#",
+    "caret": "|cat concat cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord 'cat concat c|at' + '#'",
+  "input": "cat concat c|at",
+  "steps": [
+   {
+    "keys": "#",
+    "caret": "|cat concat cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|cat concat cat' + '#'",
+  "input": "|cat concat cat",
+  "steps": [
+   {
+    "keys": "#",
+    "caret": "cat concat |cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|cat concat cat' + '*n'",
+  "input": "|cat concat cat",
+  "steps": [
+   {
+    "keys": "*n",
+    "caret": "|cat concat cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|cat concat cat' + '*N'",
+  "input": "|cat concat cat",
+  "steps": [
+   {
+    "keys": "*N",
+    "caret": "|cat concat cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|cat concat cat' + '#n'",
+  "input": "|cat concat cat",
+  "steps": [
+   {
+    "keys": "#n",
+    "caret": "|cat concat cat"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|글 글자 글' + '*'",
+  "input": "|글 글자 글",
+  "steps": [
+   {
+    "keys": "*",
+    "caret": "글 글자 |글"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord 'a| b' + '*'",
+  "input": "a| b",
+  "steps": [
+   {
+    "keys": "*",
+    "caret": "a| b"
+   }
+  ]
+ },
+ {
+  "name": "VimSearchWord '|only' + '*'",
+  "input": "|only",
+  "steps": [
+   {
+    "keys": "*",
+    "caret": "|only"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps 'a |b\\nc d' + 'majl`a'",
+  "input": "a |b\nc d",
+  "steps": [
+   {
+    "keys": "majl`a",
+    "caret": "a |b\nc d"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps 'a |b\\nc d' + \"maj'a\"",
+  "input": "a |b\nc d",
+  "steps": [
+   {
+    "keys": "maj'a",
+    "caret": "|a b\nc d"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '  a |b\\nc' + \"maj'a\"",
+  "input": "  a |b\nc",
+  "steps": [
+   {
+    "keys": "maj'a",
+    "caret": "  |a b\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a b c' + 'mb$d`b'",
+  "input": "|a b c",
+  "steps": [
+   {
+    "keys": "mb$d`b",
+    "caret": "|c"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc\\nd' + \"majjd'a\"",
+  "input": "|a\nb\nc\nd",
+  "steps": [
+   {
+    "keys": "majjd'a",
+    "caret": "|d"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a b c' + 'mb$y`bP'",
+  "input": "|a b c",
+  "steps": [
+   {
+    "keys": "mb$y`bP",
+    "caret": "a b| a b c"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|ab\\ncd' + 'jmaggOnew\\x1b`a'",
+  "input": "|ab\ncd",
+  "steps": [
+   {
+    "keys": "jmaggOnew\u001b`a",
+    "caret": "new\nab\n|cd"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a b' + 'madd`a'",
+  "input": "|a b",
+  "steps": [
+   {
+    "keys": "madd`a",
+    "caret": "|"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc\\nd' + 'G\\x1d'",
+  "input": "|a\nb\nc\nd",
+  "steps": [
+   {
+    "keys": "G\u001d",
+    "caret": "|a\nb\nc\nd"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc\\nd' + 'G\\x1d\\x1e'",
+  "input": "|a\nb\nc\nd",
+  "steps": [
+   {
+    "keys": "G\u001d\u001e",
+    "caret": "a\nb\nc\n|d"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc\\nd' + 'Ggg\\x1d'",
+  "input": "|a\nb\nc\nd",
+  "steps": [
+   {
+    "keys": "Ggg\u001d",
+    "caret": "a\nb\nc\n|d"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc\\nd' + 'Ggg\\x1d\\x1e'",
+  "input": "|a\nb\nc\nd",
+  "steps": [
+   {
+    "keys": "Ggg\u001d\u001e",
+    "caret": "|a\nb\nc\nd"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc\\nd' + 'jj\\x1d'",
+  "input": "|a\nb\nc\nd",
+  "steps": [
+   {
+    "keys": "jj\u001d",
+    "caret": "a\nb\n|c\nd"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a b\\n\\nc' + '}\\x1d'",
+  "input": "|a b\n\nc",
+  "steps": [
+   {
+    "keys": "}\u001d",
+    "caret": "|a b\n\nc"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb' + '\\x1d'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "\u001d",
+    "caret": "|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb' + '\\x1e'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "\u001e",
+    "caret": "|a\nb"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|x a x' + '*\\x1d'",
+  "input": "|x a x",
+  "steps": [
+   {
+    "keys": "*\u001d",
+    "caret": "|x a x"
+   }
+  ]
+ },
+ {
+  "name": "VimMarksAndJumps '|a\\nb\\nc' + 'mcG`c\\x1d'",
+  "input": "|a\nb\nc",
+  "steps": [
+   {
+    "keys": "mcG`c\u001d",
+    "caret": "a\nb\n|c"
+   }
+  ]
+ },
+ {
+  "name": "VimLinks '|a\\nb' + '\\r'",
+  "input": "|a\nb",
+  "steps": [
+   {
+    "keys": "\r",
+    "caret": "a\n|b"
+   }
+  ]
+ },
+ {
+  "name": "VimLinks '|- a\\n  b' + '\\r'",
+  "input": "|- a\n  b",
+  "steps": [
+   {
+    "keys": "\r",
+    "caret": "- a\n  |b"
+   }
+  ]
+ },
+ {
+  "name": "VimLinks '- [ ] a|' + '\\r'",
+  "input": "- [ ] a|",
+  "steps": [
+   {
+    "keys": "\r",
+    "caret": "- [x] |a"
+   }
+  ]
+ },
+ {
+  "name": "VimLinks '- [x] |a' + '\\r'",
+  "input": "- [x] |a",
+  "steps": [
+   {
+    "keys": "\r",
+    "caret": "- [ ] |a"
+   }
+  ]
+ },
+ {
+  "name": "VimLinks '```\\n- [ ] |a\\n```\\nb' + '\\r'",
+  "input": "```\n- [ ] |a\n```\nb",
+  "steps": [
+   {
+    "keys": "\r",
+    "caret": "```\n- [ ] a\n|```\nb"
+   }
+  ]
+ }
+]

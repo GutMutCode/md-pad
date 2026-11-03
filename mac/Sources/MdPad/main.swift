@@ -18,6 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         defer: false
     )
     let status = NSTextField(labelWithString: "")
+    // Vim의 : / ? 명령 줄. 상태 표시줄 자리에 열린다.
+    let commandLabel = NSTextField(labelWithString: ":")
+    let commandField = NSTextField()
+    lazy var commandRow = NSStackView(views: [commandLabel, commandField])
+    var commandPrompt: Character = ":"
     let layout = HidingLayoutManager()
     let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
     lazy var findBar = FindBar(self)
@@ -66,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         applyFontSize()
 
         editor = EditorBuffer(store: TextViewStore(view))
+        editor.display = self
         view.editor = editor
         layout.editor = editor
         editor.onHighlightChanged = { [unowned self] in applyHighlights() }
@@ -77,7 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         view.onVimChanged = { [unowned self] in updateStatus() }
         view.onOptionKey = { [unowned self] in handleOptionKey($0) }
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
-        preview.onLink = { [unowned self] in followLink($0) }
+        preview.onLink = { [unowned self] in
+            view.vim?.recordJump()
+            if let problem = linkProblem($0) { notice(problem) } else if !Links.isWebAddress($0) { window.makeFirstResponder(view) }
+        }
 
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
         scroll.documentView = view
@@ -94,15 +103,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         split.addArrangedSubview(scroll)
         split.addArrangedSubview(preview)
 
+        for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
+        commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        commandField.isBordered = false
+        commandField.drawsBackground = false
+        commandField.focusRingType = .none
+        commandField.delegate = self
+        commandRow.translatesAutoresizingMaskIntoConstraints = false
+        commandRow.isHidden = true
+
         let content = NSView()
         content.addSubview(split)
         content.addSubview(status)
+        content.addSubview(commandRow)
         content.addSubview(findBar)
         NSLayoutConstraint.activate([
             split.topAnchor.constraint(equalTo: content.topAnchor),
             split.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             split.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             preview.widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
+            commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            commandRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             findBar.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8),
             findBar.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
             status.topAnchor.constraint(equalTo: split.bottomAnchor, constant: 4),
@@ -175,12 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func setVim(_ on: Bool) {
         if on {
-            let vim = VimMode(editor)
-            vim.readClipboard = { NSPasteboard.general.string(forType: .string) }
-            vim.writeClipboard = {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString($0, forType: .string)
-            }
+            let vim = VimMode(editor, host: self)
+            vim.onChanged = { [unowned self] in updateStatus() }
             view.vim = vim
             vim.enterNormal()
         } else {
@@ -211,8 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             status.stringValue = ""
             return
         }
-        let mode = vim.state == .insert ? "-- INSERT --" : "-- NORMAL --"
-        status.stringValue = [mode, vim.pending.replacingOccurrences(of: " ", with: "Space "), vim.message]
+        status.stringValue = ["-- \(vim.modeLabel) --", vim.pendingKeys, vim.message]
             .filter { !$0.isEmpty }
             .joined(separator: "   ")
     }
@@ -256,6 +273,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     // 커서가 움직일 때만 따라간다. 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
     func textViewDidChangeSelection(_ notification: Notification) {
+        // 마우스로 옮긴 커서나 고른 글을 Vim이 따라간다.
+        if let vim = view.vim, !view.isProcessingKey { vim.syncFromEditor() }
         followCaret()
     }
 
@@ -288,37 +307,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         preview.follow(line: Double(line) + along, lines: Double(spans.count), height: height)
     }
 
-    // 미리보기에서 누른 링크. 웹 주소는 기본 브라우저로, 파일은 이 창에서, #제목은 그 제목으로 간다.
-    func followLink(_ target: String) {
+    // 링크를 따라간다. 웹 주소는 기본 브라우저로, 파일은 이 창에서, #제목은 그 제목으로 간다. 따라가지 못한 이유를 돌려준다.
+    func linkProblem(_ target: String) -> String? {
         if Links.isWebAddress(target) {
             if let url = URL(string: target) { NSWorkspace.shared.open(url) }
-            return
+            return nil
         }
 
         let (file, anchor) = Links.splitTarget(target)
         if !file.isEmpty {
-            guard let path else {
-                notice("문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다.")
-                return
-            }
+            guard let path else { return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다." }
             let folder = path.deletingLastPathComponent()
             guard let found = Links.resolveFile(file, documentFolder: folder, projectRoot: Links.projectRoot(folder)) else {
-                notice("파일을 찾을 수 없습니다: \(file)")
-                return
+                return "파일을 찾을 수 없습니다: \(file)"
             }
-            guard confirmDiscard() else { return }
-            open(found)
+            if let problem = openPath(found.path) { return problem }
         }
         if let anchor, !anchor.isEmpty {
             let text = editor.text
-            guard let line = Links.headingLine(text, anchor: anchor) else {
-                notice("제목을 찾을 수 없습니다: \(anchor)")
-                return
-            }
-            editor.folds.reveal(Outline.lineSpans(text)[line].start)
-            editor.select(Outline.lineSpans(text)[line].start)
+            guard let line = Links.headingLine(text, anchor: anchor) else { return "제목을 찾을 수 없습니다: \(anchor)" }
+            goTo(Outline.lineSpans(text)[line].start, record: false)
         }
-        window.makeFirstResponder(view)
+        return nil
+    }
+
+    // 문서의 한 곳으로 간다. 접혀 있으면 펴고, Vim이면 Ctrl+O로 돌아올 수 있다.
+    func goTo(_ index: Int, record: Bool = true) {
+        if let vim = view.vim {
+            vim.jumpTo(index, record: record)
+            return
+        }
+        editor.folds.reveal(index)
+        editor.select(index)
+        editor.scrollIntoView(index)
     }
 
     // 상태 표시줄에 잠시 알린다.

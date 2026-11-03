@@ -148,6 +148,19 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
     func beginChange() {}
     func endChange() {}
 
+    var canUndo: Bool { view.undoManager?.canUndo ?? false }
+    var canRedo: Bool { view.undoManager?.canRedo ?? false }
+
+    func sealUndo() {
+        view.breakUndoCoalescing()
+    }
+
+    func load(_ text: String) {
+        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: view.typingAttributes))
+        view.undoManager?.removeAllActions()
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+    }
+
     func undo() -> Bool {
         guard let manager = view.undoManager, manager.canUndo else { return false }
         manager.undo()
@@ -175,29 +188,45 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
 
 // 키보드의 물리 키를 영문 배열의 글자로 바꾼다. 한글 입력 상태에서도 Vim 명령이 그대로 동작하는 이유다.
 enum PhysicalKeys {
+    // Normal·Visual 모드의 키. Ctrl 조합은 따로 받는다.
     static func character(_ event: NSEvent) -> Character? {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         switch Int(event.keyCode) {
         case kVK_Escape: return VimMode.escape
-        case kVK_Return, kVK_ANSI_KeypadEnter: return "\r"
-        case kVK_Tab: return flags.contains(.shift) ? VimMode.backTab : "\t"
+        case kVK_Return, kVK_ANSI_KeypadEnter: return VimMode.enter
+        case kVK_Tab: return flags.contains(.shift) ? VimMode.backTab : VimMode.tab
         case kVK_LeftArrow, kVK_Delete: return "h"
         case kVK_DownArrow: return "j"
         case kVK_UpArrow: return "k"
         case kVK_RightArrow: return "l"
         case kVK_ForwardDelete: return "x"
+        case kVK_Home: return "0"
+        case kVK_End: return "$"
+        case kVK_PageDown: return VimMode.pageDown
+        case kVK_PageUp: return VimMode.pageUp
         default: break
         }
 
         guard let c = translate(event.keyCode, shift: flags.contains(.shift)) else { return nil }
-        if flags.contains(.control) {
-            switch c {
-            case "r": return VimMode.ctrlR
-            case "[": return VimMode.escape
-            default: return nil
-            }
-        }
         return flags.contains(.capsLock) && c.isLetter ? Character(c.isUppercase ? c.lowercased() : c.uppercased()) : c
+    }
+
+    // Normal·Visual 모드의 Ctrl 조합. Vim이 쓰지 않는 조합이면 nil이다.
+    static func control(_ event: NSEvent, vim: VimMode) -> Character? {
+        let flags = event.modifierFlags.intersection([.control, .shift, .option, .command])
+        guard let c = translate(event.keyCode, shift: false) else { return nil }
+        switch c {
+        case "r": return VimMode.ctrlR
+        case "w": return VimMode.ctrlW
+        case "o" where !vim.isVisual && flags == .control: return VimMode.ctrlO
+        case "i" where !vim.isVisual && flags == .control: return VimMode.ctrlI
+        case "h" where vim.waitingFor == "Ctrl+W": return "h"
+        case "l" where vim.waitingFor == "Ctrl+W": return "l"
+        case "d": return VimMode.ctrlD
+        case "u": return VimMode.ctrlU
+        case "[": return VimMode.escape
+        default: return nil
+        }
     }
 
     static func translate(_ keyCode: UInt16, shift: Bool) -> Character? {
@@ -233,6 +262,8 @@ final class EditorView: NSTextView {
     var editor: EditorBuffer!
     var vim: VimMode?
     var onVimChanged: (() -> Void)?
+    // Vim이 키를 처리하는 동안 바뀌는 선택은 Vim이 직접 정한 것이다.
+    var isProcessingKey = false
     // Option 조합의 구조 편집 키. 처리했으면 true. Option+글자는 특수 문자가 되므로 메뉴보다 먼저 물리 키로 받는다.
     var onOptionKey: ((NSEvent) -> Bool)?
 
@@ -261,14 +292,22 @@ final class EditorView: NSTextView {
             return
         }
 
+        isProcessingKey = true
+        defer { isProcessingKey = false }
+
         if vim.state == .insert {
-            let isCtrlBracket = flags.contains(.control) && PhysicalKeys.translate(event.keyCode, shift: false) == "["
-            if event.keyCode == UInt16(kVK_Escape) || isCtrlBracket { stopInsert() } else { super.keyDown(with: event) }
+            let ctrl = flags.contains(.control)
+            let key = PhysicalKeys.translate(event.keyCode, shift: false)
+            // 평소 Ctrl+W는 문서를 닫지만, Insert에서는 Vim에 익은 손이 눌러도 아무 일이 없게 한다.
+            if ctrl && key == "w" { return }
+            if event.keyCode == UInt16(kVK_Escape) || (ctrl && key == "[") { stopInsert() } else { super.keyDown(with: event) }
+            onVimChanged?()
             return
         }
 
         // Normal 모드의 키는 입력기에 넘기지 않는다.
-        if !flags.contains(.option), let c = PhysicalKeys.character(event) { vim.process(c) }
+        let c = flags.contains(.control) ? PhysicalKeys.control(event, vim: vim) : PhysicalKeys.character(event)
+        if let c { vim.process(c) }
         needsDisplay = true
         onVimChanged?()
     }

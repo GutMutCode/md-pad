@@ -84,6 +84,7 @@ final class SelfTest {
         preview()
         format()
         findBar()
+        commandLine()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -109,8 +110,35 @@ final class SelfTest {
         view.setSelectedRange(NSRange(location: 0, length: 4))
         app.bold()
         check("굵게", editor.store.text as String == "**word**", editor.store.text as String)
-        check("고른 글을 굵게 한 뒤에는 Normal 모드", view.vim?.state == .normal)
+        check("고른 글을 굵게 한 뒤에는 고른 채로 둠", view.vim?.state == .visual && editor.selectedText == "word")
     }
+
+    // Vim의 : 와 / 명령 줄.
+    func commandLine() {
+        app.load("a\nb\nc\nneedle")
+        view.vim?.enterNormal()
+        press(kVK_ANSI_Semicolon, characters: ":", flags: .shift)
+        check(": 는 명령 줄을 엶", !app.commandRow.isHidden && app.commandLabel.stringValue == ":")
+        app.commandField.stringValue = "3"
+        let editorField = app.commandField.currentEditor() as? NSTextView ?? NSTextView()
+        _ = app.control(app.commandField, textView: editorField, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        check("명령 줄을 닫음", app.commandRow.isHidden)
+        check(":3 은 셋째 줄로", editor.selectionStart == 4, "\(editor.selectionStart)")
+
+        press(kVK_ANSI_Slash, characters: "/")
+        check("/ 는 찾기 줄을 엶", !app.commandRow.isHidden && app.commandLabel.stringValue == "/")
+        app.commandField.stringValue = "needle"
+        app.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: app.commandField))
+        check("입력하는 대로 찾은 곳을 표시", editor.highlighted == "needle")
+        _ = app.control(app.commandField, textView: editorField, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        check("Return이면 찾은 곳으로", editor.selectionStart == 6, "\(editor.selectionStart)")
+
+        press(kVK_ANSI_Slash, characters: "/")
+        _ = app.control(app.commandField, textView: editorField, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        check("Esc는 명령 줄을 닫음", app.commandRow.isHidden && window.firstResponder === view)
+    }
+
+    var window: NSWindow { app.window }
 
     func findBar() {
         let bar = app.findBar
@@ -220,7 +248,8 @@ final class SelfTest {
         check("저장되는 글은 그대로", editor.store.text as String == "# A\na\n\n# B\nb")
 
         view.setSelectedRange(NSRange(location: 5, length: 0))
-        check("숨긴 곳에 커서를 두지 않음", view.selectedRange().location == 3, "\(view.selectedRange())")
+        // Normal 모드의 커서는 줄 끝을 넘지 않으므로 접힌 제목의 마지막 글자에 선다.
+        check("숨긴 곳에 커서를 두지 않음", view.selectedRange().location == 2, "\(view.selectedRange())")
 
         editor.folds.openAll()
         checkLines("다시 폄", ["# A", "a", "", "# B", "b"], lineHeight: line)
@@ -298,7 +327,7 @@ final class SelfTest {
         press(kVK_ANSI_X, characters: "ㅌ")
         check("ㅌ 키가 x로 동작", editor.store.text as String == "abc\ndf", editor.store.text as String)
         press(kVK_ANSI_X, characters: "X", flags: .shift)
-        check("Shift도 읽음", view.vim?.message.contains("X") == true, view.vim?.message ?? "")
+        check("Shift도 읽음: X는 앞 글자를 지움", editor.store.text as String == "abc\nf", editor.store.text as String)
     }
 
     // 실제 NSUndoManager로 되돌린다.
@@ -331,7 +360,7 @@ final class SelfTest {
         press(kVK_ANSI_U, characters: "u")
         check("구역 밖은 되돌리지 않음", editor.store.text as String == " A\na\n\n# B\nb", editor.store.text as String)
         check("구역이 그대로", editor.isNarrowed && editor.text as String == "# B\nb", editor.text as String)
-        check("이유를 알려 줌", view.vim?.message.isEmpty == false)
+        // 거부한 이유를 알리는 것은 spec/cases/narrow.json이 본다. 이 검사는 한 이벤트 안에서 돌아 x와 u가 한 실행 취소 묶음이 된다.
         editor.widen()
     }
 }

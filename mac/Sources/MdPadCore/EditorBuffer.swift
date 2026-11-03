@@ -11,12 +11,22 @@ public protocol TextStore: AnyObject {
     func endChange()
     func undo() -> Bool
     func redo() -> Bool
+    var canUndo: Bool { get }
+    var canRedo: Bool { get }
+    // 이어서 친 글을 한 번에 되돌리는 묶음을 끝낸다.
+    func sealUndo()
+    // 글을 통째로 바꾼다. 실행 취소 기록은 지운다.
+    func load(_ text: String)
 }
 
 // 편집 명령이 보는 글. 평소에는 문서 전체이고, 구역만 보기 중에는 그 구역이 문서 전체인 것처럼 보인다.
 public final class EditorBuffer {
-    public let store: TextStore
+    public private(set) var current: DocumentState
+    public var store: TextStore { current.store }
     public private(set) var narrow: Span?
+    public weak var display: DisplayLines?
+    // 다른 문서가 올라왔을 때. 앱은 보여 주는 글을 바꾼다.
+    public var onSwitch: ((DocumentState) -> Void)?
     public private(set) lazy var folds = Folds(self)
     // 접힘이나 구역이 바뀌어 화면을 다시 그려야 할 때.
     public var onVisibilityChanged: (() -> Void)?
@@ -26,19 +36,86 @@ public final class EditorBuffer {
     public private(set) var highlight: (query: String, wholeWord: Bool, current: Int)?
     var watch: ((Int, Int) -> Void)?
 
-    public init(store: TextStore) {
-        self.store = store
-        store.onChange = { [unowned self] offset, removed, inserted in
+    public convenience init(store: TextStore) {
+        self.init(document: DocumentState(store: store))
+    }
+
+    public init(document: DocumentState) {
+        current = document
+        bind(document)
+    }
+
+    func bind(_ document: DocumentState) {
+        document.store.onChange = { [unowned self, unowned document] offset, removed, inserted in
+            guard document === current else { return }
             watch?(offset, removed)
-            if let current = narrow {
+            if let range = narrow {
                 // 구역 끝에 쓴 글은 구역에 들어간다.
                 narrow = (
-                    EditorBuffer.moved(current.start, offset, removed, inserted, afterInsertion: false),
-                    EditorBuffer.moved(current.end, offset, removed, inserted, afterInsertion: true)
+                    EditorBuffer.moved(range.start, offset, removed, inserted, afterInsertion: false),
+                    EditorBuffer.moved(range.end, offset, removed, inserted, afterInsertion: true)
                 )
             }
+            document.moveAnchors(offset, removed, inserted)
             folds.documentChanged(offset, removed, inserted)
         }
+    }
+
+    // 다른 문서를 올린다. 지금 문서의 커서, 접힘, 구역은 그 문서에 남겨 두고, 올린 문서의 것을 되살린다.
+    public func switchTo(_ next: DocumentState) {
+        if next === current { return }
+        current.caret = store.selection.location
+        current.closedFolds = folds.folds
+        current.narrowRange = narrow
+
+        current = next
+        bind(next)
+        folds.folds = next.closedFolds
+        narrow = next.narrowRange
+        onSwitch?(next)
+        store.selection = NSRange(location: min(next.caret, store.text.length), length: 0)
+        onVisibilityChanged?()
+    }
+
+    public var canUndo: Bool { store.canUndo }
+    public var canRedo: Bool { store.canRedo }
+    public func sealUndo() { store.sealUndo() }
+
+    public func scrollIntoView(_ index: Int) {
+        display?.scrollIntoView(index + base)
+    }
+
+    // 화면에 들어가는 줄 수.
+    public func viewLines() -> Int {
+        max(2, display?.viewLines() ?? 20)
+    }
+
+    // 줄바꿈된 긴 문장을 화면 줄 단위로 움직인다. 화면이 없으면 글의 줄로 움직인다.
+    public func moveDisplayLines(_ index: Int, _ delta: Int) -> Int {
+        if let display { return min(max(display.moveDisplayLines(index + base, delta) - base, 0), text.length) }
+        let all = text
+        let spans = Outline.lineSpans(all)
+        let (line, column) = Outline.locate(all, index)
+        let target = spans[min(max(line + delta, 0), spans.count - 1)]
+        return target.start + min(column, target.end - target.start)
+    }
+
+    public var selectedText: String {
+        text.substring(with: NSRange(location: selectionStart, length: min(selectionLength, text.length - selectionStart)))
+    }
+
+    // 문서를 통째로 바꾼다. 실행 취소 기록에는 남지 않는다.
+    public func load(_ text: String) {
+        showEverything()
+        current.marks.removeAll()
+        store.load(text)
+        select(0)
+    }
+
+    // 화면 오류에서 벗어날 때도 쓴다. 문서는 그대로다.
+    public func showEverything() {
+        widen()
+        folds.openAll()
     }
 
     public var isNarrowed: Bool { narrow != nil }
@@ -157,6 +234,18 @@ public final class MemoryStore: TextStore {
     }
 
     public var text: NSString { storage }
+    public var canUndo: Bool { !undoStack.isEmpty }
+    public var canRedo: Bool { !redoStack.isEmpty }
+    public func sealUndo() {}
+
+    public func load(_ text: String) {
+        let old = storage.length
+        storage.setString(text)
+        undoStack = []
+        redoStack = []
+        selection = NSRange(location: 0, length: 0)
+        onChange?(0, old, storage.length)
+    }
 
     public func replace(_ range: NSRange, with value: String) {
         let edit = Edit(offset: range.location, old: storage.substring(with: range), new: value)
