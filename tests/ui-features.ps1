@@ -1,4 +1,4 @@
-# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys and the preview following the caret.
+# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, the preview following the caret and turning the preview off.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>]
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
@@ -602,7 +602,7 @@ try {
   [void](Wait-Until { Find-ByName $app.Win 'goother' } 15)
   $pattern = $app.Win.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
   Set-Vim $app $false
-  Invoke-MenuItem $app 2 8
+  Invoke-MenuItem $app 2 9
   Start-Sleep -Milliseconds 600
   Check 'the View menu turns zen on' (-not (Exists $app 'MainMenu')) ''
   Send-Keys $app @(0x11, 0x46)
@@ -1305,6 +1305,41 @@ try {
   Check 'the narrowed preview stays at the caret' (Wait-InPreview $app 'PARTEND') ''
   Type-Keys $app 'gg'
   Check 'the top of a narrowed section is the top of the preview' (Wait-InPreview $app 'PARTTWO') ''
+  Close-Saying $app '7'
+
+  # 13. The preview turns off to widen the writing pane, stays off through zen mode and the next start, and catches up when it comes back.
+  function Preview-Shown($app) {
+    $pane = Find-ById $app.Win 'Preview'
+    [bool]($pane -and -not $pane.Current.IsOffscreen -and $pane.Current.BoundingRectangle.Width -gt 0)
+  }
+  function Editor-Width($app) { (Get-Editor $app).Current.BoundingRectangle.Width }
+  $app = Open-Vim $story
+  Check 'the preview is on at first' (Preview-Shown $app) ''
+  $wide = Editor-Width $app
+  Type-Keys $app ' mp'
+  Check 'Space m p turns the preview off' ([bool](Wait-Until { -not (Preview-Shown $app) } 3)) ''
+  Check 'the writing pane takes its room' ((Editor-Width $app) -gt $wide * 1.5) "$wide -> $(Editor-Width $app)"
+  Type-Keys $app 'GoHIDDENMARK'
+  Key $app @(0x1B)
+  Type-Keys $app ' tp'
+  Check 'Space t p turns it back on' ([bool](Wait-Until { Preview-Shown $app } 3)) ''
+  Check 'text written while it was off shows up' (Wait-InPreview $app 'HIDDENMARK') ''
+  Check 'the writing pane goes back to its width' ([Math]::Abs((Editor-Width $app) - $wide) -lt 2) "$wide -> $(Editor-Width $app)"
+
+  Send-Keys $app @(0x11, 0x10, 0x56)
+  Check 'Ctrl+Shift+V turns it off' ([bool](Wait-Until { -not (Preview-Shown $app) } 3)) ''
+  Type-Keys $app ' tz'
+  Start-Sleep -Milliseconds 500
+  Type-Keys $app ' tz'
+  Start-Sleep -Milliseconds 500
+  Check 'leaving zen mode keeps it off' (-not (Preview-Shown $app)) ''
+  Close-Saying $app '7'
+
+  $app = Open-Vim $story
+  Check 'it is still off on the next start' (-not (Preview-Shown $app)) ''
+  Send-Keys $app @(0x11, 0x10, 0x56)
+  Check 'Ctrl+Shift+V turns it on again' ([bool](Wait-Until { Preview-Shown $app } 3)) ''
+  Check 'it draws the document it skipped at start' (Wait-InPreview $app 'FIRSTMARK') ''
   Close-Saying $app '7'
 }
 catch {
