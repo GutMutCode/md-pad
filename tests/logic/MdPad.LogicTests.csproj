@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="Markdig" Version="1.5.1" />
+    <Compile Include="..\..\AutoPairs.cs" Link="AutoPairs.cs" />
     <Compile Include="..\..\Documents.cs" Link="Documents.cs" />
     <Compile Include="..\..\EditorBuffer.cs" Link="EditorBuffer.cs" />
     <Compile Include="..\..\FileSidebar.cs" Link="FileSidebar.cs" />

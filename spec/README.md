@@ -42,6 +42,8 @@ Windows 앱(C#)과 macOS 앱(Swift)은 코드를 공유하지 않습니다. 대�
 
 `functions/*.json`은 함수 하나의 입력(`args`)과 결과(`expect`)입니다. `null`은 "없음"입니다.
 
+`typing/pairs.json`은 짝 글자 사례입니다. `input`과 `expected`는 커서를 `|`로, 고른 글을 `«글»`로 표시합니다. `typed`의 글자를 하나씩 치고, `\b`는 Backspace, `\n`은 Enter입니다. 짝 글자 규칙이 고치지 않는 글자는 평소처럼 들어갑니다. Vim의 `.`이 되풀이할 닫는 글자는 `functions/pairs.json`의 `pendingClosers`입니다.
+
 `preview/render.json`은 미리보기가 마크다운(`markdown`)을 그린 HTML(`html`)입니다. 두 앱은 같은 글을 같은 모양으로 그려야 하므로 `data-line`까지 글자 하나하나 같아야 합니다. 줄바꿈 문자(`\r`)와 앞뒤 공백만 맞추고 비교합니다. 그리지 않는 문법(`^위첨자^` 등)도 글 그대로 나온다는 사례로 둡니다. 결과는 Windows의 Markdig이 기준이고, macOS의 markdown-it을 그에 맞춥니다.
 
 ## 실행
@@ -58,4 +60,4 @@ swift run --package-path mac MdPadChecks
 cd mac/Preview && npm test
 ```
 
-사례는 `tests/logic/Program.cs`에서 옮겼습니다. `commands/emphasis.json`만은 Windows 테스트가 없어 `EmphasisToggle.cs`의 동작을 읽고 썼습니다. Windows 로직 테스트는 `preview/render.json`만 읽고, 나머지 파일은 아직 읽지 않습니다.
+사례는 `tests/logic/Program.cs`에서 옮겼습니다. `commands/emphasis.json`만은 Windows 테스트가 없어 `EmphasisToggle.cs`의 동작을 읽고 썼습니다. Windows 로직 테스트는 `preview/render.json`, `typing/pairs.json`, `functions/pairs.json`만 읽고, 나머지 파일은 아직 읽지 않습니다. 짝 글자 사례는 Windows 앱의 편집기에 글자를 실제로 넣어 확인합니다.

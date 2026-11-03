@@ -116,6 +116,8 @@ sealed partial class VimMode
     readonly List<char> _keys = [];
     List<char>? _lastChange;
     string _lastInserted = "";
+    // 되풀이한 뒤 커서를 둘 곳. 짝 글자가 붙여 둔 닫는 글자는 그 뒤에 있다.
+    int _lastInsertedCaret;
     int _insertStart;
     bool _replaying;
 
@@ -2345,6 +2347,7 @@ sealed partial class VimMode
 
         var keys = _lastChange;
         var inserted = _lastInserted;
+        var caretAt = _lastInsertedCaret;
         ResetCommand();
         _replaying = true;
         for (var n = 0; n < count; n++)
@@ -2354,7 +2357,7 @@ sealed partial class VimMode
 
             var at = _editor.SelectionStart;
             ReplaceRange(at, at, inserted);
-            _editor.Select(at + inserted.Length, 0);
+            _editor.Select(at + caretAt, 0);
             Process(EscapeKey);
         }
         _replaying = false;
@@ -2366,6 +2369,7 @@ sealed partial class VimMode
 
         _lastChange = [.. _keys];
         _lastInserted = "";
+        _lastInsertedCaret = 0;
     }
 
     void StartInsert(int index)
@@ -2382,7 +2386,9 @@ sealed partial class VimMode
         if (!_replaying && _keys.Count > 0)
         {
             _lastChange = [.. _keys];
-            _lastInserted = caret >= _insertStart ? Text[_insertStart..caret] : "";
+            var typed = caret >= _insertStart ? Text[_insertStart..caret] : "";
+            _lastInserted = typed + AutoPairs.PendingClosers(typed, Text[caret..]);
+            _lastInsertedCaret = typed.Length;
         }
 
         State = VimState.Normal;

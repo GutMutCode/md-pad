@@ -351,6 +351,35 @@ final class EditorView: NSTextView {
         if let fold = editor.folds.around(editor.selectionStart) { editor.select(fold.start) }
     }
 
+    // 짝 글자(AutoPairs). 입력기가 글자를 조합하는 중에는 하지 않는다. Vim의 Normal 모드 키는 여기까지 오지 않는다.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        let typed = Array(((string as? NSAttributedString)?.string ?? string as? String ?? "").utf16)
+        if replacementRange.location == NSNotFound, typed.count == 1, typePair(typed[0]) { return }
+        super.insertText(string, replacementRange: replacementRange)
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        if typePair(10) { return }
+        super.insertNewline(sender)
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        if !hasMarkedText(), applyPair(AutoPairs.backspace(editor.text, editor.selectionStart, editor.selectionLength)) { return }
+        super.deleteBackward(sender)
+    }
+
+    func typePair(_ c: unichar) -> Bool {
+        guard !hasMarkedText(), AutoPairs.handles(c) else { return false }
+        return applyPair(AutoPairs.type(editor.text, editor.selectionStart, editor.selectionLength, c))
+    }
+
+    func applyPair(_ edit: AutoPairs.Edit?) -> Bool {
+        guard let edit else { return false }
+        editor.replace(edit.start, edit.length, edit.text)
+        editor.select(edit.caret, edit.selected)
+        return true
+    }
+
     // 구역 밖은 고칠 수 없다.
     override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
         if let narrow = editor?.narrow, range.location < narrow.start || NSMaxRange(range) > narrow.end { return false }

@@ -1,0 +1,12 @@
+[
+  { "name": "열린 괄호의 닫는 글자도 되풀이함", "function": "pendingClosers", "args": ["(ab", ") x"], "expect": ")" },
+  { "name": "닫는 글자를 지웠으면 되풀이하지 않음", "function": "pendingClosers", "args": ["(ab", " x"], "expect": "" },
+  { "name": "안쪽 짝부터 닫음", "function": "pendingClosers", "args": ["(a[b", "]) x"], "expect": "])" },
+  { "name": "닫은 괄호는 되풀이하지 않음", "function": "pendingClosers", "args": ["(a)", ")"], "expect": "" },
+  { "name": "열린 따옴표", "function": "pendingClosers", "args": ["\"말", "\""], "expect": "\"" },
+  { "name": "단어 속의 작은따옴표는 짝이 아님", "function": "pendingClosers", "args": ["it's", "'"], "expect": "" },
+  { "name": "열린 굵게", "function": "pendingClosers", "args": ["**굵게", "**"], "expect": "**" },
+  { "name": "목록 기호는 짝이 아님", "function": "pendingClosers", "args": ["* 항목", "*"], "expect": "" },
+  { "name": "열린 코드 블록", "function": "pendingClosers", "args": ["```", "```"], "expect": "```" },
+  { "name": "열린 주석", "function": "pendingClosers", "args": ["<!--", "-->"], "expect": "-->" }
+]

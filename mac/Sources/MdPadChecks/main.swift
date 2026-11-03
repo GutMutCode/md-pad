@@ -144,6 +144,7 @@ func call(_ function: String, _ args: [Any]) -> Any? {
     case "slug": return Links.slug(text)
     case "headingText": return Links.headingText(text)
     case "findAll": return TextSearch.findAll(text as NSString, args[1] as! String, wholeWord: args[2] as! Bool)
+    case "pendingClosers": return AutoPairs.pendingClosers(text, args[1] as! String)
     case "searchNext":
         let found = TextSearch.next(text as NSString, args[1] as! String, from: args[2] as! Int, forward: args[3] as! Bool)
         return [found.index, found.wrapped]
@@ -235,6 +236,43 @@ func command(_ name: String, _ args: [Any], _ editor: EditorBuffer) -> Bool? {
     return nil
 }
 
+// 짝 글자 사례. 글자를 차례로 친다. \b는 Backspace다. 짝 글자 규칙이 고치지 않는 글자는 평소처럼 넣고 지운다.
+func runTyping(_ file: URL) throws {
+    let items = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    for item in items {
+        let (editor, _) = makeEditor(item["input"] as! String)
+        for c in (item["typed"] as! String).utf16 {
+            let start = editor.selectionStart
+            let length = editor.selectionLength
+            let edit = c == 8
+                ? AutoPairs.backspace(editor.text, start, length)
+                : AutoPairs.type(editor.text, start, length, c)
+            if let edit {
+                editor.replace(edit.start, edit.length, edit.text)
+                editor.select(edit.caret, edit.selected)
+            } else if c == 8 {
+                let from = length > 0 ? start : max(start - 1, 0)
+                editor.replace(from, length > 0 ? length : start - from, "")
+                editor.select(from)
+            } else {
+                editor.replace(start, length, String(utf16CodeUnits: [c], count: 1))
+                editor.select(start + 1)
+            }
+        }
+
+        let start = editor.selectionStart
+        let length = editor.selectionLength
+        var result = marked(editor, start)
+        if length > 0 {
+            let selection = NSMutableString(string: editor.text as String)
+            selection.insert("»", at: start + length)
+            selection.insert("«", at: start)
+            result = selection as String
+        }
+        check("pairs: \(item["name"] as! String)", result, item["expected"] as! String)
+    }
+}
+
 func runCommands(_ file: URL) throws {
     let items = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
     for item in items {
@@ -283,6 +321,7 @@ for file in caseFiles {
 }
 for file in try jsonFiles("functions") { try runFunctions(file) }
 for file in try jsonFiles("commands") { try runCommands(file) }
+for file in try jsonFiles("typing") { try runTyping(file) }
 try checkResolve()
 runVimChecks()
 runFinderChecks()

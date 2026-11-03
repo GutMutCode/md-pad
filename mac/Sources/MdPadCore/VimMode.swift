@@ -79,6 +79,8 @@ public final class VimMode {
     var keys: [Character] = []
     var lastChange: [Character]?
     var lastInserted = ""
+    // 되풀이한 뒤 커서를 둘 곳. 짝 글자가 붙여 둔 닫는 글자는 그 뒤에 있다.
+    var lastInsertedCaret = 0
     var insertStart = 0
     var replaying = false
 
@@ -1943,6 +1945,7 @@ public final class VimMode {
         guard let repeated = lastChange else { return }
 
         let inserted = lastInserted
+        let caretAt = lastInsertedCaret
         resetCommand()
         replaying = true
         for _ in 0..<count {
@@ -1951,7 +1954,7 @@ public final class VimMode {
 
             let at = editor.selectionStart
             replaceRange(at, at, inserted)
-            editor.select(at + (inserted as NSString).length)
+            editor.select(at + caretAt)
             process(VimMode.escape)
         }
         replaying = false
@@ -1962,6 +1965,7 @@ public final class VimMode {
 
         lastChange = keys
         lastInserted = ""
+        lastInsertedCaret = 0
     }
 
     func startInsert(_ index: Int) {
@@ -1975,7 +1979,9 @@ public final class VimMode {
         let caret = editor.selectionStart + editor.selectionLength
         if !replaying && !keys.isEmpty {
             lastChange = keys
-            lastInserted = caret >= insertStart ? substring(insertStart, caret) : ""
+            let typed = caret >= insertStart ? substring(insertStart, caret) : ""
+            lastInserted = typed + AutoPairs.pendingClosers(typed, substring(caret, text.length))
+            lastInsertedCaret = (typed as NSString).length
         }
 
         state = .normal

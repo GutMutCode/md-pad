@@ -1,0 +1,70 @@
+[
+  { "name": "여는 괄호를 치면 닫는 괄호를 붙임", "input": "|", "typed": "(", "expected": "(|)" },
+  { "name": "대괄호와 중괄호도 닫음", "input": "|", "typed": "[{", "expected": "[{|}]" },
+  { "name": "단어 앞에서는 닫지 않음", "input": "|word", "typed": "(", "expected": "(|word" },
+  { "name": "한글 앞에서는 닫지 않음", "input": "|한글", "typed": "(", "expected": "(|한글" },
+  { "name": "같은 괄호 앞에서는 닫지 않음", "input": "|(a)", "typed": "(", "expected": "(|(a)" },
+  { "name": "단어 뒤의 괄호는 닫음", "input": "f|", "typed": "(", "expected": "f(|)" },
+  { "name": "이모티콘의 괄호는 닫지 않음", "input": "웃음 :|", "typed": "(", "expected": "웃음 :(|" },
+  { "name": "코가 있는 이모티콘도", "input": ":-|", "typed": "(", "expected": ":-(|" },
+  { "name": "닫는 괄호를 치면 건너뜀", "input": "|", "typed": "(a)", "expected": "(a)|" },
+  { "name": "겹친 괄호를 차례로 건너뜀", "input": "|", "typed": "((a))", "expected": "((a))|" },
+  { "name": "열린 괄호가 없으면 닫는 괄호를 넣음", "input": "a|)", "typed": ")", "expected": "a)|)" },
+
+  { "name": "따옴표를 닫음", "input": "|", "typed": "\"", "expected": "\"|\"" },
+  { "name": "따옴표 안의 글을 치고 다시 치면 건너뜀", "input": "|", "typed": "\"안녕\"", "expected": "\"안녕\"|" },
+  { "name": "단어 속의 작은따옴표는 닫지 않음", "input": "|", "typed": "it's", "expected": "it's|" },
+  { "name": "한글 뒤의 작은따옴표는 닫지 않음", "input": "말|", "typed": "'", "expected": "말'|" },
+  { "name": "단어 앞의 따옴표는 닫지 않음", "input": "|말", "typed": "\"", "expected": "\"|말" },
+  { "name": "따옴표 앞에서 여는 따옴표는 하나만", "input": "|\"a\"", "typed": "\"", "expected": "\"|\"a\"" },
+  { "name": "빈 따옴표에서 다시 치면 건너뜀", "input": "|", "typed": "\"\"", "expected": "\"\"|" },
+
+  { "name": "백틱을 닫음", "input": "|", "typed": "`", "expected": "`|`" },
+  { "name": "백틱 안에서 다시 치면 건너뜀", "input": "|", "typed": "`a`", "expected": "`a`|" },
+  { "name": "단어 앞의 백틱은 닫지 않음", "input": "|a", "typed": "`", "expected": "`|a" },
+  { "name": "백틱 세 개는 코드 블록으로 닫음", "input": "|", "typed": "```", "expected": "```|```" },
+  { "name": "빈 코드 블록 안의 Enter", "input": "```|```", "typed": "\n", "expected": "```\n|\n```" },
+
+  { "name": "줄 맨 앞에서도 *를 닫음", "input": "|", "typed": "*", "expected": "*|*" },
+  { "name": "* 뒤의 Space는 목록 기호", "input": "|", "typed": "* 할 일", "expected": "* 할 일|" },
+  { "name": "*를 두 번 치면 굵게", "input": "|", "typed": "**", "expected": "**|**" },
+  { "name": "굵게를 끝까지 치면 닫는 **를 건너뜀", "input": "|", "typed": "**굵게**", "expected": "**굵게**|" },
+  { "name": "기울임을 끝까지 치면 닫는 *를 건너뜀", "input": "|", "typed": "*기울임*", "expected": "*기울임*|" },
+  { "name": "목록 기호는 짝으로 세지 않음", "input": "* 항목 |", "typed": "*a*", "expected": "* 항목 *a*|" },
+  { "name": "단어 뒤의 *는 닫지 않음", "input": "2|", "typed": "*", "expected": "2*|" },
+
+  { "name": "_를 닫음", "input": "|", "typed": "_", "expected": "_|_" },
+  { "name": "이름 속의 _는 닫지 않음", "input": "snake|", "typed": "_case", "expected": "snake_case|" },
+  { "name": "_ 안에서 다시 치면 건너뜀", "input": "|", "typed": "_a_", "expected": "_a_|" },
+
+  { "name": "주석을 닫음", "input": "|", "typed": "<!--", "expected": "<!--|-->" },
+  { "name": "빈 주석 안의 Space는 양쪽에", "input": "<!--|-->", "typed": " ", "expected": "<!-- | -->" },
+
+  { "name": "빈 괄호 안의 Space는 양쪽에", "input": "(|)", "typed": " ", "expected": "( | )" },
+  { "name": "빈 중괄호도", "input": "{|}", "typed": " ", "expected": "{ | }" },
+  { "name": "빈 대괄호 안의 Space는 한쪽만", "input": "[|]", "typed": " ", "expected": "[ |]" },
+
+  { "name": "빈 괄호 안의 Enter", "input": "(|)", "typed": "\n", "expected": "(\n|\n)" },
+  { "name": "들여쓴 줄에서는 들여쓰기를 따름", "input": "  (|)", "typed": "\n", "expected": "  (\n  |\n  )" },
+  { "name": "짝 밖의 Enter는 그대로", "input": "a|b", "typed": "\n", "expected": "a\n|b" },
+
+  { "name": "빈 괄호는 함께 지움", "input": "(|)", "typed": "\b", "expected": "|" },
+  { "name": "빈 따옴표도 함께 지움", "input": "\"|\"", "typed": "\b", "expected": "|" },
+  { "name": "빈 굵게는 한 겹씩 지움", "input": "**|**", "typed": "\b", "expected": "*|*" },
+  { "name": "빈 코드 블록을 지움", "input": "```|```", "typed": "\b", "expected": "|" },
+  { "name": "빈 주석을 지움", "input": "<!--|-->", "typed": "\b", "expected": "|" },
+  { "name": "괄호 안의 공백은 양쪽에서 하나씩 지움", "input": "( | )", "typed": "\b", "expected": "(|)" },
+  { "name": "괄호 사이의 빈 줄은 괄호를 붙임", "input": "(\n|\n)", "typed": "\b", "expected": "(|)" },
+  { "name": "코드 블록 사이의 빈 줄도", "input": "```\n|\n```", "typed": "\b", "expected": "```|```" },
+  { "name": "글이 있는 괄호는 한 글자만 지움", "input": "(a|)", "typed": "\b", "expected": "(|)" },
+  { "name": "따옴표 두 쌍 사이는 빈 짝이 아님", "input": "\"a\"|\"b\"", "typed": "\b", "expected": "\"a|\"b\"" },
+  { "name": "공백이 한쪽만이면 하나만 지움", "input": "( |)", "typed": "\b", "expected": "(|)" },
+
+  { "name": "고른 글을 괄호로 감쌈", "input": "a «word» b", "typed": "(", "expected": "a «(word)» b" },
+  { "name": "닫는 괄호로도 감쌈", "input": "«word»", "typed": ")", "expected": "«(word)»" },
+  { "name": "따옴표로 감쌈", "input": "«말»", "typed": "\"", "expected": "«\"말\"»" },
+  { "name": "_로 감쌈", "input": "«a»", "typed": "_", "expected": "«_a_»" },
+  { "name": "*는 감싸지 않고 바꿈", "input": "«a»", "typed": "*", "expected": "*|" },
+
+  { "name": "글 한 줄", "input": "|", "typed": "그는 \"좋아\"라고 했다 (정말).", "expected": "그는 \"좋아\"라고 했다 (정말).|" }
+]

@@ -90,6 +90,7 @@ final class SelfTest {
         undo()
         preview()
         format()
+        pairs()
         findBar()
         commandLine()
         pickers()
@@ -139,6 +140,21 @@ final class SelfTest {
         app.bold()
         check("굵게", editor.store.text as String == "**word**", editor.store.text as String)
         check("고른 글을 굵게 한 뒤에는 고른 채로 둠", view.vim?.state == .visual && editor.selectedText == "word")
+    }
+
+    // 짝 글자는 실제 편집기의 입력과 Backspace에서도 같다(사례는 spec/typing/pairs.json).
+    func pairs() {
+        let typing = NSRange(location: NSNotFound, length: 0)
+        app.load("")
+        view.vim?.enterNormal()
+        press(kVK_ANSI_I, characters: "i")
+        view.insertText("(", replacementRange: typing)
+        check("(를 치면 )를 붙임", editor.store.text as String == "()" && view.selectedRange().location == 1, editor.store.text as String)
+        view.deleteBackward(nil)
+        check("빈 괄호는 Backspace로 함께 지움", editor.store.text as String == "", editor.store.text as String)
+        for c in ["\"", "a", "\""] { view.insertText(c, replacementRange: typing) }
+        check("닫는 따옴표를 치면 건너뜀", editor.store.text as String == "\"a\"" && view.selectedRange().location == 3, editor.store.text as String)
+        press(kVK_Escape, characters: "\u{1b}")
     }
 
     // Vim의 : 와 / 명령 줄.

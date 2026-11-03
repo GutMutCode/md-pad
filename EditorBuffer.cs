@@ -38,10 +38,17 @@ sealed class EditorBuffer
         Folds = new Folds(this, _foldingManager, _document);
 
         // 이어서 친 글은 실행 취소 한 번으로 함께 되돌린다. 커서를 옮기거나 다른 편집을 하면 새 묶음이 시작된다.
-        _area.TextEntering += (_, _) =>
+        _area.TextEntering += (_, e) =>
         {
             _typing = true;
             _document.UndoStack.StartContinuedUndoGroup();
+            if (!TypePair(e.Text)) return;
+
+            // 짝 글자로 대신 고쳤으면 AvalonEdit은 글을 넣지 않고 TextEntered도 부르지 않는다.
+            e.Handled = true;
+            _document.UndoStack.EndUndoGroup();
+            _typing = false;
+            _area.Caret.BringCaretToView();
         };
         _area.TextEntered += (_, _) =>
         {
@@ -158,6 +165,41 @@ sealed class EditorBuffer
 
     // 글자 그대로 바꾼다. 선택과 커서는 건드리지 않는다.
     public void Replace(int start, int length, string value) => _document.Replace(start + Base, length, value);
+
+    // 짝 글자(AutoPairs)로 친 글을 고친다. 글을 넣었으면 true다.
+    bool TypePair(string typed)
+    {
+        if (typed is "\r\n" or "\r") typed = "\n";
+        if (typed.Length == 0 || !AutoPairs.Handles(typed[^1])) return false;
+
+        // 입력기는 조합을 마친 글자와 다음 글자를 한 번에 보내기도 한다(한). 앞 글자는 그대로 넣고 마지막 글자만 본다.
+        var front = typed[..^1];
+        if (front.Length > 0)
+        {
+            var start = SelectionStart;
+            Replace(start, SelectionLength, front);
+            Select(start + front.Length, 0);
+        }
+
+        var c = typed[^1];
+        var newline = TextUtilities.GetNewLineFromDocument(_document, _area.Caret.Line);
+        if (Apply(AutoPairs.Type(Text, SelectionStart, SelectionLength, c, newline))) return true;
+        if (front.Length == 0) return false;
+
+        var at = SelectionStart;
+        Replace(at, 0, c.ToString());
+        Select(at + 1, 0);
+        return true;
+    }
+
+    bool Apply(AutoPairs.Edit? edit)
+    {
+        if (edit is not { } change) return false;
+
+        Replace(change.Start, change.Length, change.Text);
+        Select(change.Caret, change.Selected);
+        return true;
+    }
 
     public void BeginChange() => _editor.BeginChange();
 
@@ -355,6 +397,16 @@ sealed class EditorBuffer
 
     void OnPreviewCommand(object sender, ExecutedRoutedEventArgs e)
     {
+        // 빈 짝 안의 Backspace는 짝을 함께 지운다(AutoPairs).
+        if (e.Command == EditingCommands.Backspace && AutoPairs.Backspace(Text, SelectionStart, SelectionLength) is { } pair)
+        {
+            BeginChange();
+            Apply(pair);
+            EndChange();
+            e.Handled = true;
+            return;
+        }
+
         if (_narrow is null) return;
 
         if (e.Command == ApplicationCommands.Undo)

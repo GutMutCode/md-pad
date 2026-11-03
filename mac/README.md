@@ -63,13 +63,14 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 - 지운 파일은 macOS 휴지통으로 갑니다.
 - 자동 복구 복사본은 `~/Library/Application Support/MdPad/recovery`에 씁니다. 창마다 쥔 잠금은 flock입니다.
 - 설정(Vim 모드, 글자 크기, 사이드바의 맨 위 폴더)은 macOS 기본 설정에 둡니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
+- 짝 글자가 고친 글은 실행 취소 한 번에 따로 되돌아갑니다. Windows는 이어서 친 글과 함께 되돌립니다.
 - 한 앱이 창 하나를 씁니다. 이미 떠 있을 때 파일을 열면 새 창이 아니라 탭으로 엽니다.
 - Windows는 화면 오류가 나도 프로그램이 꺼지지 않게 막지만, Swift는 오류로 꺼지는 것을 막을 수 없습니다. 꺼져도 자동 복구가 2초 전까지의 글을 살립니다.
 
 ## 구성
 
 - `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
-  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `Recovery.swift` 자동 복구, `KeyGuide.swift` 단축키 표
+  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `Recovery.swift` 자동 복구, `KeyGuide.swift` 단축키 표
 - `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다.
 - `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
 - `build.sh`, `install.sh`, `Info.plist`

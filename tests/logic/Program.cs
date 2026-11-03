@@ -231,6 +231,8 @@ static class Program
         KeyHints();
         PreviewLines();
         PreviewMatchesSpec();
+        AutoPairsMatchSpec();
+        AutoPairsUndoAndRepeat();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -2230,6 +2232,76 @@ static class Program
             var actual = PreviewHtml.Render(item.GetProperty("markdown").GetString()!).Replace("\r", "").Trim();
             Check($"preview: {item.GetProperty("name").GetString()}", actual, item.GetProperty("html").GetString()!);
         }
+    }
+
+    // 짝 글자는 macOS 앱과 같은 사례로 확인한다. 숨은 편집기에 글자를 실제로 넣고 Backspace를 누른다. \b는 Backspace다.
+    static void AutoPairsMatchSpec()
+    {
+        var area = Hosted!.TextArea;
+        using var cases = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/typing/pairs.json")));
+        foreach (var item in cases.RootElement.EnumerateArray())
+        {
+            var editor = MakeEditor(item.GetProperty("input").GetString()!);
+            foreach (var c in item.GetProperty("typed").GetString()!)
+            {
+                if (c == '\b') System.Windows.Documents.EditingCommands.Backspace.Execute(null, area);
+                else area.PerformTextInput(c.ToString());
+            }
+            Check($"pairs: {item.GetProperty("name").GetString()}", MarkedSelection(editor), item.GetProperty("expected").GetString()!);
+        }
+
+        using var functions = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/functions/pairs.json")));
+        foreach (var item in functions.RootElement.EnumerateArray())
+        {
+            var args = item.GetProperty("args");
+            Check($"pairs: {item.GetProperty("name").GetString()}", AutoPairs.PendingClosers(args[0].GetString()!, args[1].GetString()!), item.GetProperty("expect").GetString()!);
+        }
+    }
+
+    // 고른 글은 «»로, 커서는 |로 표시한 글.
+    static string MarkedSelection(EditorBuffer editor) => editor.SelectionLength == 0
+        ? Marked(editor, editor.CaretIndex)
+        : editor.Text.Insert(editor.SelectionStart + editor.SelectionLength, "»").Insert(editor.SelectionStart, "«").Replace("\r\n", "\n");
+
+    static void AutoPairsUndoAndRepeat()
+    {
+        var area = Hosted!.TextArea;
+
+        var typed = MakeEditor("x |");
+        foreach (var c in "(a") area.PerformTextInput(c.ToString());
+        typed.Undo();
+        Check("a pair undoes together with the text typed in it", typed.Text, "x ");
+
+        var deleted = MakeEditor("x (|)");
+        System.Windows.Documents.EditingCommands.Backspace.Execute(null, area);
+        deleted.Undo();
+        Check("deleting a pair undoes in one step", deleted.Text, "x ()");
+
+        // 입력기는 조합을 마친 글자와 다음 글자를 한 번에 보내기도 한다.
+        var composed = MakeEditor("(|)");
+        area.PerformTextInput("한)");
+        Check("a syllable sent with the closing bracket steps over it", Marked(composed, composed.CaretIndex), "(한)|");
+        var opened = MakeEditor("|");
+        area.PerformTextInput("가(");
+        Check("a syllable sent with an opening bracket closes it", Marked(opened, opened.CaretIndex), "가(|)");
+        var plain = MakeEditor("|");
+        area.PerformTextInput("가a");
+        Check("other text sent at once goes in as it is", Marked(plain, plain.CaretIndex), "가a|");
+
+        var windows = MakeEditor("a\r\n(|)");
+        area.PerformTextInput("\n");
+        Check("Enter in a pair keeps the file's line endings", windows.Text, "a\r\n(\r\n\r\n)");
+
+        // Vim의 .은 짝 글자가 붙인 닫는 글자까지 되풀이한다.
+        var editor = MakeEditor("|\n");
+        var vim = new VimMode(editor, new FakeHost());
+        vim.Process('i');
+        foreach (var c in "(a") area.PerformTextInput(c.ToString());
+        vim.Process(VimMode.EscapeKey);
+        Check("the closing bracket stays after leaving insert", Marked(editor, vim.Cursor), "(|a)\n");
+        vim.Process('j');
+        vim.Process('.');
+        Check(". repeats the closing bracket too", Marked(editor, vim.Cursor), "(a)\n(|a)");
     }
 
     static void DocumentSwitching()

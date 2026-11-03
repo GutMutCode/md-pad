@@ -1356,6 +1356,55 @@ try {
   Click-Element $app (Find-ByName $app.Win ([string][char]0x21A9))
   Check 'the back link returns to the reference' (Wait-InPreview $app 'FOOTREF') ''
   Close-Saying $app '7'
+
+  # 15. Pairs close as you type, as in Doom Emacs, also through the Korean input method and in vim insert mode.
+  $paired = Join-Path $proj 'paired.md'
+  [IO.File]::WriteAllText($paired, '')
+  $app = Start-App $Exe @("`"$paired`"")
+  [void](Wait-Until { Find-ById $app.Win 'EditorText' } 15)
+  Set-Vim $app $false
+  Start-Sleep -Milliseconds 500
+  Send-Keys $app @(0x23)
+  Type-Keys $app '(a'
+  Check 'an opening bracket brings its closing one' ((Get-NText $app) -ceq '(a)') (Get-NText $app)
+  Type-Keys $app ')b'
+  Check 'typing the closing bracket steps over it' ((Get-NText $app) -ceq '(a)b') (Get-NText $app)
+  Type-Keys $app ' ('
+  Key $app @(0x08)
+  Check 'Backspace in an empty pair deletes both' ((Get-NText $app) -ceq '(a)b ') (Get-NText $app)
+  Type-Keys $app '**x'
+  Check 'two stars make bold around the caret' ((Get-NText $app) -ceq '(a)b **x**') (Get-NText $app)
+  Type-Keys $app '**.'
+  Check 'typing bold to its end steps over the closing stars' ((Get-NText $app) -ceq '(a)b **x**.') (Get-NText $app)
+  Type-Keys $app ' word'
+  Send-KeysToFocus $app @(0x11, 0x10, 0x25)
+  Type-Keys $app '"'
+  Check 'a quote wraps the selected word' ((Get-NText $app) -ceq '(a)b **x**. "word"') (Get-NText $app)
+
+  Send-KeysToFocus $app @(0x23)
+  Key $app @(0x0D)
+  $toggled = Enter-Hangul $app
+  if ($toggled -ne $null) {
+    $han = [string][char]0xD55C
+    Type-Keys $app '('
+    Key $app @(0x47)
+    Key $app @(0x4B)
+    Key $app @(0x53)
+    Type-Keys $app ')'
+    Check 'a bracket typed in Hangul mode closes and steps over' ((Get-NText $app).EndsWith("($han)")) (Get-NText $app)
+    if ($toggled) { Key $app @(0x15) }
+  }
+  else { $results.Add('SKIP  pairs in Hangul mode  no Korean IME in this session?') }
+  Close-Saying $app '7'
+
+  [IO.File]::WriteAllText($paired, "one`ntwo`n")
+  $app = Open-Vim $paired
+  Type-Keys $app 'A ('
+  Type-Keys $app 'x'
+  Key $app @(0x1B)
+  Type-Keys $app 'j.'
+  Check 'vim . repeats the closing bracket too' ((Get-NText $app) -ceq "one (x)`ntwo (x)`n") (Get-NText $app)
+  Close-Saying $app '7'
 }
 catch {
   $results.Add("ERROR  $($_.Exception.Message)  at line $($_.InvocationInfo.ScriptLineNumber)")
