@@ -142,6 +142,8 @@ final class KeyHintPanel: NSVisualEffectView {
     func show(_ text: String, _ hints: [KeyHint]) {
         title.stringValue = text
         shownHints = hints
+        // removeRow는 줄만 빼고 칸의 글자는 화면에 남기므로, 글자를 먼저 떼어 낸다. 그러지 않으면 앞 안내의 글자가 겹쳐 보인다.
+        grid.subviews.forEach { $0.removeFromSuperview() }
         while grid.numberOfRows > 0 { grid.removeRow(at: 0) }
 
         // 세 칸씩 나란히 둔다.

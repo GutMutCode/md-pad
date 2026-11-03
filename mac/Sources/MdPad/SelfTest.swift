@@ -251,8 +251,25 @@ final class SelfTest {
         check("안내의 키", app.keyHint.shownHints.contains { $0.label == "파일 사이드바" })
         press(kVK_ANSI_S, characters: "s")
         check("다음 단계는 바로 보여 줌", app.keyHint.title.stringValue.hasPrefix("Space s"))
+        // 앞 안내(Space)의 글자가 남아 겹치지 않는다. 칸마다 키와 할 일 두 글자다.
+        check("앞 안내의 글자가 남지 않음", app.keyHint.grid.subviews.count == app.keyHint.shownHints.count * 2,
+              "\(app.keyHint.grid.subviews.count) / \(app.keyHint.shownHints.count * 2)")
         press(kVK_Escape, characters: "\u{1b}")
         check("Esc로 닫음", app.keyHint.isHidden)
+
+        // 화면을 그림으로 남긴다. 다음 키 안내가 어떻게 보이는지 볼 때 쓴다.
+        if let folder = ProcessInfo.processInfo.environment["MDPAD_SNAPSHOT_DIR"] {
+            window.setContentSize(NSSize(width: 900, height: 640))
+            press(kVK_ANSI_D, characters: "d")
+            _ = waitUntil { !app.keyHint.isHidden }
+            settle()
+            let content = window.contentView!
+            if let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: image)
+                try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("hint-d.png"))
+            }
+            press(kVK_Escape, characters: "\u{1b}")
+        }
     }
 
     // 집중 모드와 자동 복구.
