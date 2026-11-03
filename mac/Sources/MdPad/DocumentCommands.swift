@@ -1,0 +1,315 @@
+import AppKit
+import MdPadCore
+
+// 한 창의 여러 문서. 문서마다 커서, 접기, 구역만 보기, 실행 취소 기록, 저장 안 한 글이 따로 남는다.
+// 파일을 열거나 새 문서를 만들어도 쓰던 문서는 묻지 않고 탭에 남고, 묻는 때는 문서를 닫을 때다.
+extension AppDelegate {
+    var path: URL? {
+        get { current.path }
+        set {
+            current.path = newValue
+            preview.folder = newValue?.deletingLastPathComponent()
+        }
+    }
+
+    func store(_ document: OpenDocument) -> TextViewStore {
+        document.state.store as! TextViewStore
+    }
+
+    func makeDocument() -> OpenDocument {
+        let document = OpenDocument(DocumentState(store: TextViewStore(view)))
+        documents.add(document)
+        return document
+    }
+
+    // 파일이 들어갈 자리. 지금 문서가 손대지 않은 빈 문서면 그 자리를 쓴다.
+    func blankOrNewDocument() -> OpenDocument {
+        current.isBlank ? current : makeDocument()
+    }
+
+    func findDocument(_ url: URL) -> OpenDocument? {
+        documents.items.first { $0.path.map { FileTree.samePath($0.standardizedFileURL.path, url.standardizedFileURL.path) } ?? false }
+    }
+
+    // 편집기에 문서를 올린다. 내린 문서의 커서, 접힘, 구역만 보기, 실행 취소 기록은 그대로 남는다.
+    func showDocument(_ document: OpenDocument) {
+        if document === current { return }
+
+        // 찾기 창의 후보는 지금 문서의 것이므로 다른 문서로 가면 닫는다.
+        if picker.isOpen { picker.close() }
+
+        // 조합 중인 글자가 다른 문서로 들어가지 않게 지금 문서에 넣는다.
+        if view.hasMarkedText() { view.unmarkText() }
+        current = document
+        documents.use(document)
+        editor.switchTo(document.state)
+        view.vim?.afterDocumentSwitch()
+        afterDocumentShown()
+    }
+
+    // 사용자가 다른 문서로 갈 때. Ctrl+O로 돌아올 수 있다.
+    func goToDocument(_ document: OpenDocument) {
+        if document === current { return }
+        view.vim?.recordJump()
+        showDocument(document)
+    }
+
+    // 편집기가 보여 주는 글을 그 문서의 것으로 바꾼다.
+    func show(storeOf document: DocumentState) {
+        guard let store = document.store as? TextViewStore, view.textStorage !== store.storage else { return }
+        layout.replaceTextStorage(store.storage)
+        applyFontSize()
+    }
+
+    func afterDocumentShown() {
+        preview.folder = path?.deletingLastPathComponent()
+        updateTitle()
+        layout.refresh()
+        applyHighlights()
+        renderPreview()
+        if findBar.isOpen {
+            findBar.current = -1
+            findBar.update(jumpFromOrigin: false)
+        }
+    }
+
+    func setDocument(_ url: URL?, _ text: String) {
+        current.path = url
+        current.newline = text.contains("\r\n") ? "\r\n" : "\n"
+        editor.load(text)
+        current.savedText = current.text
+        view.vim?.reset()
+        afterDocumentShown()
+    }
+
+    // 지금 문서를 제목 없는 새 글로 바꾼다. 자체 검사가 쓴다.
+    func load(_ text: String) {
+        setDocument(nil, text)
+    }
+
+    // 파일을 열고, 열지 못하면 알린다.
+    func open(_ url: URL) {
+        if let problem = openFile(url) { show(problem) }
+    }
+
+    // 파일을 연다. 이미 열려 있으면 그 문서로 간다. 열지 못한 이유가 있으면 돌려준다.
+    func openFile(_ url: URL) -> String? {
+        let url = url.standardizedFileURL
+        if let open = findDocument(url) {
+            showDocument(open)
+            return nil
+        }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return "파일을 열 수 없습니다. \(error.localizedDescription)"
+        }
+        // 다른 인코딩을 열어 저장하면 원본이 망가질 수 있다.
+        guard let text = TextFile.decode(data) else { return "UTF-8 텍스트 파일이 아니라 열지 않았습니다." }
+
+        showDocument(blankOrNewDocument())
+        setDocument(url, text)
+        AppDelegate.recentFiles.add(url.path)
+        return nil
+    }
+
+    // Vim의 :e처럼, 없는 파일이면 그 이름의 빈 문서를 연다. 파일은 저장할 때 생긴다.
+    func openOrCreate(_ url: URL) -> String? {
+        let url = url.standardizedFileURL
+        if FileManager.default.fileExists(atPath: url.path) || findDocument(url) != nil { return openFile(url) }
+
+        showDocument(blankOrNewDocument())
+        setDocument(url, "")
+        return nil
+    }
+
+    @objc func newDocument() {
+        if current.isBlank { return }
+        view.vim?.recordJump()
+        showDocument(makeDocument())
+    }
+
+    @objc func openDocument() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            view.vim?.recordJump()
+            open(url)
+        }
+    }
+
+    @objc func saveDocument() {
+        _ = save(current)
+    }
+
+    @objc func saveDocumentAs() {
+        _ = saveAs(current)
+    }
+
+    func save() -> Bool {
+        save(current)
+    }
+
+    func save(_ document: OpenDocument) -> Bool {
+        guard let url = document.path else { return saveAs(document) }
+        return writeFile(document, url)
+    }
+
+    func saveAs(_ document: OpenDocument) -> Bool {
+        // 어느 글을 저장하는지 보이도록 그 문서를 올린다.
+        showDocument(document)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = document.path?.lastPathComponent ?? "제목 없음.md"
+        if let folder = document.path?.deletingLastPathComponent() { panel.directoryURL = folder }
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+
+        // 다른 문서에 열려 있는 파일을 덮어쓰면 그 문서의 글과 파일이 어긋난다.
+        if let taken = findDocument(url), taken !== document {
+            show("'\(taken.name)'은 다른 문서로 열려 있어 덮어쓰지 않았습니다. 그 문서를 먼저 닫으세요.")
+            return false
+        }
+        return writeFile(document, url)
+    }
+
+    // 접기와 구역만 보기는 화면에서 숨길 뿐이라 항상 문서 전체를 저장한다.
+    func writeFile(_ document: OpenDocument, _ url: URL) -> Bool {
+        let text = document.text
+
+        // 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
+        var content = text.replacingOccurrences(of: "\r\n", with: "\n")
+        if document.newline == "\r\n" { content = content.replacingOccurrences(of: "\n", with: "\r\n") }
+
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(content.utf8).write(to: url, options: .atomic)
+        } catch {
+            show("파일을 저장할 수 없습니다.\n\(error.localizedDescription)")
+            return false
+        }
+
+        if url != document.path {
+            document.path = url
+            AppDelegate.recentFiles.add(url.path)
+            if document === current { preview.folder = url.deletingLastPathComponent() }
+        }
+        document.savedText = text
+        clearRecovery(document)
+        updateTitle()
+        return true
+    }
+
+    // 저장하지 않은 변경이 있으면 저장 여부를 묻는다. 하던 동작을 계속해도 되면 true.
+    func confirmDiscard(_ document: OpenDocument) -> Bool {
+        if !document.isDirty { return true }
+
+        // 어느 글을 묻는지 보이도록 그 문서를 올린다.
+        showDocument(document)
+        let alert = NSAlert()
+        alert.messageText = "변경 내용을 '\(document.name)'에 저장할까요?"
+        alert.informativeText = "저장하지 않으면 변경 내용을 잃습니다."
+        alert.addButton(withTitle: "저장")
+        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: "저장 안 함")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return save(document)
+        case .alertSecondButtonReturn: return false
+        default: return true
+        }
+    }
+
+    @objc func closeCurrentDocument() {
+        closeDocument(current)
+    }
+
+    func closeDocument(_ document: OpenDocument) {
+        if confirmDiscard(document) { removeDocument(document) }
+    }
+
+    // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
+    func removeDocument(_ document: OpenDocument) {
+        if document === current { showDocument(documents.other ?? makeDocument()) }
+
+        document.state.isClosed = true
+        clearRecovery(document)
+        documents.remove(document)
+        updateTitle()
+    }
+
+    func cycleDocument(_ direction: Int) {
+        if let next = documents.next(direction) { goToDocument(next) } else { view.vim?.showMessage("열린 문서가 하나뿐입니다.") }
+    }
+
+    @objc func nextDocument() { cycleDocument(1) }
+    @objc func previousDocument() { cycleDocument(-1) }
+
+    func goToOtherDocument() {
+        if let other = documents.other { goToDocument(other) } else { view.vim?.showMessage("열린 문서가 하나뿐입니다.") }
+    }
+
+    @objc func pickDocument() {
+        let items = documents.byRecentUse().map {
+            PickerItem(($0.isDirty ? "*" : "") + $0.name, $0.path?.deletingLastPathComponent().path ?? "", $0)
+        }
+        picker.open("문서 목록", items: items) { [unowned self] item, _ in
+            if let document = item?.value as? OpenDocument { goToDocument(document) }
+        }
+    }
+
+    // 창을 닫을 때 저장하지 않은 문서를 지금 문서부터 하나씩 묻는다. 하나라도 취소하면 창을 닫지 않고, 그때까지 고친 글도 모두 남는다.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let order = [current!] + documents.items.filter { $0 !== current }
+        for document in order where !confirmDiscard(document) { return false }
+        closeConfirmed = true
+        return true
+    }
+
+    // MARK: 탭
+
+    // 문서가 둘 이상일 때만 탭을 보여 준다.
+    func updateTabs() {
+        let documents = self.documents.items
+        tabs.isHidden = documents.count < 2 || isZen
+        guard !tabs.isHidden else { return }
+
+        let labels = documents.map { ($0.isDirty ? "*" : "") + $0.name }
+        if labels == tabLabels && tabs.arrangedSubviews.count == documents.count * 2 {
+            for (index, document) in documents.enumerated() {
+                (tabs.arrangedSubviews[index * 2] as? NSButton)?.state = document === current ? .on : .off
+            }
+            return
+        }
+
+        tabLabels = labels
+        tabs.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for (index, document) in documents.enumerated() {
+            let tab = NSButton(title: labels[index], target: self, action: #selector(tabClicked(_:)))
+            tab.setButtonType(.pushOnPushOff)
+            tab.bezelStyle = .recessed
+            tab.controlSize = .small
+            tab.tag = index
+            tab.state = document === current ? .on : .off
+            tab.toolTip = document.path?.path ?? document.name
+            let close = NSButton(title: "×", target: self, action: #selector(tabCloseClicked(_:)))
+            close.isBordered = false
+            close.controlSize = .small
+            close.tag = index
+            close.toolTip = "문서 닫기"
+            tabs.addArrangedSubview(tab)
+            tabs.addArrangedSubview(close)
+        }
+    }
+
+    @objc func tabClicked(_ sender: NSButton) {
+        if sender.tag < documents.items.count { goToDocument(documents.items[sender.tag]) }
+        window.makeFirstResponder(view)
+        updateTabs()
+    }
+
+    @objc func tabCloseClicked(_ sender: NSButton) {
+        if sender.tag < documents.items.count { closeDocument(documents.items[sender.tag]) }
+        window.makeFirstResponder(view)
+    }
+}

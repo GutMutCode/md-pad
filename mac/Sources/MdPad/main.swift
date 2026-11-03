@@ -1,7 +1,7 @@
 import AppKit
 import MdPadCore
 
-// 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영되는 창 하나. 탭, 사이드바는 아직 없다.
+// 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영되는 창 하나. 사이드바는 아직 없다.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindowDelegate {
     static let vimKey = "VimMode"
     static let fontSizeKey = "FontSize"
@@ -31,10 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     var view: EditorView!
     var editor: EditorBuffer!
-    var path: URL? {
-        didSet { preview.folder = path?.deletingLastPathComponent() }
-    }
-    var pendingOpen: URL?
+    let documents = DocumentList<OpenDocument>()
+    var current: OpenDocument!
+    // 문서 탭. 문서가 둘 이상일 때만 보인다.
+    let tabs = NSStackView()
+    var tabLabels: [String] = []
+    var isZen = false
+    // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
+    var closeConfirmed = false
+    var pendingOpen: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildWindow()
@@ -44,7 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] event in
             picker.handleControlKey(event) ? nil : event
         }
-        if let pendingOpen { open(pendingOpen) } else { updateTitle() }
+        updateTitle()
+        for url in pendingOpen { open(url) }
 
         if CommandLine.arguments.contains("--self-test") {
             // 메인 큐의 블록 안에서는 미리보기의 응답(메인 큐로 온다)을 기다릴 수 없으므로 타이머로 시작한다.
@@ -74,10 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         view.textContainerInset = NSSize(width: 12, height: 12)
         view.isVerticallyResizable = true
         view.autoresizingMask = .width
+        let first = makeDocument()
+        current = first
+        documents.use(first)
+        layout.replaceTextStorage(store(first).storage)
         applyFontSize()
 
-        editor = EditorBuffer(store: TextViewStore(view))
+        editor = EditorBuffer(document: first.state)
         editor.display = self
+        editor.onSwitch = { [unowned self] in show(storeOf: $0) }
         view.editor = editor
         layout.editor = editor
         editor.onHighlightChanged = { [unowned self] in applyHighlights() }
@@ -118,16 +129,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         commandRow.translatesAutoresizingMaskIntoConstraints = false
         commandRow.isHidden = true
 
+        tabs.orientation = .horizontal
+        tabs.spacing = 2
+        tabs.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+        tabs.translatesAutoresizingMaskIntoConstraints = false
+        tabs.isHidden = true
+        let tabArea = NSStackView(views: [tabs, split])
+        tabArea.orientation = .vertical
+        tabArea.alignment = .leading
+        tabArea.spacing = 0
+        tabArea.translatesAutoresizingMaskIntoConstraints = false
+
         let content = NSView()
-        content.addSubview(split)
+        content.addSubview(tabArea)
         content.addSubview(status)
         content.addSubview(commandRow)
         content.addSubview(findBar)
         content.addSubview(picker)
         NSLayoutConstraint.activate([
-            split.topAnchor.constraint(equalTo: content.topAnchor),
-            split.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            split.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            tabArea.topAnchor.constraint(equalTo: content.topAnchor),
+            tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            tabArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            split.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
             preview.widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
             commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
@@ -137,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             picker.widthAnchor.constraint(equalTo: scroll.widthAnchor, multiplier: 0.9),
             findBar.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8),
             findBar.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
-            status.topAnchor.constraint(equalTo: split.bottomAnchor, constant: 4),
+            status.topAnchor.constraint(equalTo: tabArea.bottomAnchor, constant: 4),
             status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
         ])
@@ -177,6 +200,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("열기…", #selector(openDocument), "o"),
             item("저장", #selector(saveDocument), "s"),
             item("다른 이름으로 저장…", #selector(saveDocumentAs), "s", [.command, .shift]),
+            .separator(),
+            item("문서 닫기", #selector(closeCurrentDocument), "w"),
         ])
         add("편집", [
             item("실행 취소", Selector(("undo:")), "z"),
@@ -198,6 +223,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         add("보기", [
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
+            .separator(),
+            item("다음 문서", #selector(nextDocument), "\t", .control),
+            item("이전 문서", #selector(previousDocument), "\t", [.control, .shift]),
+            item("문서 목록…", #selector(pickDocument), "b", [.command, .shift]),
             .separator(),
             item("글자 크게", #selector(increaseFontSize), "="),
             item("글자 작게", #selector(decreaseFontSize), "-"),
@@ -246,12 +275,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func updateTitle() {
-        window.title = (path?.lastPathComponent ?? "제목 없음") + (editor.isNarrowed ? " [구역만 보기]" : "")
-        window.representedURL = path
+        guard let current else { return }
+        let failed = recoveryFailed ? " [자동 복구 저장 실패]" : ""
+        window.title = current.name + (editor.isNarrowed ? " [구역만 보기]" : "") + failed
+        window.representedURL = current.path
+        window.isDocumentEdited = current.isDirty
+        updateTabs()
+    }
+
+    // 문서마다 실행 취소 기록이 따로다.
+    func undoManager(for view: NSTextView) -> UndoManager? {
+        store(current).undoManager
     }
 
     func textDidChange(_ notification: Notification) {
-        window.isDocumentEdited = true
+        updateTitle()
+        scheduleRecoveryCopy()
         scheduleRender()
         if findBar.isOpen { findBar.update(jumpFromOrigin: false) } else if editor.highlight != nil { applyHighlights() }
     }
@@ -374,8 +413,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         style.lineHeightMultiple = 1.2
         view.font = font
         view.typingAttributes = [.font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: style]
-        if let storage = view.textStorage, storage.length > 0 {
-            storage.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length))
+        for document in documents.items {
+            let storage = store(document).storage
+            if storage.length > 0 { storage.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length)) }
         }
     }
 
@@ -387,107 +427,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func application(_ sender: NSApplication, openFile filename: String) -> Bool {
         let url = URL(fileURLWithPath: filename)
-        if view == nil { pendingOpen = url } else { open(url) }
+        if view == nil { pendingOpen.append(url) } else { open(url) }
         return true
-    }
-
-    func open(_ url: URL) {
-        let data: Data
-        do {
-            data = try Data(contentsOf: url)
-        } catch {
-            show("파일을 열 수 없습니다. \(error.localizedDescription)")
-            return
-        }
-        // UTF-8 텍스트가 아닌 파일은 저장할 때 원본이 망가지므로 열지 않는다.
-        guard let text = TextFile.decode(data) else {
-            show("UTF-8 텍스트 파일이 아니라 열지 않았습니다.\n\(url.path)")
-            return
-        }
-        path = url
-        load(text)
-        updateTitle()
-        AppDelegate.recentFiles.add(url.path)
-    }
-
-    func load(_ text: String) {
-        editor.widen()
-        editor.folds.openAll()
-        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: view.typingAttributes))
-        view.undoManager?.removeAllActions()
-        editor.select(0)
-        view.vim?.enterNormal()
-        window.isDocumentEdited = false
-        layout.refresh()
-        renderPreview()
     }
 
     func show(_ message: String) {
         let alert = NSAlert()
         alert.messageText = message
         alert.runModal()
-    }
-
-    @objc func newDocument() {
-        guard confirmDiscard() else { return }
-        path = nil
-        load("")
-        updateTitle()
-    }
-
-    @objc func openDocument() {
-        guard confirmDiscard() else { return }
-        let panel = NSOpenPanel()
-        if panel.runModal() == .OK, let url = panel.url { open(url) }
-    }
-
-    @objc func saveDocument() {
-        _ = save()
-    }
-
-    @objc func saveDocumentAs() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = path?.lastPathComponent ?? "제목 없음.md"
-        if panel.runModal() == .OK, let url = panel.url {
-            path = url
-            _ = save()
-            updateTitle()
-        }
-    }
-
-    // 접기와 구역만 보기는 화면에서 숨길 뿐이라 항상 문서 전체를 저장한다. 줄바꿈 방식도 그대로다.
-    func save() -> Bool {
-        guard let path else {
-            saveDocumentAs()
-            return self.path != nil && !window.isDocumentEdited
-        }
-        do {
-            try Data((editor.store.text as String).utf8).write(to: path, options: .atomic)
-            window.isDocumentEdited = false
-            return true
-        } catch {
-            show("저장하지 못했습니다.\n\(error.localizedDescription)")
-            return false
-        }
-    }
-
-    func confirmDiscard() -> Bool {
-        guard window.isDocumentEdited else { return true }
-
-        let alert = NSAlert()
-        alert.messageText = "저장하지 않은 변경이 있습니다."
-        alert.addButton(withTitle: "저장")
-        alert.addButton(withTitle: "취소")
-        alert.addButton(withTitle: "저장 안 함")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return save()
-        case .alertSecondButtonReturn: return false
-        default: return true
-        }
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        confirmDiscard()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -505,7 +452,5 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
-if let file = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) {
-    delegate.pendingOpen = URL(fileURLWithPath: file)
-}
+delegate.pendingOpen = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { URL(fileURLWithPath: $0) }
 app.run()

@@ -4,10 +4,15 @@ import MdPadCore
 
 // Vim 모드가 앱에 부탁하는 일과, Vim의 : / ? 명령 줄.
 extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
-    var isDirty: Bool { window.isDocumentEdited }
+    var isDirty: Bool { current.isDirty }
 
+    // :q는 지금 문서를 닫고, 마지막 문서면 창을 닫는다.
     func closeWindow(discardChanges: Bool) {
-        if discardChanges { window.isDocumentEdited = false }
+        if documents.items.count > 1 {
+            removeDocument(current)
+            return
+        }
+        if discardChanges { current.savedText = current.text }
         window.performClose(nil)
     }
 
@@ -39,6 +44,12 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .headings: pickHeading()
         case .searchLines: pickLine()
         case .insertLink: insertLink()
+        case .documents: pickDocument()
+        case .otherDocument: goToOtherDocument()
+        case .nextDocument: cycleDocument(1)
+        case .previousDocument: cycleDocument(-1)
+        case .closeDocument: closeDocument(current)
+        case .discardDocument: removeDocument(current)
         default: notice("아직 Mac 앱에 없는 기능입니다.")
         }
     }
@@ -47,27 +58,16 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         linkProblem(target)
     }
 
-    // :e 경로. 상대 경로는 지금 문서 기준이고, 없는 파일이면 그 이름의 새 문서를 연다.
+    // :e 경로와 링크. 상대 경로는 지금 문서 기준이고, 없는 파일이면 그 이름의 새 문서를 연다.
     func openPath(_ path: String) -> String? {
+        view.vim?.recordJump()
         let expanded = (path as NSString).expandingTildeInPath
         let base = self.path?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
-        let url = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : base.appendingPathComponent(expanded)
-        if url.standardizedFileURL == self.path?.standardizedFileURL { return nil }
-        guard confirmDiscard() else { return "열지 않았습니다." }
-
-        if FileManager.default.fileExists(atPath: url.path) {
-            open(url)
-        } else {
-            self.path = url
-            load("")
-            updateTitle()
-        }
-        return nil
+        return openOrCreate(expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : base.appendingPathComponent(expanded))
     }
 
     func switchTo(_ document: DocumentState) {
-        editor.switchTo(document)
-        view.vim?.afterDocumentSwitch()
+        if let found = documents.items.first(where: { $0.state === document }) { showDocument(found) }
     }
 
     func pick(_ title: String, _ items: [PickerItem], _ accept: @escaping (PickerItem) -> Void) {
@@ -77,12 +77,21 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     }
 
     func saveAll() -> Bool {
-        save()
+        let shown = current!
+        for document in documents.items where document.isDirty {
+            if !save(document) { return false }
+        }
+        showDocument(shown)
+        return true
     }
 
     func closeAll(discardChanges: Bool) -> String? {
-        if !discardChanges && window.isDocumentEdited { return "저장하지 않은 변경이 있습니다. 저장은 :wa, 버리고 닫기는 :qa!" }
-        closeWindow(discardChanges: discardChanges)
+        let dirty = documents.items.filter(\.isDirty)
+        if !dirty.isEmpty && !discardChanges {
+            return "저장하지 않은 문서가 있습니다: \(dirty.map(\.name).joined(separator: ", ")). 저장은 :wa, 버리고 닫기는 :qa!"
+        }
+        for document in dirty { document.savedText = document.text }
+        window.performClose(nil)
         return nil
     }
 

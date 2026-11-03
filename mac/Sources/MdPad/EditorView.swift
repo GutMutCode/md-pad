@@ -115,30 +115,44 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     }
 }
 
-// NSTextView를 EditorBuffer의 글로 쓴다.
+// 문서 하나의 글. 글(NSTextStorage)과 실행 취소 기록을 문서마다 따로 갖고, 편집기에 올라와 있을 때는 NSTextView를 거쳐 고친다.
 final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
     unowned let view: NSTextView
+    let storage = NSTextStorage()
+    let undoManager = UndoManager()
     var onChange: ((Int, Int, Int) -> Void)?
+    // 편집기에 올라와 있지 않을 때의 선택.
+    var savedSelection = NSRange(location: 0, length: 0)
 
     init(_ view: NSTextView) {
         self.view = view
         super.init()
-        view.textStorage?.delegate = self
+        storage.delegate = self
     }
 
-    var text: NSString { (view.textStorage?.string ?? "") as NSString }
+    var isShown: Bool { view.textStorage === storage }
+    var text: NSString { storage.string as NSString }
 
     var selection: NSRange {
-        get { view.selectedRange() }
+        get { isShown ? view.selectedRange() : savedSelection }
         set {
+            guard isShown else {
+                savedSelection = newValue
+                return
+            }
             view.setSelectedRange(newValue)
             view.scrollRangeToVisible(newValue)
         }
     }
 
     func replace(_ range: NSRange, with value: String) {
+        let attributed = NSAttributedString(string: value, attributes: view.typingAttributes)
+        guard isShown else {
+            storage.replaceCharacters(in: range, with: attributed)
+            return
+        }
         guard view.shouldChangeText(in: range, replacementString: value) else { return }
-        view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: value, attributes: view.typingAttributes))
+        storage.replaceCharacters(in: range, with: attributed)
         view.didChangeText()
         // NSTextView는 이어진 변경을 입력처럼 한 번에 되돌리므로, 명령으로 바꾼 글은 따로 되돌리게 끊는다.
         view.breakUndoCoalescing()
@@ -148,28 +162,28 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
     func beginChange() {}
     func endChange() {}
 
-    var canUndo: Bool { view.undoManager?.canUndo ?? false }
-    var canRedo: Bool { view.undoManager?.canRedo ?? false }
+    var canUndo: Bool { undoManager.canUndo }
+    var canRedo: Bool { undoManager.canRedo }
 
     func sealUndo() {
-        view.breakUndoCoalescing()
+        if isShown { view.breakUndoCoalescing() }
     }
 
     func load(_ text: String) {
-        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: view.typingAttributes))
-        view.undoManager?.removeAllActions()
-        view.setSelectedRange(NSRange(location: 0, length: 0))
+        storage.setAttributedString(NSAttributedString(string: text, attributes: view.typingAttributes))
+        undoManager.removeAllActions()
+        selection = NSRange(location: 0, length: 0)
     }
 
     func undo() -> Bool {
-        guard let manager = view.undoManager, manager.canUndo else { return false }
-        manager.undo()
+        guard undoManager.canUndo else { return false }
+        undoManager.undo()
         return true
     }
 
     func redo() -> Bool {
-        guard let manager = view.undoManager, manager.canRedo else { return false }
-        manager.redo()
+        guard undoManager.canRedo else { return false }
+        undoManager.redo()
         return true
     }
 
@@ -182,7 +196,7 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
         onChange?(editedRange.location, editedRange.length - delta, editedRange.length)
-        (view.layoutManager as? HidingLayoutManager)?.recalculate()
+        if isShown { (view.layoutManager as? HidingLayoutManager)?.recalculate() }
     }
 }
 

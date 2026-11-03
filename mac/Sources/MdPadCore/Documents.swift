@@ -175,3 +175,69 @@ public protocol DisplayLines: AnyObject {
     func moveDisplayLines(_ index: Int, _ delta: Int) -> Int
     func scrollIntoView(_ index: Int)
 }
+
+// 창에 열린 문서 하나.
+public final class OpenDocument {
+    public let state: DocumentState
+    public var path: URL?
+    public var savedText = ""
+    // 파일의 줄바꿈 방식. 저장할 때 섞인 줄바꿈을 이것으로 맞춘다.
+    public var newline = "\n"
+
+    public init(_ state: DocumentState) {
+        self.state = state
+    }
+
+    public var name: String { path?.lastPathComponent ?? "제목 없음" }
+    public var text: String { state.store.text as String }
+    public var isDirty: Bool { text != savedText }
+
+    // 다른 파일이 이 자리에 들어와도 잃을 것이 없는 문서.
+    public var isBlank: Bool { path == nil && state.store.text.length == 0 }
+
+    public func isInside(_ folderOrFile: String) -> Bool {
+        guard let path else { return false }
+        return FileTree.isInside(path.path, folderOrFile)
+    }
+}
+
+// 열린 문서 목록과 순서. 바로 전에 보던 문서도 기억한다.
+public final class DocumentList<T: AnyObject> {
+    public private(set) var items: [T] = []
+    var recentlyUsed: [T] = []
+    public private(set) var current: T?
+
+    public init() {}
+
+    public func add(_ item: T) {
+        let at = current.flatMap { current in items.firstIndex { $0 === current } }.map { $0 + 1 } ?? items.count
+        items.insert(item, at: at)
+    }
+
+    public func use(_ item: T) {
+        current = item
+        recentlyUsed.removeAll { $0 === item }
+        recentlyUsed.insert(item, at: 0)
+    }
+
+    public func remove(_ item: T) {
+        items.removeAll { $0 === item }
+        recentlyUsed.removeAll { $0 === item }
+        if current === item { current = nil }
+    }
+
+    public func next(_ direction: Int) -> T? {
+        guard let current, items.count >= 2, let index = items.firstIndex(where: { $0 === current }) else { return nil }
+        return items[(index + direction + items.count) % items.count]
+    }
+
+    // 바로 전에 보던 문서.
+    public var other: T? { byRecentUse().first { $0 !== current } }
+
+    // 최근에 본 순서. 지금 문서는 맨 뒤에 둔다.
+    public func byRecentUse() -> [T] {
+        var order = (recentlyUsed + items.filter { item in !recentlyUsed.contains { $0 === item } }).filter { $0 !== current }
+        if let current { order.append(current) }
+        return order
+    }
+}

@@ -47,7 +47,7 @@ extension AppDelegate {
 
     func goToFile(_ url: URL) -> Bool {
         view.vim?.recordJump()
-        if let problem = openPath(url.path) {
+        if let problem = openOrCreate(url) {
             notice(problem)
             return false
         }

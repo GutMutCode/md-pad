@@ -86,6 +86,7 @@ final class SelfTest {
         findBar()
         commandLine()
         pickers()
+        documents()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -152,6 +153,39 @@ final class SelfTest {
         return condition()
     }
 
+    // 여러 문서와 탭.
+    func documents() {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.load("첫 글")
+        check("문서가 하나면 탭이 없음", app.tabs.isHidden)
+
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        check("파일을 열면 새 탭", app.documents.items.count == 2 && !app.tabs.isHidden)
+        check("연 파일이 보임", app.current.name == "sample.md" && editor.text.hasPrefix("# MdPad"))
+        view.vim?.enterNormal()
+        press(kVK_ANSI_X, characters: "x")
+        check("고친 문서는 탭에 * 표시", app.tabLabels.contains("*sample.md"), "\(app.tabLabels)")
+        check("창에도 표시", window.isDocumentEdited)
+
+        app.previousDocument()
+        check("이전 문서로", app.current.name == "제목 없음" && editor.text as String == "첫 글")
+        check("다른 문서는 실행 취소 기록이 따로", !editor.canUndo)
+        check("고치지 않은 문서는 창에 표시가 없음", !window.isDocumentEdited)
+        app.nextDocument()
+        check("다시 다음 문서로", app.current.name == "sample.md" && editor.text.hasPrefix(" MdPad"))
+        check("돌아온 문서의 실행 취소 기록", editor.canUndo)
+
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        check("이미 열린 파일을 다시 열면 그 문서로", app.documents.items.count == 2)
+        check(":e는 없는 파일을 새 문서로 엶", app.openPath("새 글.md") == nil && app.current.name == "새 글.md" && app.documents.items.count == 3)
+        app.removeDocument(app.current)
+        check("문서를 닫으면 바로 전 문서로", app.documents.items.count == 2 && app.current.name == "sample.md")
+        app.removeDocument(app.current)
+        app.removeDocument(app.current)
+        check("마지막 문서를 닫으면 빈 문서", app.documents.items.count == 1 && app.current.isBlank)
+    }
+
     // 찾기 창: 제목, 줄, 폴더에서 찾기.
     func pickers() {
         let picker = app.picker
@@ -183,7 +217,7 @@ final class SelfTest {
         if let index = picker.model.results.firstIndex(where: { $0.label.hasPrefix(media) }) { picker.select(index) }
         picker.acceptSelected()
         check("찾은 파일을 엶", app.path?.lastPathComponent == "media.md" && editor.selectedText.isEmpty)
-        check("찾은 곳에 커서", (editor.text as NSString).substring(from: editor.selectionStart).hasPrefix("인용문"))
+        check("찾은 곳에 커서", (editor.text as NSString).substring(from: editor.selectionStart).hasPrefix("인용문"), "\(editor.selectionStart) \(app.current.name) \(String((editor.text as NSString).substring(from: min(editor.selectionStart, editor.text.length)).prefix(20)))")
 
         app.pickFile()
         check("파일 목록을 읽음", waitUntil { picker.model.results.count >= 3 }, "\(picker.model.results.count)")
