@@ -1,0 +1,74 @@
+# MdPad for macOS
+
+Windows 앱과 같은 기능을 Swift와 AppKit으로 만든 macOS 앱입니다. 두 앱은 코드를 공유하지 않고, 같은 키에 같은 결과를 내야 한다는 약속을 [spec/](../spec/README.md)의 사례로 공유합니다.
+
+기능과 Vim 키, 사이드바 키, 찾기 키는 [저장소의 README](../README.md)와 같습니다. 이 문서는 Mac에서 다른 점만 적습니다.
+
+## 설치와 실행
+
+Xcode 없이 Command Line Tools만 있으면 됩니다.
+
+```bash
+mac/install.sh
+```
+
+`~/Applications/MdPad.app`에 설치됩니다. `.md` 파일을 MdPad로 열려면 파일을 고르고 정보 가져오기(⌘I) → 다음으로 열기 → MdPad → 모두 변경을 누릅니다.
+
+고치면서 확인할 때는 앱으로 묶지 않고 바로 실행합니다. 몇 초면 빌드됩니다.
+
+```bash
+swift run --package-path mac MdPad 파일.md
+```
+
+## 확인
+
+```bash
+swift run --package-path mac MdPadChecks
+```
+
+창 없이 `spec/`의 사례와 Windows 로직 테스트에서 옮긴 확인을 모두 돌립니다.
+
+```bash
+swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-test
+```
+
+실제 NSTextView와 미리보기를 띄워 숨긴 줄의 배치, 한글 조합, 물리 키, 메뉴와 단축키 표가 맞는지 봅니다. 창을 앞으로 가져오지 않으므로 글을 쓰는 중에도 돌릴 수 있습니다. 실행 취소 묶음은 키를 누를 때마다 나뉘는데, 자체 검사는 한 이벤트 안에서 돌기 때문에 실행 취소 확인은 새 글에서 합니다.
+
+## Windows와 다른 키
+
+앱의 단축키는 Ctrl 대신 Cmd, Alt 대신 Option입니다. Vim의 Ctrl 키(`Ctrl+R`, `Ctrl+O`, `Ctrl+D` 등)는 그대로 Ctrl입니다. 그래서 Windows처럼 Vim 모드에서 `Ctrl+O`, `Ctrl+I`, `Ctrl+W`의 뜻이 바뀌는 일이 없습니다.
+
+| Windows | macOS |
+| --- | --- |
+| Ctrl+H 찾아 바꾸기 | ⌥⌘F |
+| F3 없음 | ⌘G, ⇧⌘G 다음·이전 찾은 곳 |
+| Ctrl+Y 다시 실행 | ⇧⌘Z |
+| F11 전체 화면 집중 모드 | ⌃⌘F (macOS 15는 fn F로도 보여 줌) |
+| 집중 모드 키 없음 | ⌃⌘↩ |
+| Space s s 줄 찾기 | ⌥⌘L도 됨 |
+| 최근 파일 키 없음 | ⌘E |
+| 문서 목록 키 없음 | ⇧⌘B |
+| Alt+F4 끝내기 | ⌘Q |
+| 찾기 막대의 Alt+A | ⌥A |
+| 사이드바의 Alt+Shift+H/L | ⌥⇧H/L |
+| 사이드바의 Delete | ⌦ (fn+Delete) |
+
+단축키 찾기(F1, ⇧⌘P)에서 Windows의 키 이름(`ctrl+k`, `alt+up`)으로 입력해도 맞는 Mac 키를 찾습니다.
+
+## 그 밖에 다른 점
+
+- 미리보기는 markdown-it으로 변환합니다. Windows의 Markdig처럼 한글 조사 앞의 강조(`**"인용"**을`)를 처리합니다. 변환기는 [Preview/](Preview/package.json)에서 묶어 `Sources/MdPad/Resources/preview.js`에 넣어 두므로, 앱을 빌드할 때는 Node가 필요 없습니다. 변환기를 바꿀 때만 `cd mac/Preview && npm install && npm run bundle`을 실행합니다.
+- 숨김 파일은 neotree 규칙에 macOS의 숨김(점으로 시작하는 이름 포함)을 더합니다. 이름에 `:`는 쓸 수 없습니다.
+- 지운 파일은 macOS 휴지통으로 갑니다.
+- 자동 복구 복사본은 `~/Library/Application Support/MdPad/recovery`에 씁니다. 창마다 쥔 잠금은 flock입니다.
+- 설정(Vim 모드, 글자 크기, 사이드바의 맨 위 폴더)은 macOS 기본 설정에 둡니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
+- 한 앱이 창 하나를 씁니다. 이미 떠 있을 때 파일을 열면 새 창이 아니라 탭으로 엽니다.
+- Windows는 화면 오류가 나도 프로그램이 꺼지지 않게 막지만, Swift는 오류로 꺼지는 것을 막을 수 없습니다. 꺼져도 자동 복구가 2초 전까지의 글을 살립니다.
+
+## 구성
+
+- `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
+  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `Recovery.swift` 자동 복구, `KeyGuide.swift` 단축키 표
+- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다.
+- `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
+- `build.sh`, `install.sh`, `Info.plist`

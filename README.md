@@ -2,6 +2,8 @@
 
 마크다운 파일을 편집하는 최소 기능의 Windows 프로그램입니다. 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영됩니다.
 
+같은 기능의 macOS 앱이 [mac/](mac/README.md)에 있습니다. 두 앱은 [spec/](spec/README.md)의 사례로 같은 동작을 약속합니다.
+
 ## 기능
 
 - 새로 만들기 · 열기 · 저장 · 다른 이름으로 저장
@@ -292,5 +294,7 @@ pwsh -File install.ps1
 - `launcher\` — 설치 폴더에서 가장 최신 버전을 찾아 여는 작은 실행기. 시작 메뉴·작업 표시줄·`.md` 연결이 가리키는 exe입니다.
 - `install.ps1` — 빌드해서 새 버전으로 설치
 - `tests\` — 로직 테스트(`logic\`), UI 테스트(`ui-smoke.ps1`, `ui-features.ps1`), 설치 검증
+- `mac/` — macOS 앱(Swift). [mac/README.md](mac/README.md)
+- `spec/` — 두 앱이 함께 따르는 동작 사례
 
 미리보기는 마크다운 속 HTML이 스크립트를 실행하지 못하게 막습니다. 링크를 누르면 웹 주소는 기본 브라우저로, 파일은 이 창의 문서로 엽니다.
