@@ -448,6 +448,12 @@ func vimHostCommands() {
     command(" uz", .toggleZen)
     command(" tZ", .toggleZenFullscreen)
     command(" tp", .togglePreview)
+    command(" mp", .togglePreview)
+
+    // Doom Emacs의 SPC p는 프로젝트 명령이라, m을 거치지 않으면 미리보기가 아니다.
+    let (_, noPreview, notToggled) = run("|a", " p")
+    check("SPC p is not the preview", noPreview.message, "없는 명령입니다: SPC p")
+    check("SPC p runs nothing", notToggled.commands.isEmpty)
 
     // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.
     check("SPC m . does not change SPC .", run("|a", " m. .").2.commands.map { "\($0)" }.joined(separator: ","), "headings,findFile")

@@ -191,7 +191,7 @@ public enum KeyGuide {
         KeyEntry("사이드바로 옮겨 가기", vim: "Ctrl+W h", words: "파일 탐색기 포커스"),
         KeyEntry("전체 화면 집중 모드", "⌃⌘F", vim: "Space t Z", words: "젠 글쓰기 zen fullscreen F11 fn F 지구본 globe", command: "zenFullscreenMenu"),
         KeyEntry("집중 모드", "⌃⌘↩", vim: "Space t z|Space u z", words: "젠 글쓰기 zen", command: "zenMenu"),
-        KeyEntry("미리보기 켜고 끄기", "⌥⌘P", vim: "Space t p", words: "렌더링 프리뷰 오른쪽 화면 preview", command: "togglePreview"),
+        KeyEntry("미리보기 켜고 끄기", "⌥⌘P", vim: "Space t p|Space m p",words: "렌더링 프리뷰 오른쪽 화면 preview", command: "togglePreview"),
         KeyEntry("Vim 모드 켜고 끄기", words: "빔 vi vim", command: "toggleVim"),
         KeyEntry("단축키 찾기", "F1|⇧⌘P", vim: "Space ?|Space :|:help|:h", words: "도움말 명령 키 목록 help command palette", command: "keySearch"),
 

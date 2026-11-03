@@ -1104,6 +1104,9 @@ sealed partial class VimMode
 
             // Doom Emacs에서 SPC .은 파일 찾기이고, SPC m .은 제목 찾기다.
             case '.': _host.Run(_leaderViaM ? HostCommand.Headings : HostCommand.FindFile); break;
+
+            // Doom Emacs의 마크다운 미리보기는 SPC m p다. SPC p는 Doom의 프로젝트 명령 자리라 비워 둔다.
+            case 'p' when _leaderViaM: _host.Run(HostCommand.TogglePreview); break;
             case ',': _host.Run(HostCommand.Documents); break;
             case '`': _host.Run(HostCommand.OtherDocument); break;
             case '/': _host.Run(HostCommand.SearchFolder); break;

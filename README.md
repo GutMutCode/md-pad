@@ -114,7 +114,7 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 | 문서 | `Space ,` `Space b b` 목록, `` Space ` `` 바로 전 문서, `H` `L` `[b` `]b` `Space b [` `Space b ]` `Space b p` `Space b n` 이전·다음, `Space b d` `Space b k` 닫기, `Space b N` 새 문서 |
 | 파일 | `Space f s` 저장, `Space f S` 다른 이름으로 저장 |
 | 집중 모드 | `Space t z` `Space u z` 켜고 끄기, `Space t Z` 전체 화면 |
-| 미리보기 | `Space t p` 켜고 끄기 |
+| 미리보기 | `Space t p` `Space m p` 켜고 끄기 |
 | 단축키 찾기 | `Space ?` `Space :` `:help` `:h` |
 | 명령 | `:w :q :q! :wq :x :숫자`, `ZZ ZQ`, 파일 열기 `:e 경로`(없으면 새 문서), 문서 `:bn :bp :bd :bd! :ls :enew`, 모두 `:wa :qa :qa! :wqa` |
 | 리더 키 | `Space` 뒤에 `h`(제목), `i`(목록), `x`(체크박스), `e`(파일 사이드바). `Space m h`처럼 `m`을 거쳐도 같고, 사이드바는 `Space o p`로도 염. `f b s l t`는 다음 키를 한 번 더 받음 |

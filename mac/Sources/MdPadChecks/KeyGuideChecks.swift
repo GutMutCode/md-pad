@@ -193,6 +193,8 @@ func keyHints() {
 
     let viaM = KeyGuide.next("Space m")
     check("Space m . is the headings", label(viaM, "."), "제목으로 이동")
+    check("Space m p is the preview", label(viaM, "p"), "미리보기 켜고 끄기")
+    check("Space does not list p", label(leader, "p"), "(없음)")
     check("Space m keeps the other keys", label(viaM, "h *"), "제목으로 바꾸기")
     check("Space m does not list m again", label(viaM, "m"), "(없음)")
     check("Space . is the file search", leader.contains { $0.keys.split(separator: " ").contains(".") && $0.label == "파일 찾기" })

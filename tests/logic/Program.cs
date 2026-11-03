@@ -2883,6 +2883,8 @@ static class Program
 
         var viaM = KeyGuide.Next("Space m");
         Check("Space m . is the headings", Label(viaM, "."), "제목으로 이동");
+        Check("Space m p is the preview", Label(viaM, "p"), "미리보기 켜고 끄기");
+        Check("Space does not list p", Label(leader, "p"), "(없음)");
         Check("Space m keeps the other keys", Label(viaM, "h *"), "제목으로 바꾸기");
         Check("Space m does not list m again", Label(viaM, "m"), "(없음)");
         Check("Space . is the file search", leader.Any(hint => hint.Keys.Split(' ').Contains(".") && hint.Label == "파일 찾기"));
@@ -2958,6 +2960,12 @@ static class Program
         Command(" uz", HostCommand.ToggleZen);
         Command(" tZ", HostCommand.ToggleZenFullscreen);
         Command(" tp", HostCommand.TogglePreview);
+        Command(" mp", HostCommand.TogglePreview);
+
+        // Doom Emacs의 SPC p는 프로젝트 명령이라, m을 거치지 않으면 미리보기가 아니다.
+        var (_, noPreview, notToggled) = Run("|a", " p");
+        Check("SPC p is not the preview", noPreview.Message, "없는 명령입니다: SPC p");
+        Check("SPC p runs nothing", notToggled.Commands.Count, 0);
 
         // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.
         var (_, _, sequence) = Run("|a", " m. .");

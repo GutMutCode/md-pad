@@ -846,6 +846,9 @@ public final class VimMode {
 
         // Doom Emacs에서 SPC .은 파일 찾기이고, SPC m .은 제목 찾기다.
         case ".": host.run(leaderViaM ? .headings : .findFile)
+
+        // Doom Emacs의 마크다운 미리보기는 SPC m p다. SPC p는 Doom의 프로젝트 명령 자리라 비워 둔다.
+        case "p" where leaderViaM: host.run(.togglePreview)
         case ",": host.run(.documents)
         case "`": host.run(.otherDocument)
         case "/": host.run(.searchFolder)
