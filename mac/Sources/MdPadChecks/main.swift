@@ -285,5 +285,6 @@ for file in try jsonFiles("functions") { try runFunctions(file) }
 for file in try jsonFiles("commands") { try runCommands(file) }
 try checkResolve()
 runVimChecks()
+runFinderChecks()
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

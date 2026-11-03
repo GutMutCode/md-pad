@@ -85,6 +85,7 @@ final class SelfTest {
         format()
         findBar()
         commandLine()
+        pickers()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -139,6 +140,58 @@ final class SelfTest {
     }
 
     var window: NSWindow { app.window }
+
+    func type(_ text: String) {
+        app.picker.input.stringValue = text
+        app.picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: app.picker.input))
+    }
+
+    func waitUntil(_ condition: () -> Bool) -> Bool {
+        let limit = Date().addingTimeInterval(5)
+        while !condition() && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        return condition()
+    }
+
+    // 찾기 창: 제목, 줄, 폴더에서 찾기.
+    func pickers() {
+        let picker = app.picker
+        app.load("# 첫째\n가\n## 둘째\n나\n# 셋째")
+        view.vim?.enterNormal()
+        editor.select(5)
+        app.pickHeading()
+        check("제목 목록", picker.model.results.map(\.label) == ["첫째", "  둘째", "셋째"], "\(picker.model.results.map(\.label))")
+        check("지금 구역의 제목에서 시작", picker.model.selected == 0)
+        type("ㅅ")
+        check("초성으로 찾음", picker.model.results.map(\.label) == ["셋째"], "\(picker.model.results.map(\.label))")
+        picker.acceptSelected()
+        check("고른 제목으로 감", editor.selectionStart == 15 && !picker.isOpen, "\(editor.selectionStart)")
+        press(kVK_ANSI_O, characters: "\u{1d}", flags: .control)
+        check("Ctrl+O로 돌아옴", editor.selectionStart == 5, "\(editor.selectionStart)")
+
+        app.pickLine()
+        type("나")
+        picker.acceptSelected()
+        check("줄 찾기", editor.selectionStart == 13, "\(editor.selectionStart)")
+
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        app.pickFolderSearch()
+        type("인용문")
+        // 프로젝트 폴더(.git이 있는 곳)인 저장소 전체에서 찾는다.
+        let media = "tests/fixtures/media.md"
+        check("폴더에서 찾음", waitUntil { picker.model.results.contains { $0.label.hasPrefix(media) } }, "\(picker.model.results.map(\.label))")
+        if let index = picker.model.results.firstIndex(where: { $0.label.hasPrefix(media) }) { picker.select(index) }
+        picker.acceptSelected()
+        check("찾은 파일을 엶", app.path?.lastPathComponent == "media.md" && editor.selectedText.isEmpty)
+        check("찾은 곳에 커서", (editor.text as NSString).substring(from: editor.selectionStart).hasPrefix("인용문"))
+
+        app.pickFile()
+        check("파일 목록을 읽음", waitUntil { picker.model.results.count >= 3 }, "\(picker.model.results.count)")
+        type("fixtures pic")
+        check("파일 이름으로 찾음", picker.model.results.first?.label == "tests/fixtures/pic.svg", "\(picker.model.results.prefix(3).map(\.label))")
+        picker.close()
+        check("Esc로 닫음", !picker.isOpen)
+    }
 
     func findBar() {
         let bar = app.findBar

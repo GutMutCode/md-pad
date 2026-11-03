@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let layout = HidingLayoutManager()
     let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
     lazy var findBar = FindBar(self)
+    let picker = PickerPanel(frame: .zero)
     var renderTimer: Timer?
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     var view: EditorView!
@@ -38,6 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildWindow()
         buildMenu()
+
+        // 찾기 창의 Ctrl+J, Ctrl+K는 입력칸의 편집 명령보다 먼저 받는다.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] event in
+            picker.handleControlKey(event) ? nil : event
+        }
         if let pendingOpen { open(pendingOpen) } else { updateTitle() }
 
         if CommandLine.arguments.contains("--self-test") {
@@ -117,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         content.addSubview(status)
         content.addSubview(commandRow)
         content.addSubview(findBar)
+        content.addSubview(picker)
         NSLayoutConstraint.activate([
             split.topAnchor.constraint(equalTo: content.topAnchor),
             split.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -125,6 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             commandRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            picker.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 12),
+            picker.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            picker.widthAnchor.constraint(equalTo: scroll.widthAnchor, multiplier: 0.9),
             findBar.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8),
             findBar.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
             status.topAnchor.constraint(equalTo: split.bottomAnchor, constant: 4),
@@ -177,13 +187,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("붙여넣기", #selector(NSText.paste(_:)), "v"),
             item("전체 선택", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add("서식", formatMenuItems(item))
+        add("서식", formatMenuItems(item) + [.separator(), item("링크 넣기…", #selector(insertLink), "k")])
         add("찾기", [
             item("문서에서 찾기", #selector(find), "f"),
             item("찾아 바꾸기", #selector(findReplace), "f", [.command, .option]),
             item("다음 찾기", #selector(findNext), "g"),
             item("이전 찾기", #selector(findPrevious), "g", [.command, .shift]),
-        ])
+            .separator(),
+        ] + finderMenuItems(item))
         add("보기", [
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
@@ -389,13 +400,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             return
         }
         // UTF-8 텍스트가 아닌 파일은 저장할 때 원본이 망가지므로 열지 않는다.
-        guard let text = String(data: data, encoding: .utf8) else {
+        guard let text = TextFile.decode(data) else {
             show("UTF-8 텍스트 파일이 아니라 열지 않았습니다.\n\(url.path)")
             return
         }
         path = url
         load(text)
         updateTitle()
+        AppDelegate.recentFiles.add(url.path)
     }
 
     func load(_ text: String) {

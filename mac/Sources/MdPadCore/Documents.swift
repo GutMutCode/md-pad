@@ -104,16 +104,18 @@ public final class JumpList {
     }
 }
 
-// 찾기 창의 후보 하나.
+// 찾기 창의 후보 하나. value는 고른 뒤에 쓸 값이고, words는 보이지 않지만 찾을 때 함께 보는 말이다.
 public struct PickerItem {
     public let label: String
     public let detail: String
     public let value: Any?
+    public let words: String
 
-    public init(_ label: String, _ detail: String = "", _ value: Any? = nil) {
+    public init(_ label: String, _ detail: String = "", _ value: Any? = nil, words: String = "") {
         self.label = label
         self.detail = detail
         self.value = value
+        self.words = words
     }
 }
 

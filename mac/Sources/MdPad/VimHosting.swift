@@ -33,6 +33,12 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .findReplace: findBar.open(replace: true)
         case .newDocument: newDocument()
         case .saveAs: saveDocumentAs()
+        case .findFile: pickFile()
+        case .recentFiles: pickRecentFile()
+        case .searchFolder: pickFolderSearch()
+        case .headings: pickHeading()
+        case .searchLines: pickLine()
+        case .insertLink: insertLink()
         default: notice("아직 Mac 앱에 없는 기능입니다.")
         }
     }
@@ -65,7 +71,9 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     }
 
     func pick(_ title: String, _ items: [PickerItem], _ accept: @escaping (PickerItem) -> Void) {
-        notice("\(title) 목록은 아직 Mac 앱에 없습니다.")
+        picker.open(title, items: items) { item, _ in
+            if let item { accept(item) }
+        }
     }
 
     func saveAll() -> Bool {
