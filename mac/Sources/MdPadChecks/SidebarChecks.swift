@@ -168,6 +168,11 @@ func sidebarTree() {
 
         // 프로젝트 폴더 찾기.
         check("the project root is where .git is", FileTreeModel.projectRoot(root + "/docs/sub"), root)
+
+        // Git 저장소 밖이면 디스크 맨 위까지 올라간 뒤 그 폴더 자신으로 돌아온다.
+        try? FileManager.default.removeItem(atPath: root + "/.git")
+        check("without .git the folder itself is the root", FileTreeModel.projectRoot(root + "/docs"), root + "/docs")
+        check("the top of the disk is its own root", FileTreeModel.projectRoot("/"), "/")
     }
 }
 

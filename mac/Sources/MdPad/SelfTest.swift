@@ -286,6 +286,12 @@ final class SelfTest {
         let note = folder.appendingPathComponent("note.md")
         try? "글".write(to: note, atomically: true, encoding: .utf8)
         app.open(note)
+
+        // Git 저장소 밖의 파일이면 그 폴더에서 시작한다. 예전에는 디스크 맨 위를 지나 끝없이 올라갔다.
+        app.closeSidebar()
+        app.openSidebar()
+        check("Git 저장소 밖의 파일에서도 사이드바가 열림", app.isSidebarOpen && pane.sidebar.tree.root == folder.path, pane.sidebar.tree.root)
+        check("Git 저장소 밖에서 파일 찾기", app.searchRoot().path == folder.path, app.searchRoot().path)
         pane.sidebar.tree.setRoot(folder.path)
         pane.sidebar.tree.reveal(note.path)
         pane.sidebar.process("R")

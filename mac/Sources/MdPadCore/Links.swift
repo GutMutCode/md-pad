@@ -63,12 +63,13 @@ public enum Links {
     }
 
     // .git이 있는 가장 가까운 위 폴더. 없으면 그 폴더 자신이다.
+    // URL의 deletingLastPathComponent()는 /에서 멈추지 않고 /..을 만들므로 경로 글로 올라간다.
     public static func projectRoot(_ folder: URL) -> URL {
-        var dir = folder.standardizedFileURL
+        var dir = folder.standardizedFileURL.path
         while true {
-            if FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path) { return dir }
-            let parent = dir.deletingLastPathComponent()
-            if parent.path == dir.path { return folder.standardizedFileURL }
+            if FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent(".git")) { return URL(fileURLWithPath: dir) }
+            let parent = (dir as NSString).deletingLastPathComponent
+            if parent.isEmpty || parent == dir { return folder.standardizedFileURL }
             dir = parent
         }
     }
