@@ -52,6 +52,15 @@ extension AppDelegate {
         return true
     }
 
+    // 앱 명령이 글과 커서를 바꾸는 동안에는 Vim이 커서를 따라가지 않게 한다. 따라가면 Normal 모드처럼 줄 끝의 커서를
+    // 마지막 글자 위로 당겨서, 새 항목 "- " 뒤가 아니라 "-"와 공백 사이에 글이 들어간다.
+    func externalEdit<T>(_ body: () -> T) -> T {
+        let before = view.isProcessingKey
+        view.isProcessingKey = true
+        defer { view.isProcessingKey = before }
+        return body()
+    }
+
     func afterFormat(enterInsert: Bool) {
         view.vim?.afterExternalEdit(enterInsert: enterInsert)
         view.needsDisplay = true
@@ -64,38 +73,38 @@ extension AppDelegate {
 
     func emphasis(_ stars: Int) {
         let hadSelection = editor.selectionLength > 0
-        Emphasis.apply(editor, stars)
+        externalEdit { Emphasis.apply(editor, stars) }
         afterFormat(enterInsert: !hadSelection)
     }
 
     @objc func addHeading() {
-        Outline.addHeading(editor)
+        externalEdit { Outline.addHeading(editor) }
         afterFormat(enterInsert: true)
     }
 
     @objc func addSibling() {
-        Outline.addSibling(editor)
+        externalEdit { Outline.addSibling(editor) }
         afterFormat(enterInsert: true)
     }
 
     @objc func addAbove() {
-        Outline.addAbove(editor)
+        externalEdit { Outline.addAbove(editor) }
         afterFormat(enterInsert: true)
     }
 
     @objc func addSubheading() {
-        Outline.addSubheading(editor)
+        externalEdit { Outline.addSubheading(editor) }
         afterFormat(enterInsert: true)
     }
 
     @objc func addCheckboxItem() {
-        Outline.addCheckboxItem(editor)
+        externalEdit { Outline.addCheckboxItem(editor) }
         afterFormat(enterInsert: true)
     }
 
-    @objc func toggleListItem() { afterFormat(enterInsert: Outline.toggleListItem(editor)) }
-    @objc func toggleHeading() { afterFormat(enterInsert: Outline.toggleHeading(editor)) }
-    @objc func toggleCheckbox() { afterFormat(enterInsert: Outline.toggleCheckbox(editor)) }
+    @objc func toggleListItem() { afterFormat(enterInsert: externalEdit { Outline.toggleListItem(editor) }) }
+    @objc func toggleHeading() { afterFormat(enterInsert: externalEdit { Outline.toggleHeading(editor) }) }
+    @objc func toggleCheckbox() { afterFormat(enterInsert: externalEdit { Outline.toggleCheckbox(editor) }) }
 
     @objc func promote() { changeLevel(-1, withChildren: false) }
     @objc func demote() { changeLevel(1, withChildren: false) }
@@ -103,14 +112,15 @@ extension AppDelegate {
     @objc func demoteWithChildren() { changeLevel(1, withChildren: true) }
 
     func changeLevel(_ delta: Int, withChildren: Bool) {
-        if !Outline.changeLevel(editor, delta, withChildren: withChildren) { notice("단계를 바꿀 수 없습니다.") }
+        let changed = externalEdit { Outline.changeLevel(editor, delta, withChildren: withChildren) }
+        if !changed { notice("단계를 바꿀 수 없습니다.") }
         afterFormat(enterInsert: false)
     }
 
-    @objc func moveUp() { moveBlock(Outline.move(editor, -1)) }
-    @objc func moveDown() { moveBlock(Outline.move(editor, 1)) }
-    @objc func moveLineUp() { moveBlock(Outline.moveLines(editor, -1)) }
-    @objc func moveLineDown() { moveBlock(Outline.moveLines(editor, 1)) }
+    @objc func moveUp() { moveBlock(externalEdit { Outline.move(editor, -1) }) }
+    @objc func moveDown() { moveBlock(externalEdit { Outline.move(editor, 1) }) }
+    @objc func moveLineUp() { moveBlock(externalEdit { Outline.moveLines(editor, -1) }) }
+    @objc func moveLineDown() { moveBlock(externalEdit { Outline.moveLines(editor, 1) }) }
 
     func moveBlock(_ moved: Bool) {
         if !moved { notice("더 옮길 수 없습니다.") }

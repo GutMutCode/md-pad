@@ -147,10 +147,12 @@ extension AppDelegate {
             if address.isEmpty { return }
 
             let link = "[\(label)](\(address))"
-            editor.replace(start, length, link)
 
             // 링크의 글이 비어 있으면 바로 쓸 수 있게 대괄호 안에 커서를 둔다.
-            editor.select(label.isEmpty ? start + 1 : start + (link as NSString).length)
+            externalEdit {
+                editor.replace(start, length, link)
+                editor.select(label.isEmpty ? start + 1 : start + (link as NSString).length)
+            }
             view.vim?.afterExternalEdit(enterInsert: label.isEmpty)
         }
     }

@@ -106,6 +106,9 @@ final class SelfTest {
         press(kVK_Return, characters: "\r", flags: .option)
         check("Option+Return은 아래에 새 항목", editor.store.text as String == "- a\n- \n- b", editor.store.text as String)
         check("새 항목에서는 입력 모드", view.vim?.state == .insert)
+        check("커서는 새 항목의 공백 뒤", view.selectedRange().location == 6, "\(view.selectedRange())")
+        view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        check("새 항목에 쓴 글은 공백 뒤에 들어감", editor.store.text as String == "- a\n- x\n- b", editor.store.text as String)
         press(kVK_Escape, characters: "\u{1b}")
 
         app.load("- a\n- b")
@@ -115,6 +118,19 @@ final class SelfTest {
         check("옮긴 뒤에는 Normal 모드", view.vim?.state == .normal)
         press(kVK_ANSI_L, characters: "¬", flags: .option)
         check("Option+L은 단계 내리기", editor.store.text as String == "- b\n  - a", editor.store.text as String)
+
+        // 메뉴(⌘↩)로 추가해도 같다. 빈 글에서는 새 제목 "# " 뒤에 쓴다.
+        app.load("- a")
+        view.vim?.enterNormal()
+        app.addSibling()
+        view.insertText("b", replacementRange: NSRange(location: NSNotFound, length: 0))
+        check("⌘↩로 만든 항목에 쓴 글", editor.store.text as String == "- a\n- b", editor.store.text as String)
+        app.load("")
+        view.vim?.enterNormal()
+        app.toggleHeading()
+        view.insertText("제목", replacementRange: NSRange(location: NSNotFound, length: 0))
+        check("빈 줄을 제목으로 바꾸고 쓴 글", editor.store.text as String == "# 제목", editor.store.text as String)
+        press(kVK_Escape, characters: "\u{1b}")
 
         app.load("word")
         view.setSelectedRange(NSRange(location: 0, length: 4))
