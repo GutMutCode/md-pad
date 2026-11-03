@@ -381,6 +381,17 @@ final class SelfTest {
         check("파일 이름으로 찾음", picker.model.results.first?.label == "tests/fixtures/pic.svg", "\(picker.model.results.prefix(3).map(\.label))")
         picker.close()
         check("Esc로 닫음", !picker.isOpen)
+
+        // 창 밖을 누르면 닫고, 후보 목록을 누르는 것은 창 안이라 그대로 둔다.
+        app.openKeySearch()
+        window.makeFirstResponder(picker.table)
+        settle()
+        check("후보 목록을 눌러도 열려 있음", picker.isOpen)
+        window.makeFirstResponder(picker.input)
+        settle()
+        check("입력칸으로 돌아와도 열려 있음", picker.isOpen)
+        window.makeFirstResponder(view)
+        check("편집기를 누르면 닫힘", waitUntil { !picker.isOpen } && window.firstResponder === view)
     }
 
     func findBar() {

@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
     var closeConfirmed = false
     var pendingOpen: [URL] = []
+    var focusObservation: NSKeyValueObservation?
     // 문서마다의 자동 복구 복사본.
     var recoveries: [ObjectIdentifier: RecoveryStore] = [:]
     var recoveryTimer: Timer?
@@ -60,6 +61,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         buildMenu()
 
         // 찾기 창의 Ctrl+J, Ctrl+K는 입력칸의 편집 명령보다 먼저 받는다.
+        // 찾기 창 밖으로 포커스가 가면 찾기 창을 닫는다. 다른 프로그램으로 갔다 오는 것은 창 안의 포커스가 그대로라 닫지 않는다.
+        // 포커스를 옮기는 동안에는 잠깐 창 자신이 포커스를 가지므로, 옮기기가 끝난 뒤에 본다.
+        focusObservation = window.observe(\.firstResponder, options: [.new]) { [unowned self] window, _ in
+            DispatchQueue.main.async { [self] in
+                if picker.isOpen && !picker.holds(window.firstResponder) { picker.hide() }
+            }
+        }
+
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] event in
             picker.handleControlKey(event) ? nil : event
         }

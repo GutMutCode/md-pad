@@ -106,6 +106,13 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
         }
     }
 
+    // 포커스가 찾기 창 안(입력칸이나 후보 목록)에 있는가. 입력칸의 글은 창이 함께 쓰는 field editor가 받는다.
+    func holds(_ responder: NSResponder?) -> Bool {
+        if let view = responder as? NSView, view.isDescendant(of: self) { return true }
+        if let editor = responder as? NSTextView, editor.isFieldEditor, (editor.delegate as? NSTextField) === input { return true }
+        return false
+    }
+
     func hide() {
         cancelWork()
         searchTimer?.invalidate()
