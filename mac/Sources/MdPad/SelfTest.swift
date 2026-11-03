@@ -89,6 +89,7 @@ final class SelfTest {
         documents()
         sidebar()
         zenAndRecovery()
+        keys()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -153,6 +154,73 @@ final class SelfTest {
         let limit = Date().addingTimeInterval(5)
         while !condition() && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         return condition()
+    }
+
+    // 메뉴의 키를 표에 적은 대로 쓴다. ⌃⌥⇧⌘ 순서는 macOS 메뉴와 같다.
+    func menuKey(_ item: NSMenuItem) -> String? {
+        let key = item.keyEquivalent
+        if key.isEmpty { return nil }
+        var text = ""
+        let flags = item.keyEquivalentModifierMask
+        // macOS 15는 전체 화면 키 ⌃⌘F를 fn F(지구본 F)로 바꿔 두기도 한다.
+        if flags == .function && key == "f" { return "⌃⌘F" }
+        if flags.contains(.control) { text += "⌃" }
+        if flags.contains(.option) { text += "⌥" }
+        if flags.contains(.shift) { text += "⇧" }
+        if flags.contains(.command) { text += "⌘" }
+        let names: [String: String] = ["\r": "↩", "\t": "Tab", String(UnicodeScalar(NSLeftArrowFunctionKey)!): "←", String(UnicodeScalar(NSRightArrowFunctionKey)!): "→", String(UnicodeScalar(NSUpArrowFunctionKey)!): "↑", String(UnicodeScalar(NSDownArrowFunctionKey)!): "↓", String(UnicodeScalar(NSF1FunctionKey)!): "F1"]
+        return text + (names[key] ?? key.uppercased())
+    }
+
+    // 단축키 찾기와 다음 키 안내.
+    func keys() {
+        // 메뉴에 묶은 키는 모두 표에 있고, 표의 키는 모두 어딘가에 묶여 있다.
+        // 시스템이 메뉴에 더하는 항목(이모지, 받아쓰기 등)은 뺀다.
+        let commands = Set(KeyGuide.entries.compactMap(\.command))
+        let ours = (NSApp.mainMenu?.items ?? []).flatMap { $0.submenu?.items ?? [] }.filter { $0.action.map { commands.contains(NSStringFromSelector($0)) } ?? false }
+        let bound = Set(ours.compactMap(menuKey))
+        let listed = Set(KeyGuide.entries.filter { $0.place == .editor }.flatMap(\.alwaysKeys))
+        check("메뉴의 키는 모두 표에 있음", bound.subtracting(listed).sorted().joined(separator: " ") == "", bound.subtracting(listed).sorted().joined(separator: " "))
+        // 메뉴가 아니라 편집기가 받는 키: Option+글자와 Option+Return, Tab.
+        let handled: Set = ["⌥H", "⌥L", "⌥⇧H", "⌥⇧L", "⌥K", "⌥J", "⌥⇧K", "⌥⇧J", "⌥↩", "Tab", "⇧Tab"]
+        check("표의 키는 모두 묶여 있음", listed.subtracting(bound).subtracting(handled).sorted().joined(separator: " ") == "", listed.subtracting(bound).subtracting(handled).sorted().joined(separator: " "))
+        window.makeFirstResponder(view)
+        // 실행 취소는 창이, 잘라내기·복사는 편집기가 받는다.
+        let responders: [NSObject] = [app, view, window, NSApp]
+        let missing = KeyGuide.entries.compactMap(\.command).filter { command in !responders.contains { $0.responds(to: Selector(command)) } }
+        check("표의 명령은 모두 앱에 있음", missing.isEmpty, missing.joined(separator: " "))
+
+        app.load("word\n둘째 줄")
+        view.vim?.enterNormal()
+        app.openKeySearch()
+        check("단축키 찾기 창", app.picker.isOpen && app.picker.title.stringValue == KeyGuide.searchTitle)
+        type("줄 지우기")
+        app.picker.acceptSelected()
+        check("Vim 키를 실행", editor.store.text as String == "둘째 줄", editor.store.text as String)
+
+        editor.select(0, 2)
+        app.openKeySearch()
+        type("굵게")
+        app.picker.acceptSelected()
+        check("명령을 실행", (editor.store.text as String).hasPrefix("**둘째**"), editor.store.text as String)
+
+        app.openKeySearch()
+        type("문서 전체에서 바꾸기")
+        app.picker.acceptSelected()
+        check(": 명령은 입력 줄에 넣음", !app.commandRow.isHidden && app.commandField.stringValue == "%s/")
+        app.cancelCommandLine()
+
+        // 키를 누르다 멈추면 다음 키를 알려 준다.
+        view.vim?.enterNormal()
+        press(kVK_Space, characters: " ")
+        check("바로는 안내하지 않음", app.keyHint.isHidden)
+        check("잠시 뒤 안내", waitUntil { !app.keyHint.isHidden })
+        check("안내의 제목", app.keyHint.title.stringValue.hasPrefix("Space  명령"), app.keyHint.title.stringValue)
+        check("안내의 키", app.keyHint.shownHints.contains { $0.label == "파일 사이드바" })
+        press(kVK_ANSI_S, characters: "s")
+        check("다음 단계는 바로 보여 줌", app.keyHint.title.stringValue.hasPrefix("Space s"))
+        press(kVK_Escape, characters: "\u{1b}")
+        check("Esc로 닫음", app.keyHint.isHidden)
     }
 
     // 집중 모드와 자동 복구.

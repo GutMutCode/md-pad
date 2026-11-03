@@ -27,6 +27,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
     lazy var findBar = FindBar(self)
     let picker = PickerPanel(frame: .zero)
+    // 다음 키 안내.
+    let keyHint = KeyHintPanel(frame: .zero)
+    var keyHintTimer: Timer?
+    var keyHintGroup: String?
+    var keyHintAtTop = false
+    var keyHintTop: NSLayoutConstraint!
+    var keyHintBottom: NSLayoutConstraint!
     lazy var sidebarPane = SidebarPane(self)
     let mainSplit = NSSplitView()
     var renderTimer: Timer?
@@ -165,6 +172,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         content.addSubview(commandRow)
         content.addSubview(findBar)
         content.addSubview(picker)
+        content.addSubview(keyHint)
+        keyHintTop = keyHint.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8)
+        keyHintBottom = keyHint.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -8)
         NSLayoutConstraint.activate([
             tabArea.topAnchor.constraint(equalTo: content.topAnchor),
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -174,6 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             commandRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            keyHint.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 12),
+            keyHint.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -12),
+            keyHintBottom,
             picker.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 12),
             picker.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             picker.widthAnchor.constraint(equalTo: scroll.widthAnchor, multiplier: 0.9),
@@ -243,7 +256,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
+            .separator(),
+            item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
+            item("문서 전체 접기·펴기 (⇧Tab)", #selector(cycleFoldsCommand), ""),
             item("집중 모드", #selector(zenMenu), "\r", [.command, .control]),
+            // macOS의 전체 화면 키 ⌃⌘F. macOS 15는 이것을 fn F(지구본 F)로 바꿔 보여 준다.
             item("전체 화면 집중 모드", #selector(zenFullscreenMenu), "f", [.command, .control]),
             .separator(),
             item("다음 문서", #selector(nextDocument), "\t", .control),
@@ -253,6 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("글자 크게", #selector(increaseFontSize), "="),
             item("글자 작게", #selector(decreaseFontSize), "-"),
             item("기본 글자 크기", #selector(resetFontSize), "0"),
+        ])
+        add("도움말", [
+            item("단축키 찾기…", #selector(keySearch), String(UnicodeScalar(NSF1FunctionKey)!), []),
+            item("명령 찾기…", #selector(keySearch), "p", [.command, .shift]),
         ])
         NSApp.mainMenu = main
     }
@@ -287,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func updateStatus() {
+        updateKeyHint()
         guard let vim = view.vim else {
             status.stringValue = ""
             return
