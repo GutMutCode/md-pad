@@ -1,0 +1,234 @@
+[
+ {
+  "name": "finds every match",
+  "function": "findAll",
+  "args": [
+   "one two one",
+   "one",
+   false
+  ],
+  "expect": [
+   0,
+   8
+  ]
+ },
+ {
+  "name": "no match",
+  "function": "findAll",
+  "args": [
+   "one",
+   "x",
+   false
+  ],
+  "expect": []
+ },
+ {
+  "name": "an empty query finds nothing",
+  "function": "findAll",
+  "args": [
+   "one",
+   "",
+   false
+  ],
+  "expect": []
+ },
+ {
+  "name": "lowercase ignores case",
+  "function": "findAll",
+  "args": [
+   "One one ONE",
+   "one",
+   false
+  ],
+  "expect": [
+   0,
+   4,
+   8
+  ]
+ },
+ {
+  "name": "uppercase is exact",
+  "function": "findAll",
+  "args": [
+   "One one ONE",
+   "One",
+   false
+  ],
+  "expect": [
+   0
+  ]
+ },
+ {
+  "name": "matches do not overlap",
+  "function": "findAll",
+  "args": [
+   "aaaa",
+   "aa",
+   false
+  ],
+  "expect": [
+   0,
+   2
+  ]
+ },
+ {
+  "name": "markdown symbols are literal",
+  "function": "findAll",
+  "args": [
+   "a **b** c",
+   "**",
+   false
+  ],
+  "expect": [
+   2,
+   5
+  ]
+ },
+ {
+  "name": "a dot is not a wildcard",
+  "function": "findAll",
+  "args": [
+   "abc a.c",
+   "a.c",
+   false
+  ],
+  "expect": [
+   4
+  ]
+ },
+ {
+  "name": "whole word skips parts of words",
+  "function": "findAll",
+  "args": [
+   "cat concat cat_x cat",
+   "cat",
+   true
+  ],
+  "expect": [
+   0,
+   17
+  ]
+ },
+ {
+  "name": "whole word works for Hangul",
+  "function": "findAll",
+  "args": [
+   "글 글자 글",
+   "글",
+   true
+  ],
+  "expect": [
+   0,
+   5
+  ]
+ },
+ {
+  "name": "whole word allows punctuation next to it",
+  "function": "findAll",
+  "args": [
+   "(cat) cat.",
+   "cat",
+   true
+  ],
+  "expect": [
+   1,
+   6
+  ]
+ },
+ {
+  "name": "a match at the very end",
+  "function": "findAll",
+  "args": [
+   "abc",
+   "c",
+   false
+  ],
+  "expect": [
+   2
+  ]
+ },
+ {
+  "name": "next goes forward",
+  "function": "searchNext",
+  "args": [
+   "a b a b",
+   "b",
+   0,
+   true
+  ],
+  "expect": [
+   2,
+   false
+  ]
+ },
+ {
+  "name": "next skips the current match",
+  "function": "searchNext",
+  "args": [
+   "a b a b",
+   "b",
+   2,
+   true
+  ],
+  "expect": [
+   6,
+   false
+  ]
+ },
+ {
+  "name": "next wraps to the start",
+  "function": "searchNext",
+  "args": [
+   "a b a b",
+   "b",
+   6,
+   true
+  ],
+  "expect": [
+   2,
+   true
+  ]
+ },
+ {
+  "name": "back goes backward",
+  "function": "searchNext",
+  "args": [
+   "a b a b",
+   "b",
+   6,
+   false
+  ],
+  "expect": [
+   2,
+   false
+  ]
+ },
+ {
+  "name": "back wraps to the end",
+  "function": "searchNext",
+  "args": [
+   "a b a b",
+   "b",
+   2,
+   false
+  ],
+  "expect": [
+   6,
+   true
+  ]
+ },
+ {
+  "name": "nothing to find",
+  "function": "searchNext",
+  "args": [
+   "a",
+   "b",
+   0,
+   true
+  ],
+  "expect": [
+   -1,
+   false
+  ]
+ }
+]

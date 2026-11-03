@@ -33,6 +33,7 @@ public final class VimMode {
     var registerLinewise = false
     var seenClipboard: String?
     var wantedColumn = 0
+    var lastSearch = ""
 
     public init(_ editor: EditorBuffer) {
         self.editor = editor
@@ -453,6 +454,11 @@ public final class VimMode {
     func startInsert(_ at: Int) {
         state = .insert
         editor.select(at)
+    }
+
+    // 찾기 막대에서 찾던 글을 n, N으로 이어서 찾는다.
+    public func useSearch(_ query: String) {
+        if !query.isEmpty { lastSearch = query }
     }
 
     // 메뉴나 단축키로 글을 바꾼 뒤. 새 제목·항목을 만들었으면 바로 쓸 수 있게 입력 모드로 간다.

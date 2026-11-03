@@ -83,6 +83,7 @@ final class SelfTest {
         undo()
         preview()
         format()
+        findBar()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -109,6 +110,43 @@ final class SelfTest {
         app.bold()
         check("굵게", editor.store.text as String == "**word**", editor.store.text as String)
         check("고른 글을 굵게 한 뒤에는 Normal 모드", view.vim?.state == .normal)
+    }
+
+    func findBar() {
+        let bar = app.findBar
+        app.load("one two one\nONE")
+        view.setSelectedRange(NSRange(location: 4, length: 3))
+        bar.open(replace: true)
+        check("고른 글을 찾음", bar.query == "two")
+        check("찾은 곳으로 감", editor.selectionStart == 4)
+
+        bar.findField.stringValue = "one"
+        bar.update(jumpFromOrigin: true)
+        check("찾기를 시작한 곳 뒤의 첫 일치", bar.count.stringValue == "2/3", bar.count.stringValue)
+        check("찾은 곳 표시", editor.highlightRanges().count == 3)
+        bar.step(forward: true)
+        check("소문자는 대소문자를 가리지 않음", editor.selectionStart == 12, "\(editor.selectionStart)")
+        bar.step(forward: true)
+        check("끝에서 처음으로 돌아감", editor.selectionStart == 0, "\(editor.selectionStart)")
+
+        bar.replaceField.stringValue = "1"
+        bar.replaceOne()
+        check("하나 바꿈", editor.store.text as String == "1 two one\nONE", editor.store.text as String)
+        check("다음 곳으로 감", editor.selectionStart == 6, "\(editor.selectionStart)")
+        bar.replaceAll()
+        check("모두 바꿈", editor.store.text as String == "1 two 1\n1", editor.store.text as String)
+        check("바꾼 수", bar.count.stringValue == "2곳 바꿈", bar.count.stringValue)
+
+        // 실행 취소 묶음은 키를 누를 때마다 나뉘는데, 이 검사는 한 번의 이벤트 안에서 돌므로 새 글에서 확인한다.
+        app.load("a a a")
+        bar.findField.stringValue = "a"
+        bar.replaceField.stringValue = "b"
+        bar.replaceAll()
+        press(kVK_ANSI_U, characters: "u")
+        check("모두 바꾸기는 한 번에 되돌림", editor.store.text as String == "a a a", editor.store.text as String)
+
+        bar.close()
+        check("닫으면 표시를 지움", editor.highlight == nil && !bar.isOpen)
     }
 
     // 미리보기 페이지에서 스크립트를 실행하고 결과를 기다린다.

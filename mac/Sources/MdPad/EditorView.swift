@@ -140,6 +140,8 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
         guard view.shouldChangeText(in: range, replacementString: value) else { return }
         view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: value, attributes: view.typingAttributes))
         view.didChangeText()
+        // NSTextView는 이어진 변경을 입력처럼 한 번에 되돌리므로, 명령으로 바꾼 글은 따로 되돌리게 끊는다.
+        view.breakUndoCoalescing()
     }
 
     // 한 키의 편집은 NSUndoManager가 이벤트 단위로 묶어 준다.

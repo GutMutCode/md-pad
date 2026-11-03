@@ -20,6 +20,10 @@ public final class EditorBuffer {
     public private(set) lazy var folds = Folds(self)
     // 접힘이나 구역이 바뀌어 화면을 다시 그려야 할 때.
     public var onVisibilityChanged: (() -> Void)?
+    // 찾은 곳 표시가 바뀌었을 때.
+    public var onHighlightChanged: (() -> Void)?
+    // 찾은 곳 표시. current는 문서 전체 기준의 지금 일치 위치이고, 더 진하게 그린다.
+    public private(set) var highlight: (query: String, wholeWord: Bool, current: Int)?
     var watch: ((Int, Int) -> Void)?
 
     public init(store: TextStore) {
@@ -38,6 +42,27 @@ public final class EditorBuffer {
     }
 
     public var isNarrowed: Bool { narrow != nil }
+
+    public var highlighted: String? { highlight?.query }
+
+    // 찾은 곳을 모두 표시한다. current는 이 글 기준이고, nil이나 빈 글이면 표시를 지운다.
+    public func highlight(_ query: String?, wholeWord: Bool = false, current: Int = -1) {
+        if let query, !query.isEmpty {
+            highlight = (query, wholeWord, current >= 0 ? current + base : -1)
+        } else {
+            highlight = nil
+        }
+        onHighlightChanged?()
+    }
+
+    // 표시할 일치 위치(문서 전체 기준). 구역만 보기 중에는 그 구역 안만이다.
+    public func highlightRanges() -> [(range: NSRange, isCurrent: Bool)] {
+        guard let highlight else { return [] }
+        let length = (highlight.query as NSString).length
+        return TextSearch.findAll(text, highlight.query, wholeWord: highlight.wholeWord).map {
+            (NSRange(location: $0 + base, length: length), $0 + base == highlight.current)
+        }
+    }
     public var base: Int { narrow?.start ?? 0 }
 
     public var text: NSString {

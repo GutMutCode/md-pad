@@ -95,6 +95,10 @@ func call(_ function: String, _ args: [Any]) -> Any? {
         return [split.path, split.anchor.map { $0 as Any } ?? NSNull()]
     case "slug": return Links.slug(text)
     case "headingText": return Links.headingText(text)
+    case "findAll": return TextSearch.findAll(text as NSString, args[1] as! String, wholeWord: args[2] as! Bool)
+    case "searchNext":
+        let found = TextSearch.next(text as NSString, args[1] as! String, from: args[2] as! Int, forward: args[3] as! Bool)
+        return [found.index, found.wrapped]
     default:
         print("모르는 함수: \(function)")
         return nil

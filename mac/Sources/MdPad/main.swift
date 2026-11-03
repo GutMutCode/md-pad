@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let status = NSTextField(labelWithString: "")
     let layout = HidingLayoutManager()
     let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
+    lazy var findBar = FindBar(self)
     var renderTimer: Timer?
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     var view: EditorView!
@@ -67,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         editor = EditorBuffer(store: TextViewStore(view))
         view.editor = editor
         layout.editor = editor
+        editor.onHighlightChanged = { [unowned self] in applyHighlights() }
         editor.onVisibilityChanged = { [unowned self] in
             layout.refresh()
             updateTitle()
@@ -95,11 +97,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let content = NSView()
         content.addSubview(split)
         content.addSubview(status)
+        content.addSubview(findBar)
         NSLayoutConstraint.activate([
             split.topAnchor.constraint(equalTo: content.topAnchor),
             split.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             split.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             preview.widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            findBar.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8),
+            findBar.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
             status.topAnchor.constraint(equalTo: split.bottomAnchor, constant: 4),
             status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
@@ -151,6 +156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("전체 선택", #selector(NSText.selectAll(_:)), "a"),
         ])
         add("서식", formatMenuItems(item))
+        add("찾기", [
+            item("문서에서 찾기", #selector(find), "f"),
+            item("찾아 바꾸기", #selector(findReplace), "f", [.command, .option]),
+            item("다음 찾기", #selector(findNext), "g"),
+            item("이전 찾기", #selector(findPrevious), "g", [.command, .shift]),
+        ])
         add("보기", [
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
@@ -214,6 +225,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func textDidChange(_ notification: Notification) {
         window.isDocumentEdited = true
         scheduleRender()
+        if findBar.isOpen { findBar.update(jumpFromOrigin: false) } else if editor.highlight != nil { applyHighlights() }
+    }
+
+    // MARK: 찾기
+
+    @objc func find() { findBar.open(replace: false) }
+    @objc func findReplace() { findBar.open(replace: true) }
+
+    @objc func findNext() {
+        if findBar.isOpen || !findBar.query.isEmpty { findBar.isHidden = false; findBar.step(forward: true) }
+    }
+
+    @objc func findPrevious() {
+        if findBar.isOpen || !findBar.query.isEmpty { findBar.isHidden = false; findBar.step(forward: false) }
+    }
+
+    // 찾은 곳을 편집기 배경에 표시한다. 글에는 넣지 않는다.
+    func applyHighlights() {
+        guard let storage = view.textStorage else { return }
+        let all = NSRange(location: 0, length: storage.length)
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        for (range, isCurrent) in editor.highlightRanges() where NSMaxRange(range) <= storage.length {
+            let color = isCurrent ? NSColor.systemOrange.withAlphaComponent(0.7) : NSColor.systemYellow.withAlphaComponent(0.45)
+            layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+        }
     }
 
     // MARK: 미리보기
