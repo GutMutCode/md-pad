@@ -233,6 +233,7 @@ static class Program
         PreviewMatchesSpec();
         AutoPairsMatchSpec();
         AutoPairsUndoAndRepeat();
+        VimScrollLine();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -2304,6 +2305,51 @@ static class Program
         Check(". repeats the closing bracket too", Marked(editor, vim.Cursor), "(a)\n(|a)");
     }
 
+    // zt zz zb는 커서 줄을 화면의 맨 위·가운데·맨 아래로 굴린다. 숨은 편집기의 실제 화면 위치로 확인한다.
+    static void VimScrollLine()
+    {
+        var editor = MakeEditor("|" + string.Join("\n", Enumerable.Range(1, 200).Select(n => $"  line {n}")));
+        var vim = new VimMode(editor, new FakeHost());
+        var view = Hosted!.TextArea.TextView;
+        double Top(int line) => view.GetOrConstructVisualLine(Hosted.Document.GetLineByNumber(line)).VisualTop;
+        double Bottom(int line) => Top(line) + view.GetOrConstructVisualLine(Hosted.Document.GetLineByNumber(line)).Height;
+        bool Near(double a, double b) => Math.Abs(a - b) < 1;
+        void Keys(string keys)
+        {
+            foreach (var c in keys) vim.Process(c);
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+
+        Keys("99G4l");
+        var cursor = vim.Cursor;
+        Keys("zt");
+        Check("zt puts the cursor line at the top", Near(Hosted.VerticalOffset, Top(99)), $"{Hosted.VerticalOffset} {Top(99)}");
+        Check("zt leaves the cursor where it is", vim.Cursor, cursor);
+        Keys("zb");
+        Check("zb puts the cursor line at the bottom", Near(Hosted.VerticalOffset + Hosted.ViewportHeight, Bottom(99)), $"{Hosted.VerticalOffset}");
+        Keys("zz");
+        Check("zz puts the cursor line in the middle", Near(Hosted.VerticalOffset + Hosted.ViewportHeight / 2, (Top(99) + Bottom(99)) / 2), $"{Hosted.VerticalOffset}");
+        Check("zb and zz leave the cursor too", vim.Cursor, cursor);
+
+        Keys("10zt");
+        Check("a count goes to that line and keeps the column", Marked(editor, vim.Cursor).Split('\n')[9], "  line| 10");
+        Check("a count puts that line at the top", Near(Hosted.VerticalOffset, Top(10)), $"{Hosted.VerticalOffset} {Top(10)}");
+        Keys("z\r");
+        Check("z Enter goes to the first letter of the line", Marked(editor, vim.Cursor).Split('\n')[9], "  |line 10");
+        Keys("50G4lz.");
+        Check("z. goes to the first letter in the middle", Marked(editor, vim.Cursor).Split('\n')[49], "  |line 50");
+        Keys("4lz-");
+        Check("z- goes to the first letter at the bottom", Marked(editor, vim.Cursor).Split('\n')[49], "  |line 50");
+        Check("z- puts the line at the bottom", Near(Hosted.VerticalOffset + Hosted.ViewportHeight, Bottom(50)), $"{Hosted.VerticalOffset}");
+
+        // AvalonEdit은 마지막 줄 아래로 굴려도 문서를 30px은 남기므로, 마지막 줄은 맨 위에서 그만큼 안쪽에 선다.
+        Keys("Gzt");
+        var fromTop = Top(200) - Hosted.VerticalOffset;
+        Check("zt brings the last line up to the top too", fromTop >= 0 && fromTop <= 30, $"{fromTop}");
+        Keys("ggzb");
+        Check("zb on the first line stays at the top of the document", Hosted.VerticalOffset == 0, $"{Hosted.VerticalOffset}");
+    }
+
     static void DocumentSwitching()
     {
         var editor = MakeEditor("# A\na\n\n# |B\nb\n");
@@ -2815,8 +2861,9 @@ static class Program
                 .Select(key => KeyGuide.Chars(key) ?? key)
                 .ToHashSet();
 
+            // 글자 키에 더해 Enter도 본다(z Enter).
             var works = new HashSet<string>();
-            for (var c = ' '; c <= '~'; c++)
+            foreach (var c in Enumerable.Range(' ', '~' - ' ' + 1).Select(i => (char)i).Append('\r'))
             {
                 var (_, vim, _) = Run(doc, prefix + c);
                 if (!vim.Message.StartsWith("없는 명령입니다")) works.Add(c.ToString());

@@ -175,6 +175,8 @@ public protocol DisplayLines: AnyObject {
     func viewLines() -> Int
     func moveDisplayLines(_ index: Int, _ delta: Int) -> Int
     func scrollIntoView(_ index: Int)
+    // 글자가 있는 줄을 화면의 맨 위(0)·가운데(0.5)·맨 아래(1)로 굴린다.
+    func scrollLine(_ index: Int, to place: Double)
 }
 
 // 창에 열린 문서 하나.

@@ -455,6 +455,18 @@ func vimHostCommands() {
     check("SPC p is not the preview", noPreview.message, "없는 명령입니다: SPC p")
     check("SPC p runs nothing", notToggled.commands.isEmpty)
 
+    // zt zz zb는 화면만 굴리고 커서는 그대로다. 화면이 없는 여기서는 커서만 보고, 화면 위치는 Windows의 tests/logic이 본다.
+    let screenLines = "|" + (1...20).map { "  line \($0)" }.joined(separator: "\n")
+    func lineAfter(_ keys: String, _ number: Int) -> String {
+        let (editor, vim, _) = run(screenLines, keys)
+        return marked(editor, vim.cursor).components(separatedBy: "\n")[number - 1]
+    }
+    check("zt leaves the cursor where it is", lineAfter("5G4lzt", 5), "  line| 5")
+    check("zz and zb leave the cursor too", lineAfter("5G4lzzzb", 5), "  line| 5")
+    check("a count goes to that line and keeps the column", lineAfter("5G4l10zt", 10), "  line| 10")
+    check("z Enter goes to the first letter", lineAfter("5G4lz\r", 5), "  |line 5")
+    check("z. and z- go to the first letter", lineAfter("5G4lz.", 5) + lineAfter("5G4lz-", 5), "  |line 5  |line 5")
+
     // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.
     check("SPC m . does not change SPC .", run("|a", " m. .").2.commands.map { "\($0)" }.joined(separator: ","), "headings,findFile")
     check("SPC m f f does not change SPC .", run("|a", " mff .").2.commands.map { "\($0)" }.joined(separator: ","), "findFile,findFile")

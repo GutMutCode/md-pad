@@ -76,7 +76,7 @@ public enum KeyGuide {
     // 다음 키를 고르는 묶음의 이름.
     static let groupNames: [String: String] = [
         "Space": "명령", "Space m": "Space와 같은 명령", "Space s": "구역·찾기", "Space f": "파일", "Space b": "문서",
-        "Space l": "링크", "Space t": "켜고 끄기", "Space u": "집중 모드", "Space o": "사이드바", "g": "이동·링크", "z": "접기",
+        "Space l": "링크", "Space t": "켜고 끄기", "Space u": "집중 모드", "Space o": "사이드바", "g": "이동·링크", "z": "접기·화면",
         "[": "이전으로", "]": "다음으로", "Z": "닫기", "Ctrl+W": "사이드바로", "d": "지울 범위", "c": "바꿀 범위", "y": "복사할 범위",
         ">": "들여쓸 범위", "<": "내어쓸 범위", "ys": "감쌀 범위", "i": "안쪽 범위", "a": "바깥쪽 범위",
     ]
@@ -150,6 +150,9 @@ public enum KeyGuide {
         KeyEntry("하위까지 펴기", vim: "zO", words: "폴드 fold open"),
         KeyEntry("맨 위 제목만 보기", vim: "zM", words: "모두 접기 폴드 fold"),
         KeyEntry("모두 펴기", vim: "zR", words: "폴드 fold"),
+        KeyEntry("커서 줄을 화면 맨 위로", vim: "zt|z Enter", words: "스크롤 화면 굴리기 첫 줄 위 scroll top"),
+        KeyEntry("커서 줄을 화면 가운데로", vim: "zz|z.", words: "스크롤 화면 굴리기 중앙 center scroll"),
+        KeyEntry("커서 줄을 화면 맨 아래로", vim: "zb|z-", words: "스크롤 화면 굴리기 아래 bottom scroll"),
         KeyEntry("제목을 한 단계 덜 보기", vim: "zm", words: "접기 폴드 fold"),
         KeyEntry("제목을 한 단계 더 보기", vim: "zr", words: "펴기 폴드 fold"),
         KeyEntry("구역만 보기·전체 보기", "⇧⌘N", words: "좁혀 보기 섹션 narrow widen", command: "toggleNarrow"),

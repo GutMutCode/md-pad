@@ -222,6 +222,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             ScheduleRender();
             QueueVimCursorUpdate();
         };
+        // zt처럼 커서는 그대로 두고 화면만 굴린 명령도 미리보기가 따라간다.
+        _buffer.LineScrolled += PostCaret;
         Editor.TextArea.Caret.PositionChanged += (_, _) => QueueVimCursorUpdate();
         Editor.TextArea.SelectionChanged += (_, _) => QueueVimCursorUpdate();
         Editor.TextArea.TextView.VisualLinesChanged += (_, _) => QueueVimCursorUpdate();

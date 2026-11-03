@@ -751,7 +751,7 @@ public final class VimMode {
                 applyTextObject(range.start, range.end)
             }
         case "z":
-            runFoldCommand(c)
+            if ["t", "z", "b", VimMode.enter, ".", "-"].contains(c) { scrollCursorLine(c) } else { runFoldCommand(c) }
         case VimMode.ctrlW:
             if c != "h" { message = "없는 명령입니다: Ctrl+W \(c)" }
             else if !host.focusSidebar() { message = "파일 사이드바가 닫혀 있습니다. Space e로 엽니다." }
@@ -911,6 +911,18 @@ public final class VimMode {
     }
 
     // Doom Emacs의 접기 키. 접혀서 커서가 숨었으면 그 제목 줄로 옮긴다.
+    // zt zz zb: 커서 줄을 화면의 맨 위·가운데·맨 아래로 굴린다. 커서는 그대로다. Visual 선택도 그대로 둔다.
+    // 숫자를 붙이면 그 번호의 줄로 같은 열을 지켜 간다. z Enter, z., z-는 같은 곳으로 굴리고 줄의 첫 글자로 간다.
+    func scrollCursorLine(_ c: Character) {
+        if count > 0 {
+            let spans = Outline.lineSpans(text)
+            moveTo(atColumn(spans[min(count, spans.count) - 1].start), keepColumn: true)
+        }
+        if [VimMode.enter, ".", "-"].contains(c) { moveTo(firstNonBlank(cursorIndex)) }
+        let place: Double = c == "t" || c == VimMode.enter ? 0 : c == "z" || c == "." ? 0.5 : 1
+        editor.scrollLine(cursorIndex, to: place)
+    }
+
     func runFoldCommand(_ c: Character) {
         if isVisual { return }
 

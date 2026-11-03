@@ -1405,6 +1405,31 @@ try {
   Type-Keys $app 'j.'
   Check 'vim . repeats the closing bracket too' ((Get-NText $app) -ceq "one (x)`ntwo (x)`n") (Get-NText $app)
   Close-Saying $app '7'
+
+  # 16. zt zz zb scroll the cursor line to the top, middle and bottom without moving the caret, and the preview follows.
+  function Preview-Place($app, $name) {
+    $box = (Find-ByName $app.Win $name).Current.BoundingRectangle
+    $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
+    ($box.Top - $pane.Top) / $pane.Height
+  }
+  $app = Open-Vim $story
+  Type-Keys $app '/MIDDLEMARK'
+  Key $app @(0x0D)
+  [void](Wait-InPreview $app 'MIDDLEMARK')
+  Type-Keys $app 'zt'
+  Start-Sleep -Milliseconds 600
+  $place = Preview-Place $app 'MIDDLEMARK'
+  Check 'zt brings the line to the top, and the preview follows' ($place -lt 0.15) "$place"
+  Type-Keys $app 'zb'
+  Start-Sleep -Milliseconds 600
+  $place = Preview-Place $app 'MIDDLEMARK'
+  Check 'zb takes the line to the bottom' ($place -gt 0.7) "$place"
+  Type-Keys $app 'zz'
+  Start-Sleep -Milliseconds 600
+  $place = Preview-Place $app 'MIDDLEMARK'
+  Check 'zz takes the line to the middle' ($place -gt 0.35 -and $place -lt 0.65) "$place"
+  Check-Caret $app 'zt zb zz leave the caret on its line' 'MIDDLEMARK'
+  Close-Saying $app '7'
 }
 catch {
   $results.Add("ERROR  $($_.Exception.Message)  at line $($_.InvocationInfo.ScriptLineNumber)")

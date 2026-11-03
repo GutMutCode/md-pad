@@ -328,6 +328,29 @@ sealed class EditorBuffer
 
     public int ViewLines() => Math.Max(2, (int)(_editor.ViewportHeight / _area.TextView.DefaultLineHeight));
 
+    // 명령으로 화면을 굴렸다. 미리보기는 커서가 움직일 때만 따라가므로 이때 따로 알린다.
+    public event Action? LineScrolled;
+
+    // 글자가 있는 줄을 화면의 맨 위(0)·가운데(0.5)·맨 아래(1)로 굴린다(Vim의 zt zz zb). 줄바꿈된 줄은 그 줄 전체를 맞춘다.
+    // 화면에 그리면 위쪽 줄의 높이가 바뀔 수 있으므로 그린 뒤에 한 번 더 맞춘다.
+    public void ScrollLineTo(int index, double place)
+    {
+        if (!IsLoaded) return;
+
+        AlignLine(index, place);
+        _editor.Dispatcher.BeginInvoke(() =>
+        {
+            if (index <= Text.Length) AlignLine(index, place);
+            LineScrolled?.Invoke();
+        }, DispatcherPriority.Loaded);
+    }
+
+    void AlignLine(int index, double place)
+    {
+        var line = _area.TextView.GetOrConstructVisualLine(_document.GetLineByOffset(index + Base));
+        _editor.ScrollToVerticalOffset(Math.Max(0, line.VisualTop - place * (_editor.ViewportHeight - line.Height)));
+    }
+
     // 줄바꿈된 화면 줄 단위로 움직인 뒤의 위치.
     public int MoveDisplayLines(int index, int delta)
     {
@@ -345,6 +368,8 @@ sealed class EditorBuffer
         options.CutCopyWholeLine = false;
         options.EnableRectangularSelection = false;
         options.HideCursorWhileTyping = false;
+        // 문서 끝에서도 zt로 줄을 화면 맨 위에 올릴 수 있게, 마지막 줄 아래로도 굴린다(Doom Emacs처럼).
+        options.AllowScrollBelowDocument = true;
         _area.IndentationStrategy = null;
         _area.SelectionCornerRadius = 0;
         _area.SelectionBorder = null;

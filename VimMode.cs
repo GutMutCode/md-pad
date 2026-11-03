@@ -984,7 +984,8 @@ sealed partial class VimMode
                 }
                 break;
             case 'z':
-                RunFoldCommand(c);
+                if (c is 't' or 'z' or 'b' or EnterKey or '.' or '-') ScrollCursorLine(c);
+                else RunFoldCommand(c);
                 break;
             case CtrlW:
                 if (c != 'h') Message = $"없는 명령입니다: Ctrl+W {c}";
@@ -1196,6 +1197,19 @@ sealed partial class VimMode
     }
 
     // Doom Emacs의 접기 키. 접혀서 커서가 숨었으면 그 제목 줄로 옮긴다.
+    // zt zz zb: 커서 줄을 화면의 맨 위·가운데·맨 아래로 굴린다. 커서는 그대로다. Visual 선택도 그대로 둔다.
+    // 숫자를 붙이면 그 번호의 줄로 같은 열을 지켜 간다. z Enter, z., z-는 같은 곳으로 굴리고 줄의 첫 글자로 간다.
+    void ScrollCursorLine(char c)
+    {
+        if (_count > 0)
+        {
+            var spans = Outline.LineSpans(Text);
+            MoveTo(AtColumn(spans[Math.Min(_count, spans.Count) - 1].Start), keepColumn: true);
+        }
+        if (c is EnterKey or '.' or '-') MoveTo(FirstNonBlank(_cursor));
+        _editor.ScrollLineTo(_cursor, c switch { 't' or EnterKey => 0, 'z' or '.' => 0.5, _ => 1 });
+    }
+
     void RunFoldCommand(char c)
     {
         if (IsVisual) return;

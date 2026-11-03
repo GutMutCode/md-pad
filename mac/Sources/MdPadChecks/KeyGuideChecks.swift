@@ -93,8 +93,9 @@ func keyGuideMatchesVim() {
         let prefix = String(KeyGuide.chars(group)!)
         let listed = Set(KeyGuide.next(group).flatMap { $0.keys.split(separator: " ").map(String.init) }.map { KeyGuide.chars($0).map { String($0) } ?? $0 })
 
+        // 글자 키에 더해 Enter도 본다(z Enter).
         var works = Set<String>()
-        for scalar in UnicodeScalar(" ").value...UnicodeScalar("~").value {
+        for scalar in Array(UnicodeScalar(" ").value...UnicodeScalar("~").value) + [13] {
             let c = Character(UnicodeScalar(scalar)!)
             let (_, vim, _) = run(doc, prefix + String(c))
             if !vim.message.hasPrefix("없는 명령입니다") { works.insert(String(c)) }

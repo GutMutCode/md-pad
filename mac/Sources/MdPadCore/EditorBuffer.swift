@@ -85,6 +85,11 @@ public final class EditorBuffer {
         display?.scrollIntoView(index + base)
     }
 
+    // Vim의 zt zz zb. 화면이 없으면 아무 일도 없다.
+    public func scrollLine(_ index: Int, to place: Double) {
+        display?.scrollLine(index + base, to: place)
+    }
+
     // 화면에 들어가는 줄 수.
     public func viewLines() -> Int {
         max(2, display?.viewLines() ?? 20)
