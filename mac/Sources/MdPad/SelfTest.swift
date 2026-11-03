@@ -88,6 +88,7 @@ final class SelfTest {
         pickers()
         documents()
         sidebar()
+        zenAndRecovery()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -152,6 +153,41 @@ final class SelfTest {
         let limit = Date().addingTimeInterval(5)
         while !condition() && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         return condition()
+    }
+
+    // 집중 모드와 자동 복구.
+    func zenAndRecovery() {
+        app.load("# 집중\n글")
+        app.toggleZen(fullscreen: false)
+        check("집중 모드는 미리보기를 치움", app.isZen && app.preview.isHidden)
+        check("글을 가운데에", view.textContainerInset.height == 32)
+        app.toggleZen(fullscreen: false)
+        check("집중 모드를 나가면 미리보기가 돌아옴", !app.isZen && !app.preview.isHidden && view.textContainerInset.height == 12)
+
+        // 저장하지 않은 글은 복사본으로 남고, 주인이 없어지면 다음 실행에서 살린다.
+        try? FileManager.default.removeItem(at: AppDelegate.recoveryFolder)
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.load("")
+        editor.replace(0, 0, "살릴 글")
+        app.saveRecoveryCopy(app.current)
+        let store = app.recovery(app.current)
+        store.flush()
+        let copies = ((try? FileManager.default.contentsOfDirectory(atPath: AppDelegate.recoveryFolder.path)) ?? []).filter { $0.hasSuffix(".md") }
+        check("저장하지 않은 글의 복사본", copies.count == 1, "\(copies)")
+        check("살아 있는 창의 복사본은 복구하지 않음", RecoveryStore.findOrphans(AppDelegate.recoveryFolder).isEmpty)
+
+        // 창이 꺼진 것처럼 잠금을 푼다.
+        store.dispose()
+        app.recoveries[ObjectIdentifier(app.current)] = nil
+        app.current.savedText = app.current.text
+        let orphans = RecoveryStore.findOrphans(AppDelegate.recoveryFolder)
+        check("꺼진 창의 복사본을 찾음", orphans.count == 1 && orphans.first?.text == "살릴 글")
+        if let orphan = orphans.first { app.restoreDocument(orphan) }
+        check("복구한 글은 저장하지 않은 문서", app.current.text == "살릴 글" && app.current.isDirty && app.current.path == nil)
+        let left = ((try? FileManager.default.contentsOfDirectory(atPath: AppDelegate.recoveryFolder.path)) ?? []).filter { $0.hasSuffix(".md") }
+        check("옛 복사본은 새 복사본으로 바뀜", left.count == 1, "\(left)")
+        app.current.savedText = app.current.text
+        app.clearRecovery(app.current)
     }
 
     // 파일 사이드바.

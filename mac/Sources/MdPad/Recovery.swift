@@ -1,11 +1,151 @@
 import AppKit
 import MdPadCore
 
-// 자동 복구. 다음 단계에서 채운다.
+// 자동 복구: 저장하지 않은 글을 2초마다 복사해 두어서, 프로그램이 꺼지거나 정전이 나도 다음 실행 때 살린다.
+// 복사본은 그냥 .md 파일이라 프로그램이 망가져도 다른 편집기로 열 수 있다. 원본 파일은 저장할 때만 바뀐다.
 extension AppDelegate {
-    var recoveryFailed: Bool { false }
-    func scheduleRecoveryCopy() {}
-    func clearRecovery(_ document: OpenDocument) {}
-    func saveRecoveryCopy(_ document: OpenDocument) {}
-    func openKeySearch() { notice("단축키 찾기는 아직 Mac 앱에 없습니다.") }
+    static var recoveryFolder: URL { dataFolder.appendingPathComponent("recovery") }
+
+    func recovery(_ document: OpenDocument) -> RecoveryStore {
+        if let store = recoveries[ObjectIdentifier(document)] { return store }
+        let store = RecoveryStore(AppDelegate.recoveryFolder)
+        store.onErrorChanged = { [weak self] in DispatchQueue.main.async { self?.updateTitle() } }
+        recoveries[ObjectIdentifier(document)] = store
+        return store
+    }
+
+    // 복사본을 쓰지 못하면(디스크가 가득 찬 경우 등) 제목 표시줄에 알린다.
+    var recoveryFailed: Bool {
+        recoveries.values.contains { $0.lastError != nil }
+    }
+
+    func scheduleRecoveryCopy() {
+        if recoveryTimer?.isValid == true { return }
+        recoveryTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            guard let self, let current = self.current else { return }
+            self.saveRecoveryCopy(current)
+        }
+    }
+
+    func saveRecoveryCopy(_ document: OpenDocument) {
+        if document.isDirty {
+            recovery(document).save(document.text, RecoveryInfo(document.path?.path, document.newline, document.baseHash))
+        } else {
+            recovery(document).clear()
+        }
+    }
+
+    func clearRecovery(_ document: OpenDocument) {
+        recoveries[ObjectIdentifier(document)]?.clear()
+    }
+
+    // 사용자가 닫기를 확인했을 때만 복사본을 지운다. 묻지 않고 꺼지면 다음 실행 때 복구할 수 있게 남긴다.
+    func finishRecovery() {
+        recoveryTimer?.invalidate()
+        for document in documents.items {
+            if closeConfirmed { clearRecovery(document) } else if document.isDirty { saveRecoveryCopy(document) }
+            recoveries[ObjectIdentifier(document)]?.dispose()
+        }
+    }
+
+    // 지난번에 저장하지 못하고 꺼진 글이 있으면 복구할지 묻는다. 복구한 글은 모두 이 창의 문서가 된다.
+    func checkRecovery() {
+        for orphan in RecoveryStore.findOrphans(AppDelegate.recoveryFolder) {
+            if orphan.hasNothingNew() {
+                orphan.discard()
+                continue
+            }
+
+            let alert = NSAlert()
+            alert.messageText = "저장하지 않은 글을 찾았습니다."
+            alert.informativeText = recoveryQuestion(orphan)
+            alert.addButton(withTitle: "복구")
+            alert.addButton(withTitle: "다음에 묻기")
+            alert.addButton(withTitle: "휴지통으로 버리기")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: restoreDocument(orphan)
+            case .alertThirdButtonReturn: orphan.discard { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) != nil }
+            default: orphan.release()
+            }
+        }
+    }
+
+    func recoveryQuestion(_ orphan: RecoveredDocument) -> String {
+        let name = orphan.info.path.map { ($0 as NSString).lastPathComponent } ?? "제목 없음"
+        var firstLine = orphan.text.split(separator: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        if firstLine.count > 60 { firstLine = String(firstLine.prefix(60)) + "…" }
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let warning = orphan.originalChanged() ? "\n원본 파일이 그 뒤로 바뀌었습니다. 그 내용을 덮어쓰지 않도록 제목 없는 글로 복구합니다.\n" : ""
+        return "문서: \(name)\n마지막 기록: \(formatter.string(from: orphan.savedAt))\n길이: \(orphan.text.count)자\n시작: \(firstLine)\n\(warning)"
+    }
+
+    func restoreDocument(_ orphan: RecoveredDocument) {
+        // 원본이 바뀌었으면 저장이 그 변경을 덮어쓰지 않도록 제목 없는 글로 연다.
+        var path = orphan.originalChanged() ? nil : orphan.info.path.map { URL(fileURLWithPath: $0) }
+        var original = path == nil ? nil : orphan.readOriginal()
+
+        // 같은 파일을 벌써 열어서 고치고 있으면 그 글을 덮어쓰지 않도록 따로 연다.
+        var open = path.flatMap(findDocument)
+        if let document = open, document.isDirty {
+            (open, path, original) = (nil, nil, nil)
+        }
+
+        showDocument(open ?? blankOrNewDocument())
+        setDocument(path, orphan.text)
+        current.newline = orphan.info.newline
+        current.savedText = original ?? ""
+        current.baseHash = original.map(RecoveryStore.hash)
+        updateTitle()
+
+        // 새 복사본을 다 쓴 뒤에 옛 복사본을 지운다. 글이 어느 쪽에도 없는 순간을 만들지 않는다.
+        saveRecoveryCopy(current)
+        recovery(current).flush()
+        if recovery(current).lastError == nil { orphan.discard() } else { orphan.release() }
+    }
+
+    // MARK: 집중 모드
+
+    // 메뉴, 탭, 사이드바, 미리보기를 치우고 글만 가운데에 보여 준다.
+    @objc func zenMenu() { toggleZen(fullscreen: false) }
+    @objc func zenFullscreenMenu() { toggleZen(fullscreen: true) }
+
+    func toggleZen(fullscreen: Bool) {
+        if isZen { exitZen() } else { enterZen(fullscreen: fullscreen) }
+    }
+
+    func enterZen(fullscreen: Bool) {
+        isZen = true
+        zenFullscreen = fullscreen && !window.styleMask.contains(.fullScreen)
+        sidebarBeforeZen = isSidebarOpen
+        if isSidebarOpen { closeSidebar() }
+        preview.isHidden = true
+        if zenFullscreen { window.toggleFullScreen(nil) }
+        applyZenLayout()
+        window.makeFirstResponder(view)
+    }
+
+    func exitZen() {
+        isZen = false
+        if zenFullscreen && window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        zenFullscreen = false
+        preview.isHidden = false
+        mainSplit.adjustSubviews()
+        applyZenLayout()
+        if sidebarBeforeZen { openSidebar() }
+        renderPreview()
+    }
+
+    // 집중 모드에서 글이 차지하는 폭은 글자 크기의 48배다.
+    func applyZenLayout() {
+        let width = view.enclosingScrollView?.contentView.bounds.width ?? view.bounds.width
+        let side = isZen ? max(12, (width - CGFloat(fontSize) * 48) / 2) : 12
+        view.textContainerInset = NSSize(width: side, height: isZen ? 32 : 12)
+        updateTabs()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        if isZen { applyZenLayout() }
+    }
 }

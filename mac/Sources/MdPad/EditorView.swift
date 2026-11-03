@@ -276,6 +276,7 @@ final class EditorView: NSTextView {
     var editor: EditorBuffer!
     var vim: VimMode?
     var onVimChanged: (() -> Void)?
+    var onEscapeWithoutVim: (() -> Bool)?
     // Vim이 키를 처리하는 동안 바뀌는 선택은 Vim이 직접 정한 것이다.
     var isProcessingKey = false
     // Option 조합의 구조 편집 키. 처리했으면 true. Option+글자는 특수 문자가 되므로 메뉴보다 먼저 물리 키로 받는다.
@@ -300,6 +301,8 @@ final class EditorView: NSTextView {
             onVimChanged?()
             return
         }
+        // Vim 모드가 아니면 Esc로 집중 모드를 나간다.
+        if vim == nil, event.keyCode == UInt16(kVK_Escape), !hasMarkedText(), onEscapeWithoutVim?() == true { return }
         guard let vim, !flags.contains(.command) else {
             if vim == nil, !flags.contains(.command), !hasMarkedText(), event.keyCode == UInt16(kVK_Tab), toggleFoldWithTab(event) { return }
             super.keyDown(with: event)

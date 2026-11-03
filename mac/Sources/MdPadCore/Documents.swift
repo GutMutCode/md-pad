@@ -183,6 +183,8 @@ public final class OpenDocument {
     public var savedText = ""
     // 파일의 줄바꿈 방식. 저장할 때 섞인 줄바꿈을 이것으로 맞춘다.
     public var newline = "\n"
+    // 문서를 열거나 저장한 때의 파일 내용. 복구할 때 원본이 그 뒤로 바뀌었는지 본다.
+    public var baseHash: String?
 
     public init(_ state: DocumentState) {
         self.state = state

@@ -39,9 +39,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let tabs = NSStackView()
     var tabLabels: [String] = []
     var isZen = false
+    var zenFullscreen = false
+    var sidebarBeforeZen = false
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
     var closeConfirmed = false
     var pendingOpen: [URL] = []
+    // 문서마다의 자동 복구 복사본.
+    var recoveries: [ObjectIdentifier: RecoveryStore] = [:]
+    var recoveryTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildWindow()
@@ -62,6 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async { [self] in checkRecovery() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        finishRecovery()
     }
 
     func buildWindow() {
@@ -101,6 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         view.onVimChanged = { [unowned self] in updateStatus() }
         view.onOptionKey = { [unowned self] in handleOptionKey($0) }
+        view.onEscapeWithoutVim = { [unowned self] in
+            guard isZen else { return false }
+            exitZen()
+            return true
+        }
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
         preview.onLink = { [unowned self] in
             view.vim?.recordJump()
@@ -228,6 +243,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             item("Vim 모드", #selector(toggleVim), ""),
+            item("집중 모드", #selector(zenMenu), "\r", [.command, .control]),
+            item("전체 화면 집중 모드", #selector(zenFullscreenMenu), "f", [.command, .control]),
             .separator(),
             item("다음 문서", #selector(nextDocument), "\t", .control),
             item("이전 문서", #selector(previousDocument), "\t", [.control, .shift]),

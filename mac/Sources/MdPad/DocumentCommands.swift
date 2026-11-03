@@ -40,6 +40,8 @@ extension AppDelegate {
 
         // 조합 중인 글자가 다른 문서로 들어가지 않게 지금 문서에 넣는다.
         if view.hasMarkedText() { view.unmarkText() }
+        saveRecoveryCopy(current)
+        recoveryTimer?.invalidate()
         current = document
         documents.use(document)
         editor.switchTo(document.state)
@@ -79,6 +81,8 @@ extension AppDelegate {
         current.newline = text.contains("\r\n") ? "\r\n" : "\n"
         editor.load(text)
         current.savedText = current.text
+        current.baseHash = url == nil ? nil : RecoveryStore.hash(text)
+        scheduleRecoveryCopy()
         view.vim?.reset()
         afterDocumentShown()
     }
@@ -197,6 +201,7 @@ extension AppDelegate {
             if document === current { preview.folder = url.deletingLastPathComponent() }
         }
         document.savedText = text
+        document.baseHash = RecoveryStore.hash(text)
         clearRecovery(document)
         updateTitle()
         return true
