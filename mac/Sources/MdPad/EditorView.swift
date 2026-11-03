@@ -243,6 +243,13 @@ enum PhysicalKeys {
         }
     }
 
+    // 글자가 아니라 편집이나 이동을 하는 키.
+    static func isControlKey(_ keyCode: UInt16) -> Bool {
+        [kVK_Return, kVK_ANSI_KeypadEnter, kVK_Escape, kVK_Delete, kVK_ForwardDelete, kVK_Tab, kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow,
+         kVK_DownArrow, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9,
+         kVK_F10, kVK_F11, kVK_F12].contains(Int(keyCode))
+    }
+
     static func translate(_ keyCode: UInt16, shift: Bool) -> Character? {
         guard
             let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),

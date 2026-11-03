@@ -140,6 +140,22 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         window.makeFirstResponder(commandField)
     }
 
+    // : 명령은 한글 입력 상태여도 영문으로 받는다. 입력기에 넘기지 않고 눌린 키의 영문 글자를 넣으므로 :ㅈ이 아니라 :w가 된다.
+    // / 와 ? 찾기는 한글을 찾을 수 있게 입력기를 그대로 쓴다.
+    func handleCommandLineKey(_ event: NSEvent) -> Bool {
+        guard !commandRow.isHidden, commandPrompt == ":",
+              let editor = commandField.currentEditor() as? NSTextView, window.firstResponder === editor,
+              event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              !PhysicalKeys.isControlKey(event.keyCode),
+              let c = PhysicalKeys.translate(event.keyCode, shift: event.modifierFlags.contains(.shift))
+        else { return false }
+
+        // 바꾸기 글(:s/옛/새/)처럼 한글이 섞여 조합 중인 글자가 있으면 먼저 확정한다.
+        if editor.hasMarkedText() { editor.unmarkText() }
+        editor.insertText(String(c), replacementRange: editor.selectedRange())
+        return true
+    }
+
     func closeCommandLine() {
         commandRow.isHidden = true
         status.isHidden = false

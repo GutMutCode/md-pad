@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         buildWindow()
         buildMenu()
 
-        // 찾기 창의 Ctrl+J, Ctrl+K는 입력칸의 편집 명령보다 먼저 받는다.
+        // 찾기 창의 Ctrl+J, Ctrl+K는 입력칸의 편집 명령보다 먼저 받는다. : 명령 줄의 글자는 입력기보다 먼저 받는다.
         // 찾기 창 밖으로 포커스가 가면 찾기 창을 닫는다. 다른 프로그램으로 갔다 오는 것은 창 안의 포커스가 그대로라 닫지 않는다.
         // 포커스를 옮기는 동안에는 잠깐 창 자신이 포커스를 가지므로, 옮기기가 끝난 뒤에 본다.
         focusObservation = window.observe(\.firstResponder, options: [.new]) { [unowned self] window, _ in
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
 
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] event in
-            picker.handleControlKey(event) ? nil : event
+            picker.handleControlKey(event) || handleCommandLineKey(event) ? nil : event
         }
         updateTitle()
         for url in pendingOpen { open(url) }

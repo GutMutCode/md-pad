@@ -29,6 +29,11 @@ final class SelfTest {
         RunLoop.current.run(until: Date().addingTimeInterval(0.03))
     }
 
+    func keyEvent(_ keyCode: Int, _ characters: String, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: app.window.windowNumber, context: nil,
+                         characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(keyCode))!
+    }
+
     func press(_ keyCode: Int, characters: String, flags: NSEvent.ModifierFlags = []) {
         let event = NSEvent.keyEvent(
             with: .keyDown,
@@ -129,6 +134,17 @@ final class SelfTest {
         _ = app.control(app.commandField, textView: editorField, doCommandBy: #selector(NSResponder.insertNewline(_:)))
         check("명령 줄을 닫음", app.commandRow.isHidden)
         check(":3 은 셋째 줄로", editor.selectionStart == 4, "\(editor.selectionStart)")
+
+        // 한글 입력 상태여도 : 명령은 영문으로 받는다. ㅈ 자리의 키는 w다.
+        press(kVK_ANSI_Semicolon, characters: ":", flags: .shift)
+        for (code, typed) in [(kVK_ANSI_W, "ㅈ"), (kVK_ANSI_Q, "ㅂ")] { _ = app.handleCommandLineKey(keyEvent(code, typed)) }
+        check("한글 상태의 :ㅈㅂ은 :wq", app.commandField.stringValue == "wq", app.commandField.stringValue)
+        check("Return은 입력기 대신 명령 줄이 받음", !app.handleCommandLineKey(keyEvent(kVK_Return, "\r")))
+        _ = app.control(app.commandField, textView: editorField, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+
+        press(kVK_ANSI_Slash, characters: "/")
+        check("/ 찾기는 한글을 그대로 받음", !app.handleCommandLineKey(keyEvent(kVK_ANSI_W, "ㅈ")))
+        _ = app.control(app.commandField, textView: editorField, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
 
         press(kVK_ANSI_Slash, characters: "/")
         check("/ 는 찾기 줄을 엶", !app.commandRow.isHidden && app.commandLabel.stringValue == "/")
