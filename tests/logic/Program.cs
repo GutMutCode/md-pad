@@ -235,6 +235,7 @@ static class Program
         SessionSavesAndRestores();
         ThemesAndHighlightMatchSpec();
         SharedFunctionsMatchSpec();
+        LargeDocumentFoldsQuickly();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
         NotesFolderAvoidsOneDrive();
@@ -280,6 +281,41 @@ static class Program
         source.RootVisual = editor;
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         return new EditorBuffer(editor);
+    }
+
+    // 제목이 1,220개인 큰 문서. 제목마다 글 전체를 다시 나누면 접는 데 몇 초씩 걸린다(macOS 앱의 largeFolds와 같은 문서).
+    static void LargeDocumentFoldsQuickly()
+    {
+        var text = new System.Text.StringBuilder();
+        for (var a = 0; a < 20; a++)
+        {
+            text.Append($"# Part {a}\n\nintro\n\n");
+            for (var b = 0; b < 10; b++)
+            {
+                text.Append($"## Chapter {a}.{b}\n\nsome text here\n\n");
+                for (var c = 0; c < 5; c++)
+                {
+                    text.Append($"### Section {a}.{b}.{c}\n\n- item\n  - sub\n- item\n\n```\ncode\n```\n\nparagraph line one\nline two\n\n");
+                }
+            }
+        }
+        var editor = MakeEditor("|" + text);
+        var slowest = 0L;
+        void Timed(Action action)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            action();
+            slowest = Math.Max(slowest, watch.ElapsedMilliseconds);
+        }
+        Timed(editor.Folds.CloseAll);
+        Check("large document: zM leaves the top headings", editor.Folds.Closed.Count(), 20);
+        Timed(editor.Folds.ShowMoreLevels);
+        Timed(editor.Folds.ShowMoreLevels);
+        Check("large document: zr twice folds every heading", editor.Folds.Closed.Count(), 1220);
+        Timed(editor.Folds.ShowFewerLevels);
+        Timed(() => editor.Folds.Toggle(0));
+        Timed(editor.Folds.OpenAll);
+        Check("large document: folding takes under a second", slowest < 1000, $"{slowest} ms");
     }
 
     static EditorBuffer MakeEditor(string marked)
@@ -2285,6 +2321,26 @@ static class Program
             var (indent, elided) = SidebarRow.Indent(args[0].GetInt32(), args[1].GetDouble(), args[2].GetDouble(), args[3].GetDouble(), args[4].GetBoolean(), args[5].GetDouble());
             var expect = item.GetProperty("expect");
             Check(item.GetProperty("name").GetString()!, $"{Math.Round(indent)} {elided}", $"{expect[0].GetDouble()} {expect[1].GetBoolean()}");
+        }
+
+        // 접힌 곳을 빨리 찾으려고 합쳐 둔 범위(spec/functions/ranges.json).
+        using var ranges = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/functions/ranges.json")));
+        foreach (var item in ranges.RootElement.EnumerateArray())
+        {
+            var args = item.GetProperty("args");
+            var set = new RangeSet(args[0].EnumerateArray().Select(span => (span[0].GetInt32(), span[1].GetInt32())));
+            var function = item.GetProperty("function").GetString();
+            var actual = function switch
+            {
+                "rangeMerge" => string.Join(" ", set.Ranges.Select(range => $"{range.Start}-{range.End}")),
+                "rangeContains" => set.Contains(args[1].GetInt32()).ToString(),
+                _ => set.Covers(args[1].GetInt32(), args[2].GetInt32()).ToString(),
+            };
+            var expect = item.GetProperty("expect");
+            var expected = function == "rangeMerge"
+                ? string.Join(" ", expect.EnumerateArray().Select(range => $"{range[0].GetInt32()}-{range[1].GetInt32()}"))
+                : expect.GetBoolean().ToString();
+            Check(item.GetProperty("name").GetString()!, actual, expected);
         }
 
         // 화면의 패널도 같은 들여쓰기로 놓는다.

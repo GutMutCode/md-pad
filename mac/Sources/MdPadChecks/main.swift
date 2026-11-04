@@ -152,6 +152,12 @@ func call(_ function: String, _ args: [Any]) -> Any? {
         let n = args.map { ($0 as? NSNumber)?.doubleValue ?? 0 }
         let fit = SidebarRow.indent(depth: Int(n[0]), step: n[1], textWidth: n[2], room: n[3], selected: args[4] as! Bool, ellipsis: n[5])
         return [Int(fit.indent.rounded()), fit.elided]
+    case "rangeMerge", "rangeContains", "rangeCovers":
+        let spans = (args[0] as! [[Int]]).map { (start: $0[0], end: $0[1]) }
+        let set = RangeSet(spans)
+        if function == "rangeMerge" { return set.ranges.map { [$0.start, $0.end] } }
+        if function == "rangeContains" { return set.contains(args[1] as! Int) }
+        return set.covers(args[1] as! Int, args[2] as! Int)
     case "searchNext":
         let found = TextSearch.next(text as NSString, args[1] as! String, from: args[2] as! Int, forward: args[3] as! Bool)
         return [found.index, found.wrapped]

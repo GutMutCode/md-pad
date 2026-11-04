@@ -87,6 +87,7 @@ final class SelfTest {
         if app.previewDetached { app.setPreviewDetached(false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
         hiding()
+        largeFolds()
         narrowing()
         composition()
         normalKeysInHangul()
@@ -900,6 +901,39 @@ final class SelfTest {
         checkLines("CRLF", ["# A", "# B", "b"], lineHeight: line)
         check("CRLF는 그대로", editor.store.text as String == "# A\r\na\r\n\r\n# B\r\nb")
         editor.folds.openAll()
+    }
+
+    // 제목이 1,220개인 큰 문서. 접는 데 제목 수 × 글 길이만큼 걸리면 몇 초씩 멈춘다.
+    func largeFolds() {
+        var text = ""
+        for a in 0..<20 {
+            text += "# Part \(a)\n\nintro\n\n"
+            for b in 0..<10 {
+                text += "## Chapter \(a).\(b)\n\nsome text here\n\n"
+                for c in 0..<5 {
+                    text += "### Section \(a).\(b).\(c)\n\n- item\n  - sub\n- item\n\n```\ncode\n```\n\nparagraph line one\nline two\n\n"
+                }
+            }
+        }
+        app.load(text)
+        func timed(_ name: String, _ action: () -> Void) -> Double {
+            let start = Date()
+            action()
+            layout.ensureLayout(for: view.textContainer!)
+            let ms = Date().timeIntervalSince(start) * 1000
+            if ProcessInfo.processInfo.environment["MDPAD_TIMING"] != nil { print("TIME \(name) \(Int(ms)) ms") }
+            return ms
+        }
+        var slowest = 0.0
+        slowest = max(slowest, timed("zM") { editor.folds.closeAll() })
+        check("zM 뒤 맨 위 제목만 보임", visibleLines().count == 20, "\(visibleLines().count)")
+        slowest = max(slowest, timed("zr") { editor.folds.showMoreLevels() })
+        slowest = max(slowest, timed("zr") { editor.folds.showMoreLevels() })
+        check("zr 두 번 뒤 제목 전체가 보임", visibleLines().count == 1220, "\(visibleLines().count)")
+        slowest = max(slowest, timed("zm") { editor.folds.showFewerLevels() })
+        slowest = max(slowest, timed("za") { editor.folds.toggle(0) })
+        slowest = max(slowest, timed("zR") { editor.folds.openAll() })
+        check("큰 문서의 접기가 1초 안에 끝남", slowest < 1000, "\(Int(slowest)) ms")
     }
 
     func narrowing() {

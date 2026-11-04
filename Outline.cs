@@ -466,16 +466,8 @@ static class Outline
     static bool IsTableRow(string line) => line.TrimStart().StartsWith('|');
 
     // 줄이 속한 구역의 첫 줄과 끝 줄. 제목 앞의 글이면 null.
-    public static (int First, int Last)? SectionLines(string text, int line, bool includeTrailingBlanks)
-    {
-        var lines = SplitLines(text);
-        var code = CodeLines(lines);
-        var owner = NearestHeading(lines, code, line);
-        if (owner < 0) return null;
-
-        var last = SectionEnd(lines, code, owner) - 1;
-        return (owner, includeTrailingBlanks ? last : LastContentLine(lines, last));
-    }
+    public static (int First, int Last)? SectionLines(string text, int line, bool includeTrailingBlanks) =>
+        new Map(text).SectionLines(line, includeTrailingBlanks);
 
     // 제목 줄에서 # 를 뺀 글.
     public static string HeadingText(string line) => line.Trim().TrimStart('#').TrimEnd('#').Trim();
@@ -487,80 +479,143 @@ static class Outline
     }
 
     // 접으면 숨길 마지막 줄. 제목은 구역 끝(뒤 빈 줄 포함), 목록은 하위 항목 끝, 코드 블록은 닫는 줄까지. 숨길 글이 없으면 null.
-    public static int? FoldEnd(string text, int line)
-    {
-        var lines = SplitLines(text);
-        var code = CodeLines(lines);
-        if (code[line])
-        {
-            var (first, last) = Group(lines, code, line);
-            return line == first && last > first ? last : null;
-        }
-        if (HeadingLevel(lines[line]) > 0)
-        {
-            var end = SectionEnd(lines, code, line) - 1;
-            return LastContentLine(lines, end) > line ? end : null;
-        }
-        if (ItemPattern.IsMatch(lines[line]))
-        {
-            var last = LastDescendant(lines, code, line);
-            return last > line ? last : null;
-        }
-        return null;
-    }
+    public static int? FoldEnd(string text, int line) => new Map(text).FoldEnd(line);
 
     // 제목의 본문만 접을 때 숨길 마지막 줄. 다음 제목 앞까지이고, 빈 줄뿐이면 null.
-    public static int? BodyEnd(string text, int line)
-    {
-        var lines = SplitLines(text);
-        var code = CodeLines(lines);
-        var end = line;
-        while (end + 1 < lines.Count && (code[end + 1] || HeadingLevel(lines[end + 1]) == 0)) end++;
-        return LastContentLine(lines, end) > line ? end : null;
-    }
+    public static int? BodyEnd(string text, int line) => new Map(text).BodyEnd(line);
 
     // 접을 대상이 되는 줄: 그 줄 자신이 접을 수 있으면 그 줄, 아니면 줄이 속한 구역의 제목이다.
     // org-mode의 TAB은 하위 항목이 없는 목록 항목에서 아무것도 하지 않으므로 stopAtItem으로 고른다.
-    public static int? FoldTarget(string text, int line, bool stopAtItem)
-    {
-        if (FoldEnd(text, line) is not null) return line;
+    public static int? FoldTarget(string text, int line, bool stopAtItem) => new Map(text).FoldTarget(line, stopAtItem);
 
-        var lines = SplitLines(text);
-        var code = CodeLines(lines);
-        if (stopAtItem && !code[line] && ItemPattern.IsMatch(lines[line])) return null;
-
-        var owner = NearestHeading(lines, code, line);
-        return owner >= 0 && FoldEnd(text, owner) is not null ? owner : null;
-    }
-
-    public static List<(int Line, int Level)> Headings(string text)
-    {
-        var lines = SplitLines(text);
-        var code = CodeLines(lines);
-        var headings = new List<(int, int)>();
-        for (var i = 0; i < lines.Count; i++)
-        {
-            if (!code[i] && HeadingLevel(lines[i]) > 0) headings.Add((i, HeadingLevel(lines[i])));
-        }
-        return headings;
-    }
+    public static List<(int Line, int Level)> Headings(string text) => new Map(text).Headings;
 
     // 바로 아래 단계의 하위 제목. 단계를 건너뛴 제목(# 아래 ###)도 직계로 친다.
-    public static List<int> ChildHeadings(string text, int line)
-    {
-        var lines = SplitLines(text);
-        var code = CodeLines(lines);
-        var children = new List<int>();
-        if (code[line] || HeadingLevel(lines[line]) == 0) return children;
+    public static List<int> ChildHeadings(string text, int line) => new Map(text).ChildHeadings(line);
 
-        var end = SectionEnd(lines, code, line);
-        for (var i = line + 1; i < end; i = SectionEnd(lines, code, i))
+    // 글을 한 번만 줄로 나눠 두고 여러 번 묻는다. 접기는 제목마다 구역 끝을 물으므로, 그때마다 글 전체를 다시 나누면
+    // 제목 수 × 글 길이만큼 걸려 큰 문서에서 몇 초씩 멈춘다.
+    public sealed class Map
+    {
+        public readonly List<(int Start, int End)> Spans;
+        readonly List<string> _lines;
+        readonly bool[] _code;
+        // 코드 블록 밖 제목의 단계. 제목이 아니면 0.
+        readonly int[] _levels;
+
+        public Map(string text)
         {
-            while (i < end && (code[i] || HeadingLevel(lines[i]) == 0)) i++;
-            if (i >= end) break;
-            children.Add(i);
+            Spans = LineSpans(text);
+            _lines = Spans.Select(span => text[span.Start..span.End]).ToList();
+            _code = CodeLines(_lines);
+            _levels = _lines.Select((line, i) => _code[i] ? 0 : HeadingLevel(line)).ToArray();
         }
-        return children;
+
+        // 줄 시작이 index 이하인 마지막 줄.
+        public int Locate(int index)
+        {
+            int low = 0, high = Spans.Count - 1;
+            while (low < high)
+            {
+                var mid = (low + high + 1) / 2;
+                if (Spans[mid].Start <= index) low = mid;
+                else high = mid - 1;
+            }
+            return low;
+        }
+
+        public List<(int Line, int Level)> Headings
+        {
+            get
+            {
+                var headings = new List<(int, int)>();
+                for (var i = 0; i < _levels.Length; i++)
+                {
+                    if (_levels[i] > 0) headings.Add((i, _levels[i]));
+                }
+                return headings;
+            }
+        }
+
+        int NearestHeading(int line)
+        {
+            for (var i = line; i >= 0; i--)
+            {
+                if (_levels[i] > 0) return i;
+            }
+            return -1;
+        }
+
+        // heading 구역이 끝난 다음 줄.
+        int SectionEnd(int heading)
+        {
+            var level = heading < 0 ? int.MaxValue : _levels[heading];
+            for (var i = heading + 1; i < _levels.Length; i++)
+            {
+                if (_levels[i] > 0 && _levels[i] <= level) return i;
+            }
+            return _levels.Length;
+        }
+
+        public int? FoldEnd(int line)
+        {
+            if (_code[line])
+            {
+                var (first, last) = Group(_lines, _code, line);
+                return line == first && last > first ? last : null;
+            }
+            if (_levels[line] > 0)
+            {
+                var end = SectionEnd(line) - 1;
+                return LastContentLine(_lines, end) > line ? end : null;
+            }
+            if (ItemPattern.IsMatch(_lines[line]))
+            {
+                var last = LastDescendant(_lines, _code, line);
+                return last > line ? last : null;
+            }
+            return null;
+        }
+
+        public int? BodyEnd(int line)
+        {
+            var end = line;
+            while (end + 1 < _levels.Length && _levels[end + 1] == 0) end++;
+            return LastContentLine(_lines, end) > line ? end : null;
+        }
+
+        public int? FoldTarget(int line, bool stopAtItem)
+        {
+            if (FoldEnd(line) is not null) return line;
+            if (stopAtItem && !_code[line] && ItemPattern.IsMatch(_lines[line])) return null;
+
+            var owner = NearestHeading(line);
+            return owner >= 0 && FoldEnd(owner) is not null ? owner : null;
+        }
+
+        public List<int> ChildHeadings(int line)
+        {
+            var children = new List<int>();
+            if (_levels[line] == 0) return children;
+
+            var end = SectionEnd(line);
+            for (var i = line + 1; i < end; i = SectionEnd(i))
+            {
+                while (i < end && _levels[i] == 0) i++;
+                if (i >= end) break;
+                children.Add(i);
+            }
+            return children;
+        }
+
+        public (int First, int Last)? SectionLines(int line, bool includeTrailingBlanks)
+        {
+            var owner = NearestHeading(line);
+            if (owner < 0) return null;
+
+            var last = SectionEnd(owner) - 1;
+            return (owner, includeTrailingBlanks ? last : LastContentLine(_lines, last));
+        }
     }
 
     // 제목으로 건너뛸 줄. 없으면 -1.

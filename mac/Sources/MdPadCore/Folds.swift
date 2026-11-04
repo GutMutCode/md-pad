@@ -36,36 +36,33 @@ public final class Folds {
     @discardableResult
     public func toggle(_ index: Int) -> Bool {
         cycleStep = 0
-        let text = buffer.text
-        let line = Outline.locate(text, index).line
-        let spans = Outline.lineSpans(text)
-        if isClosed(spans, line) {
-            openOneLevel(text, spans, line)
+        let map = OutlineMap(buffer.text)
+        let line = map.locate(index)
+        if isClosed(map, line) {
+            openOneLevel(map, line)
             changed()
             return true
         }
-        guard let owner = Outline.foldTarget(text, line, stopAtItem: true) else { return false }
-        return close(text, spans, owner)
+        guard let owner = map.foldTarget(line, stopAtItem: true) else { return false }
+        return close(map, owner)
     }
 
     // zc, zC: 커서가 있는 구역을 접는다. 접을 것이 없으면 false.
     @discardableResult
     public func close(_ index: Int) -> Bool {
         cycleStep = 0
-        let text = buffer.text
-        let line = Outline.locate(text, index).line
-        guard let owner = Outline.foldTarget(text, line, stopAtItem: false) else { return false }
-        return close(text, Outline.lineSpans(text), owner)
+        let map = OutlineMap(buffer.text)
+        guard let owner = map.foldTarget(map.locate(index), stopAtItem: false) else { return false }
+        return close(map, owner)
     }
 
     // zo: 접힌 줄을 한 단계 편다.
     public func open(_ index: Int) {
         cycleStep = 0
-        let text = buffer.text
-        let line = Outline.locate(text, index).line
-        let spans = Outline.lineSpans(text)
-        if isClosed(spans, line) {
-            openOneLevel(text, spans, line)
+        let map = OutlineMap(buffer.text)
+        let line = map.locate(index)
+        if isClosed(map, line) {
+            openOneLevel(map, line)
             changed()
         }
     }
@@ -73,13 +70,13 @@ public final class Folds {
     // zO: 하위까지 모두 편다.
     public func openSubtree(_ index: Int) {
         cycleStep = 0
-        let text = buffer.text
-        let line = Outline.locate(text, index).line
-        let spans = Outline.lineSpans(text)
-        let start = spans[line].end
-        let last = Outline.foldEnd(text, line).map { spans[$0].end } ?? start
+        let map = OutlineMap(buffer.text)
+        let line = map.locate(index)
+        let start = map.spans[line].end
+        let last = map.foldEnd(line).map { map.spans[$0].end } ?? start
         let end = max(endOwned(by: start) ?? start, last)
-        for fold in closed where fold.start >= start && fold.end <= end { remove(fold.start) }
+        let base = buffer.base
+        folds.removeAll { $0.start - base >= start && $0.end - base <= end }
         changed()
     }
 
@@ -95,17 +92,28 @@ public final class Folds {
 
     // zr: 제목을 한 단계 더 보여 준다.
     public func showMoreLevels() {
-        let next = visibleLevel() + 1
-        if next > maxLevel() { openAll() } else { showLevels(next) }
+        let map = OutlineMap(buffer.text)
+        let next = visibleLevel(map) + 1
+        if next > maxLevel(map) { openAll() } else { showLevels(next, map) }
     }
 
     // zm: 제목을 한 단계 덜 보여 준다.
-    public func showFewerLevels() { showLevels(max(1, visibleLevel() - 1)) }
+    public func showFewerLevels() {
+        let map = OutlineMap(buffer.text)
+        showLevels(max(1, visibleLevel(map) - 1), map)
+    }
 
     // zA, Shift+Tab: org-mode의 전체 순환. 맨 위 제목만 → 제목 전체 → 모두 펼침.
     public func cycleAll() {
         let step = (cycleStep + 1) % 3
-        if step == 1 { showLevels(1) } else if step == 2 { showLevels(maxLevel()) } else { openAll() }
+        if step == 1 {
+            showLevels(1)
+        } else if step == 2 {
+            let map = OutlineMap(buffer.text)
+            showLevels(maxLevel(map), map)
+        } else {
+            openAll()
+        }
         cycleStep = step
     }
 
@@ -134,47 +142,54 @@ public final class Folds {
         if folds.count != count { changed() }
     }
 
-    func showLevels(_ level: Int) {
+    func showLevels(_ level: Int, _ map: OutlineMap? = nil) {
         cycleStep = 0
         removeInsideBuffer()
-        let text = buffer.text
-        let spans = Outline.lineSpans(text)
-        for heading in Outline.headings(text) where heading.level <= level {
-            let last = heading.level == level ? Outline.foldEnd(text, heading.line) : Outline.bodyEnd(text, heading.line)
-            if let last { create(spans, heading.line, last) }
+        let map = map ?? OutlineMap(buffer.text)
+        let base = buffer.base
+        // 위에서 버퍼 안의 접힘을 모두 지웠고 제목마다 줄이 다르므로, 같은 곳에서 시작하는 접힘을 찾아 지울 필요가 없다.
+        for heading in map.headings where heading.level <= level {
+            let last = heading.level == level ? map.foldEnd(heading.line) : map.bodyEnd(heading.line)
+            if let last { folds.append((map.spans[heading.line].end + base, map.spans[last].end + base)) }
         }
         changed()
     }
 
     // Doom Emacs의 +org--get-foldlevel: 접힌 제목 중 가장 깊은 단계. 접힌 것이 없으면 모두 보이는 상태다.
-    func visibleLevel() -> Int {
-        let text = buffer.text
-        let spans = Outline.lineSpans(text)
+    func visibleLevel(_ map: OutlineMap) -> Int {
+        let base = buffer.base
+        let starts = Set(folds.map { $0.start - base })
+        // around()와 같이 접힘 시작 바로 뒤부터 끝까지가 숨은 곳이다.
+        let hidden = RangeSet(folds.map { ($0.start - base + 1, $0.end - base + 1) })
         var deepest = 0
-        for heading in Outline.headings(text) where isClosed(spans, heading.line) && around(spans[heading.line].start) == nil {
+        for heading in map.headings
+        where starts.contains(map.spans[heading.line].end) && !hidden.contains(map.spans[heading.line].start) {
             deepest = max(deepest, heading.level)
         }
-        return deepest > 0 ? deepest : maxLevel() + 1
+        return deepest > 0 ? deepest : maxLevel(map) + 1
     }
 
-    func maxLevel() -> Int {
-        Outline.headings(buffer.text).map(\.level).max() ?? 0
+    func maxLevel(_ map: OutlineMap) -> Int {
+        map.headings.map(\.level).max() ?? 0
     }
 
-    func isClosed(_ spans: [Span], _ line: Int) -> Bool {
-        endOwned(by: spans[line].end) != nil
+    func isClosed(_ map: OutlineMap, _ line: Int) -> Bool {
+        endOwned(by: map.spans[line].end) != nil
     }
 
-    func close(_ text: NSString, _ spans: [Span], _ owner: Int) -> Bool {
-        guard let last = Outline.foldEnd(text, owner) else { return false }
-        create(spans, owner, last)
+    func close(_ map: OutlineMap, _ owner: Int) -> Bool {
+        guard let last = map.foldEnd(owner) else { return false }
+        create(map.spans, owner, last)
         changed()
         return true
     }
 
-    func openOneLevel(_ text: NSString, _ spans: [Span], _ line: Int) {
-        remove(spans[line].end)
-        for child in Outline.childHeadings(text, line) { _ = close(text, spans, child) }
+    // 화면은 부른 쪽에서 한 번만 다시 그린다. 하위 제목마다 그리면 그 수만큼 문서 전체를 다시 배치한다.
+    func openOneLevel(_ map: OutlineMap, _ line: Int) {
+        remove(map.spans[line].end)
+        for child in map.childHeadings(line) {
+            if let last = map.foldEnd(child) { create(map.spans, child, last) }
+        }
     }
 
     func create(_ spans: [Span], _ owner: Int, _ last: Int) {

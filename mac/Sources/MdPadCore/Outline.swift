@@ -110,79 +110,126 @@ public enum Outline {
     }
 
     // 접으면 숨길 마지막 줄. 제목은 구역 끝(뒤 빈 줄 포함), 목록은 하위 항목 끝, 코드 블록은 닫는 줄까지. 숨길 글이 없으면 nil.
-    public static func foldEnd(_ text: NSString, _ line: Int) -> Int? {
-        let lines = splitLines(text)
-        let code = codeLines(lines)
+    public static func foldEnd(_ text: NSString, _ line: Int) -> Int? { OutlineMap(text).foldEnd(line) }
+
+    // 제목의 본문만 접을 때 숨길 마지막 줄. 다음 제목 앞까지이고, 빈 줄뿐이면 nil.
+    public static func bodyEnd(_ text: NSString, _ line: Int) -> Int? { OutlineMap(text).bodyEnd(line) }
+
+    // 접을 대상이 되는 줄: 그 줄 자신이 접을 수 있으면 그 줄, 아니면 줄이 속한 구역의 제목이다.
+    public static func foldTarget(_ text: NSString, _ line: Int, stopAtItem: Bool) -> Int? {
+        OutlineMap(text).foldTarget(line, stopAtItem: stopAtItem)
+    }
+
+    public static func headings(_ text: NSString) -> [(line: Int, level: Int)] { OutlineMap(text).headings }
+
+    // 바로 아래 단계의 하위 제목. 단계를 건너뛴 제목(# 아래 ###)도 직계로 친다.
+    public static func childHeadings(_ text: NSString, _ line: Int) -> [Int] { OutlineMap(text).childHeadings(line) }
+
+    // 제목이 감싸는 구역의 줄 범위. 제목 앞이면 nil.
+    public static func sectionLines(_ text: NSString, _ line: Int, includeTrailingBlanks: Bool) -> (first: Int, last: Int)? {
+        OutlineMap(text).sectionLines(line, includeTrailingBlanks: includeTrailingBlanks)
+    }
+}
+
+// 글을 한 번만 줄로 나눠 두고 여러 번 묻는다. 접기는 제목마다 구역 끝을 물으므로, 그때마다 글 전체를 다시 나누면
+// 제목 수 × 글 길이만큼 걸려 큰 문서에서 몇 초씩 멈춘다.
+public struct OutlineMap {
+    public let spans: [Span]
+    let lines: [String]
+    let code: [Bool]
+    // 코드 블록 밖 제목의 단계. 제목이 아니면 0.
+    let levels: [Int]
+
+    public init(_ text: NSString) {
+        spans = Outline.lineSpans(text)
+        let lines = spans.map { text.substring(with: NSRange(location: $0.start, length: $0.end - $0.start)) }
+        self.lines = lines
+        let code = Outline.codeLines(lines)
+        self.code = code
+        levels = zip(lines, code).map { $1 ? 0 : Outline.headingLevel($0) }
+    }
+
+    public func locate(_ index: Int) -> Int {
+        // 줄 시작이 index 이하인 마지막 줄.
+        var low = 0
+        var high = spans.count - 1
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if spans[mid].start <= index { low = mid } else { high = mid - 1 }
+        }
+        return low
+    }
+
+    public var headings: [(line: Int, level: Int)] {
+        levels.indices.compactMap { levels[$0] > 0 ? ($0, levels[$0]) : nil }
+    }
+
+    func nearestHeading(_ line: Int) -> Int {
+        for i in stride(from: line, through: 0, by: -1) where levels[i] > 0 { return i }
+        return -1
+    }
+
+    // heading 구역이 끝난 다음 줄.
+    func sectionEnd(_ heading: Int) -> Int {
+        let level = heading < 0 ? Int.max : levels[heading]
+        var i = heading + 1
+        while i < lines.count {
+            if levels[i] > 0 && levels[i] <= level { return i }
+            i += 1
+        }
+        return lines.count
+    }
+
+    public func foldEnd(_ line: Int) -> Int? {
         if code[line] {
-            let group = codeGroup(code, line)
+            let group = Outline.codeGroup(code, line)
             return line == group.first && group.last > group.first ? group.last : nil
         }
-        if headingLevel(lines[line]) > 0 {
-            let end = sectionEnd(lines, code, line) - 1
-            return lastContentLine(lines, end) > line ? end : nil
+        if levels[line] > 0 {
+            let end = sectionEnd(line) - 1
+            return Outline.lastContentLine(lines, end) > line ? end : nil
         }
-        if isItem(lines[line]) {
-            let last = lastDescendant(lines, code, line)
+        if Outline.isItem(lines[line]) {
+            let last = Outline.lastDescendant(lines, code, line)
             return last > line ? last : nil
         }
         return nil
     }
 
-    // 제목의 본문만 접을 때 숨길 마지막 줄. 다음 제목 앞까지이고, 빈 줄뿐이면 nil.
-    public static func bodyEnd(_ text: NSString, _ line: Int) -> Int? {
-        let lines = splitLines(text)
-        let code = codeLines(lines)
+    public func bodyEnd(_ line: Int) -> Int? {
         var end = line
-        while end + 1 < lines.count && (code[end + 1] || headingLevel(lines[end + 1]) == 0) { end += 1 }
-        return lastContentLine(lines, end) > line ? end : nil
+        while end + 1 < lines.count && levels[end + 1] == 0 { end += 1 }
+        return Outline.lastContentLine(lines, end) > line ? end : nil
     }
 
-    // 접을 대상이 되는 줄: 그 줄 자신이 접을 수 있으면 그 줄, 아니면 줄이 속한 구역의 제목이다.
-    public static func foldTarget(_ text: NSString, _ line: Int, stopAtItem: Bool) -> Int? {
-        if foldEnd(text, line) != nil { return line }
+    public func foldTarget(_ line: Int, stopAtItem: Bool) -> Int? {
+        if foldEnd(line) != nil { return line }
+        if stopAtItem && !code[line] && Outline.isItem(lines[line]) { return nil }
 
-        let lines = splitLines(text)
-        let code = codeLines(lines)
-        if stopAtItem && !code[line] && isItem(lines[line]) { return nil }
-
-        let owner = nearestHeading(lines, code, line)
-        return owner >= 0 && foldEnd(text, owner) != nil ? owner : nil
+        let owner = nearestHeading(line)
+        return owner >= 0 && foldEnd(owner) != nil ? owner : nil
     }
 
-    public static func headings(_ text: NSString) -> [(line: Int, level: Int)] {
-        let lines = splitLines(text)
-        let code = codeLines(lines)
-        return lines.indices.compactMap { i in
-            !code[i] && headingLevel(lines[i]) > 0 ? (i, headingLevel(lines[i])) : nil
-        }
-    }
-
-    // 바로 아래 단계의 하위 제목. 단계를 건너뛴 제목(# 아래 ###)도 직계로 친다.
-    public static func childHeadings(_ text: NSString, _ line: Int) -> [Int] {
-        let lines = splitLines(text)
-        let code = codeLines(lines)
+    public func childHeadings(_ line: Int) -> [Int] {
         var children: [Int] = []
-        if code[line] || headingLevel(lines[line]) == 0 { return children }
+        if levels[line] == 0 { return children }
 
-        let end = sectionEnd(lines, code, line)
+        let end = sectionEnd(line)
         var i = line + 1
         while i < end {
-            while i < end && (code[i] || headingLevel(lines[i]) == 0) { i += 1 }
+            while i < end && levels[i] == 0 { i += 1 }
             if i >= end { break }
             children.append(i)
-            i = sectionEnd(lines, code, i)
+            i = sectionEnd(i)
         }
         return children
     }
 
-    // 제목이 감싸는 구역의 줄 범위. 제목 앞이면 nil.
-    public static func sectionLines(_ text: NSString, _ line: Int, includeTrailingBlanks: Bool) -> (first: Int, last: Int)? {
-        let lines = splitLines(text)
-        let code = codeLines(lines)
-        let owner = nearestHeading(lines, code, line)
+    public func sectionLines(_ line: Int, includeTrailingBlanks: Bool) -> (first: Int, last: Int)? {
+        let owner = nearestHeading(line)
         if owner < 0 { return nil }
 
-        let last = sectionEnd(lines, code, owner) - 1
-        return (owner, includeTrailingBlanks ? last : lastContentLine(lines, last))
+        let last = sectionEnd(owner) - 1
+        return (owner, includeTrailingBlanks ? last : Outline.lastContentLine(lines, last))
     }
 }

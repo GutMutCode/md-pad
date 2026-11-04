@@ -6,6 +6,8 @@ import MdPadCore
 final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     weak var editor: EditorBuffer?
     private(set) var hidden: [NSRange] = []
+    // 배치할 때 글자마다 묻는다. 접힌 곳이 수백 개여도 빨리 찾도록 합쳐서 정렬해 둔다.
+    private var hiddenSet = RangeSet([])
     var placeholderColor = NSColor.secondaryLabelColor
 
     override init() {
@@ -18,7 +20,7 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     }
 
     func isHidden(_ index: Int) -> Bool {
-        hidden.contains { NSLocationInRange(index, $0) }
+        hiddenSet.contains(index)
     }
 
     // 숨긴 줄은 줄바꿈까지 통째로 숨겨야 빈 줄이 남지 않는다. 글이 거기서 끝나면 제목 줄의 줄바꿈을 대신 숨긴다.
@@ -36,6 +38,7 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             ranges.append(NSRange(location: narrow.end, length: text.length - narrow.end))
         }
         hidden = ranges.filter { $0.length > 0 }
+        hiddenSet = RangeSet(hidden.map { ($0.location, NSMaxRange($0)) })
     }
 
     static func newlineLength(_ text: NSString, _ i: Int) -> Int {
@@ -91,7 +94,7 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
         let chars = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-        guard chars.length > 0, hidden.contains(where: { NSIntersectionRange($0, chars).length == chars.length }) else { return false }
+        guard chars.length > 0, hiddenSet.covers(chars.location, NSMaxRange(chars)) else { return false }
 
         lineFragmentRect.pointee.size.height = 0
         lineFragmentUsedRect.pointee.size = .zero
@@ -105,7 +108,10 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         guard let editor, let font = textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont else { return }
 
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: placeholderColor]
-        for fold in editor.folds.closedInDocument where fold.start > 0 && !isHidden(fold.start - 1) {
+        // 그리는 범위에 든 접힘만 본다. 접힘마다 글리프 위치를 찾으면 그만큼 배치를 다시 묻는다.
+        let chars = characterRange(forGlyphRange: range, actualGlyphRange: nil)
+        for fold in editor.folds.closedInDocument
+        where fold.start > chars.location && fold.start <= NSMaxRange(chars) && !isHidden(fold.start - 1) {
             let glyph = glyphIndexForCharacter(at: fold.start - 1)
             guard NSLocationInRange(glyph, range) else { continue }
 

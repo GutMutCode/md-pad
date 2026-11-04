@@ -80,45 +80,41 @@ sealed class Folds
     public bool Toggle(int index)
     {
         _cycleStep = 0;
-        var text = _buffer.Text;
-        var line = Outline.Locate(text, index).Line;
-        var spans = Outline.LineSpans(text);
-        if (IsClosed(spans, line))
+        var map = new Outline.Map(_buffer.Text);
+        var line = map.Locate(index);
+        if (IsClosed(map, line))
         {
-            OpenOneLevel(text, spans, line);
+            OpenOneLevel(map, line);
             return true;
         }
-        return Outline.FoldTarget(text, line, stopAtItem: true) is { } owner && Close(text, spans, owner);
+        return map.FoldTarget(line, stopAtItem: true) is { } owner && Close(map, owner);
     }
 
     // zc, zC: 커서가 있는 구역을 접는다. 접을 것이 없으면 false.
     public bool Close(int index)
     {
         _cycleStep = 0;
-        var text = _buffer.Text;
-        var line = Outline.Locate(text, index).Line;
-        return Outline.FoldTarget(text, line, stopAtItem: false) is { } owner && Close(text, Outline.LineSpans(text), owner);
+        var map = new Outline.Map(_buffer.Text);
+        return map.FoldTarget(map.Locate(index), stopAtItem: false) is { } owner && Close(map, owner);
     }
 
     // zo: 접힌 줄을 한 단계 편다.
     public void Open(int index)
     {
         _cycleStep = 0;
-        var text = _buffer.Text;
-        var line = Outline.Locate(text, index).Line;
-        var spans = Outline.LineSpans(text);
-        if (IsClosed(spans, line)) OpenOneLevel(text, spans, line);
+        var map = new Outline.Map(_buffer.Text);
+        var line = map.Locate(index);
+        if (IsClosed(map, line)) OpenOneLevel(map, line);
     }
 
     // zO: 하위까지 모두 편다.
     public void OpenSubtree(int index)
     {
         _cycleStep = 0;
-        var text = _buffer.Text;
-        var line = Outline.Locate(text, index).Line;
-        var spans = Outline.LineSpans(text);
-        var start = spans[line].End;
-        var end = Math.Max(EndOwnedBy(start) ?? start, Outline.FoldEnd(text, line) is { } last ? spans[last].End : start);
+        var map = new Outline.Map(_buffer.Text);
+        var line = map.Locate(index);
+        var start = map.Spans[line].End;
+        var end = Math.Max(EndOwnedBy(start) ?? start, map.FoldEnd(line) is { } last ? map.Spans[last].End : start);
         foreach (var fold in Closed.Where(fold => fold.Start >= start && fold.End <= end).ToList()) Remove(fold.Start);
     }
 
@@ -135,20 +131,29 @@ sealed class Folds
     // zr: 제목을 한 단계 더 보여 준다.
     public void ShowMoreLevels()
     {
-        var next = VisibleLevel() + 1;
-        if (next > MaxLevel()) OpenAll();
-        else ShowLevels(next);
+        var map = new Outline.Map(_buffer.Text);
+        var next = VisibleLevel(map) + 1;
+        if (next > MaxLevel(map)) OpenAll();
+        else ShowLevels(next, map);
     }
 
     // zm: 제목을 한 단계 덜 보여 준다.
-    public void ShowFewerLevels() => ShowLevels(Math.Max(1, VisibleLevel() - 1));
+    public void ShowFewerLevels()
+    {
+        var map = new Outline.Map(_buffer.Text);
+        ShowLevels(Math.Max(1, VisibleLevel(map) - 1), map);
+    }
 
     // zA, Shift+Tab: org-mode의 전체 순환. 맨 위 제목만 → 제목 전체 → 모두 펼침.
     public void CycleAll()
     {
         var step = (_cycleStep + 1) % 3;
         if (step == 1) ShowLevels(1);
-        else if (step == 2) ShowLevels(MaxLevel());
+        else if (step == 2)
+        {
+            var map = new Outline.Map(_buffer.Text);
+            ShowLevels(MaxLevel(map), map);
+        }
         else OpenAll();
         _cycleStep = step;
     }
@@ -184,49 +189,50 @@ sealed class Folds
         if (Around(_buffer.SelectionStart) is { } fold) _buffer.Select(fold.Start, 0);
     }
 
-    void ShowLevels(int level)
+    void ShowLevels(int level, Outline.Map? map = null)
     {
         OpenAll();
-        var text = _buffer.Text;
-        var spans = Outline.LineSpans(text);
-        foreach (var (line, headingLevel) in Outline.Headings(text))
+        map ??= new Outline.Map(_buffer.Text);
+        foreach (var (line, headingLevel) in map.Headings)
         {
             if (headingLevel > level) continue;
 
-            var last = headingLevel == level ? Outline.FoldEnd(text, line) : Outline.BodyEnd(text, line);
-            if (last is { } end) Create(spans, line, end);
+            var last = headingLevel == level ? map.FoldEnd(line) : map.BodyEnd(line);
+            if (last is { } end) Create(map.Spans, line, end);
         }
     }
 
     // Doom Emacs의 +org--get-foldlevel: 접힌 제목 중 가장 깊은 단계. 접힌 것이 없으면 모두 보이는 상태다.
-    int VisibleLevel()
+    int VisibleLevel(Outline.Map map)
     {
-        var text = _buffer.Text;
-        var spans = Outline.LineSpans(text);
+        var closed = Closed.ToList();
+        var starts = closed.Select(fold => fold.Start).ToHashSet();
+        // Around()와 같이 접힘 시작 바로 뒤부터 끝까지가 숨은 곳이다.
+        var hidden = new RangeSet(closed.Select(fold => (fold.Start + 1, fold.End + 1)));
         var deepest = 0;
-        foreach (var (line, level) in Outline.Headings(text))
+        foreach (var (line, level) in map.Headings)
         {
-            if (IsClosed(spans, line) && Around(spans[line].Start) is null) deepest = Math.Max(deepest, level);
+            if (starts.Contains(map.Spans[line].End) && !hidden.Contains(map.Spans[line].Start)) deepest = Math.Max(deepest, level);
         }
-        return deepest > 0 ? deepest : MaxLevel() + 1;
+        return deepest > 0 ? deepest : MaxLevel(map) + 1;
     }
 
-    int MaxLevel() => Outline.Headings(_buffer.Text).Select(heading => heading.Level).DefaultIfEmpty(0).Max();
+    static int MaxLevel(Outline.Map map) => map.Headings.Select(heading => heading.Level).DefaultIfEmpty(0).Max();
 
-    bool IsClosed(List<(int Start, int End)> spans, int line) => EndOwnedBy(spans[line].End) is not null;
+    bool IsClosed(Outline.Map map, int line) => EndOwnedBy(map.Spans[line].End) is not null;
 
-    bool Close(string text, List<(int Start, int End)> spans, int owner)
+    bool Close(Outline.Map map, int owner)
     {
-        if (Outline.FoldEnd(text, owner) is not { } last) return false;
+        if (map.FoldEnd(owner) is not { } last) return false;
 
-        Create(spans, owner, last);
+        Create(map.Spans, owner, last);
         return true;
     }
 
-    void OpenOneLevel(string text, List<(int Start, int End)> spans, int line)
+    void OpenOneLevel(Outline.Map map, int line)
     {
-        Remove(spans[line].End);
-        foreach (var child in Outline.ChildHeadings(text, line)) Close(text, spans, child);
+        Remove(map.Spans[line].End);
+        foreach (var child in map.ChildHeadings(line)) Close(map, child);
     }
 
     void Create(List<(int Start, int End)> spans, int owner, int last)
