@@ -197,8 +197,10 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
         sidebar.tree.items.count
     }
 
+    // 사이드바를 열 때처럼 목록이 바뀌고 표를 아직 맞추기 전에 표가 그리면, 없는 줄은 그리지 않는다. 곧 sync가 다시 그린다.
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        SidebarRowView(sidebar.tree.items[row], selected: row == sidebar.tree.selected)
+        guard row < sidebar.tree.items.count else { return nil }
+        return SidebarRowView(sidebar.tree.items[row], selected: row == sidebar.tree.selected)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {

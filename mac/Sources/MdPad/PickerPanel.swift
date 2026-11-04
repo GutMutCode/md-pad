@@ -30,6 +30,8 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
         title.font = .systemFont(ofSize: 11, weight: .semibold)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingMiddle
+        // 찾기 창의 폭은 글 칸을 따른다. 제목이 버티면 숨긴 뒤에도 글 칸을 마지막 제목의 폭보다 좁힐 수 없으므로 제목을 줄인다.
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         count.font = .systemFont(ofSize: 11)
         count.textColor = .secondaryLabelColor
         input.font = .systemFont(ofSize: 15)
