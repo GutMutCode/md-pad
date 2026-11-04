@@ -164,6 +164,7 @@ extension AppDelegate {
         if zenFullscreen { window.toggleFullScreen(nil) }
         applyZenLayout()
         window.makeFirstResponder(view)
+        scheduleSessionSave()
     }
 
     func exitZen() {
@@ -174,6 +175,7 @@ extension AppDelegate {
         placePreview()
         applyZenLayout()
         if sidebarBeforeZen { openSidebar() }
+        scheduleSessionSave()
     }
 
     // 집중 모드에서 글이 차지하는 폭은 글자 크기의 48배다.

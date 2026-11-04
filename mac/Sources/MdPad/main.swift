@@ -58,6 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var previewDetached = UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool ?? false
     var previewWindow: NSWindow?
     var previewWindowMenuItem: NSMenuItem!
+    // 마지막으로 저장한 작업 상태(SessionRestore).
+    var savedSession: Session?
+    var sessionTimer: Timer?
+    var restoringSession = false
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
     var closeConfirmed = false
     var pendingOpen: [URL] = []
@@ -83,21 +87,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             picker.handleControlKey(event) || handleCommandLineKey(event) ? nil : event
         }
         updateTitle()
-        for url in pendingOpen { open(url) }
 
         if CommandLine.arguments.contains("--self-test") {
+            for url in pendingOpen { open(url) }
             // 메인 큐의 블록 안에서는 미리보기의 응답(메인 큐로 온다)을 기다릴 수 없으므로 타이머로 시작한다.
             Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in exit(SelfTest(self).run() ? 0 : 1) }
             return
         }
-        window.center()
+        if !window.setFrameUsingName(AppDelegate.mainWindowFrameName) { window.center() }
+        window.setFrameAutosaveName(AppDelegate.mainWindowFrameName)
         window.makeKeyAndOrderFront(nil)
         if previewDetached { setPreviewDetached(true) }
+
+        // 지난번 상태를 연 다음, 파일을 두 번 눌러 켰으면 그 파일을 열어 앞에 둔다.
+        restoreSession()
+        for url in pendingOpen { open(url) }
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async { [self] in checkRecovery() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if !CommandLine.arguments.contains("--self-test") { saveSession() }
         finishRecovery()
     }
 
@@ -415,6 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // 마우스로 옮긴 커서나 고른 글을 Vim이 따라간다.
         if let vim = view.vim, !view.isProcessingKey { vim.syncFromEditor() }
         followCaret()
+        scheduleSessionSave()
     }
 
     func scheduleRender() {

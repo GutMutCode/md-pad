@@ -121,6 +121,8 @@ function Wait-Until([scriptblock]$probe, $timeoutSec = 10) {
 }
 
 function Start-App($exe, [string[]]$appArgs) {
+  # Each launch starts clean. Otherwise the app reopens the files and layout the previous launch left in session.json.
+  if ($env:MDPAD_DATA_DIR) { Remove-Item (Join-Path $env:MDPAD_DATA_DIR 'session.json') -ErrorAction SilentlyContinue }
   if ($appArgs) { $p = Start-Process $exe -ArgumentList $appArgs -PassThru } else { $p = Start-Process $exe -PassThru }
   $script:started += @($p)
   $hwnd = Wait-Until { $p.Refresh(); if ($p.MainWindowHandle.ToInt64() -ne 0) { $p.MainWindowHandle } } 20

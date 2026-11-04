@@ -289,6 +289,7 @@ extension AppDelegate: FileSidebarHost {
         if mainSplit.subviews.first?.frame.width ?? 0 < 120 { mainSplit.setPosition(220, ofDividerAt: 0) }
         sidebarPane.sync()
         window.makeFirstResponder(sidebarPane.table)
+        scheduleSessionSave()
     }
 
     func closeSidebar() {
@@ -296,6 +297,7 @@ extension AppDelegate: FileSidebarHost {
         sidebarPane.isHidden = true
         mainSplit.adjustSubviews()
         window.makeFirstResponder(view)
+        scheduleSessionSave()
     }
 
     // 지금 문서가 바뀌면 사이드바의 굵은 표시도 따라간다.

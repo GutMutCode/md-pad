@@ -92,6 +92,7 @@ final class SelfTest {
         undo()
         preview()
         detachedPreview()
+        sessionRestore()
         format()
         pairs()
         screenLines()
@@ -738,6 +739,46 @@ final class SelfTest {
         check("앞서 쓰던 폭으로 붙음", abs(app.preview.frame.width - dockedWidth) < 2, "\(dockedWidth) → \(app.preview.frame.width)")
         app.load("# 다시 옆")
         check("붙인 뒤에도 그려짐", waitFor("document.querySelector('h1')?.textContent === '다시 옆'"))
+    }
+
+    // 끝낼 때의 문서, 커서, 사이드바, 집중 모드를 저장하고 다시 연다. 없어진 파일은 건너뛰고 알린다.
+    func sessionRestore() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-session-\(UUID().uuidString)").standardizedFileURL
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = folder.appendingPathComponent("가.md")
+        let second = folder.appendingPathComponent("나.md")
+        try? "# 가\n첫 줄\n둘째 줄".write(to: first, atomically: true, encoding: .utf8)
+        try? "# 나\n글".write(to: second, atomically: true, encoding: .utf8)
+
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.load("")
+        app.open(first)
+        app.goTo(6, record: false)
+        app.open(second)
+        app.goTo(4, record: false)
+        app.open(first)
+        let saved = app.currentSession()
+        check("열린 문서와 커서를 기억", saved.documents == [Session.Document(path: first.path, caret: 6), Session.Document(path: second.path, caret: 4)] && saved.current == 0, "\(saved)")
+        app.saveSession()
+        check("끝낼 때의 상태를 파일에 씀", Session.load(AppDelegate.sessionFile) == saved)
+
+        // 다 닫은 뒤 다시 연다. 그사이 없어진 파일이 하나 있고, 사이드바와 집중 모드도 켜져 있었다.
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.removeDocument(app.current)
+        var last = saved
+        last.documents.insert(Session.Document(path: folder.appendingPathComponent("없어진.md").path, caret: 0), at: 1)
+        last.sidebarOpen = true
+        last.zen = true
+        app.restore(last)
+        check("열려 있던 문서를 다시 엶", app.documents.items.compactMap { $0.path?.lastPathComponent } == ["가.md", "나.md"], "\(app.documents.items.map(\.name))")
+        check("보던 문서와 커서로 돌아감", app.current.path == first && app.view.selectedRange().location == 6, "\(app.current.name) \(app.view.selectedRange().location)")
+        check("다른 문서의 커서도 돌아감", app.documents.items.first { $0.path == second }?.state.caret == 4)
+        check("없어진 파일은 건너뛰고 알림", app.status.stringValue.contains("1개"), app.status.stringValue)
+        check("집중 모드로 돌아감", app.isZen && app.sidebarBeforeZen)
+        app.toggleZen(fullscreen: false)
+        check("집중 모드를 나가면 사이드바가 열려 있음", app.isSidebarOpen)
+        app.closeSidebar()
     }
 
     func hiding() {

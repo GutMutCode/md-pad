@@ -232,6 +232,7 @@ static class Program
         PreviewLines();
         PreviewMatchesSpec();
         AutoPairsMatchSpec();
+        SessionSavesAndRestores();
         SharedFunctionsMatchSpec();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
@@ -2276,6 +2277,44 @@ static class Program
         panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
         Check("sidebar: other rows keep the tree's indent", name.TranslatePoint(origin, panel).X.ToString(), (12 * SidebarRowPanel.Step + 14).ToString());
         Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
+    }
+
+    // 끝낼 때의 작업 상태를 저장하고 다시 읽는다. macOS 앱이 쓴 모양도 읽는다.
+    static void SessionSavesAndRestores()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mdpad-session-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "session.json");
+        Check("no session before the first quit", Session.Load(file) is null);
+
+        var session = new Session
+        {
+            Documents = [new("/a.md", 3), new("/b.md", 0)],
+            Current = 1,
+            SidebarOpen = true,
+            Zen = true,
+            ZenFullscreen = true,
+            Window = new(10, 20, 800, 600, false),
+        };
+        File.WriteAllText(file, session.ToJson());
+        Check("a saved session reads back the same", Session.Load(file)!.ToJson(), session.ToJson());
+
+        File.WriteAllText(file, "{\n  \"current\" : 0,\n  \"documents\" : [\n    {\n      \"caret\" : 6,\n      \"path\" : \"/가.md\"\n    }\n  ],\n  \"zen\" : false\n}");
+        var mac = Session.Load(file)!;
+        Check("the macOS app's session reads too", $"{mac.Documents[0].Path} {mac.Documents[0].Caret} {mac.Current} {mac.Window is null}", "/가.md 6 0 True");
+        File.WriteAllText(file, "not json");
+        Check("a broken file is no session", Session.Load(file) is null);
+        Directory.Delete(folder, true);
+
+        string Kept(string[] paths, int? current, string[] gone)
+        {
+            var (left, missing) = new Session { Documents = paths.Select(path => new SessionDocument(path, 0)).ToList(), Current = current }.Existing(path => !gone.Contains(path));
+            return $"{string.Join(",", left.Documents.Select(document => document.Path))} current {left.Current?.ToString() ?? "none"} missing {missing}";
+        }
+        Check("files still there are all kept", Kept(["a", "b", "c"], 1, []), "a,b,c current 1 missing 0");
+        Check("a removed file is skipped and the current one follows", Kept(["a", "b", "c"], 2, ["a"]), "b,c current 1 missing 1");
+        Check("if the current one is gone the one before it is shown", Kept(["a", "b", "c"], 1, ["b"]), "a,c current 0 missing 1");
+        Check("nothing left means no current", Kept(["a"], 0, ["a"]), " current none missing 1");
     }
 
     // 짝 글자는 macOS 앱과 같은 사례로 확인한다. 숨은 편집기에 글자를 실제로 넣고 Backspace를 누른다. \b는 Backspace다.

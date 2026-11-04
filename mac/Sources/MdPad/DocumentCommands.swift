@@ -64,6 +64,7 @@ extension AppDelegate {
     }
 
     func afterDocumentShown() {
+        scheduleSessionSave()
         preview.folder = path?.deletingLastPathComponent()
         refreshSidebarDocument()
         updateTitle()
@@ -242,6 +243,7 @@ extension AppDelegate {
         clearRecovery(document)
         documents.remove(document)
         updateTitle()
+        scheduleSessionSave()
     }
 
     func cycleDocument(_ direction: Int) {

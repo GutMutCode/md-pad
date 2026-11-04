@@ -64,7 +64,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 - 숨김 파일은 neotree 규칙에 macOS의 숨김(점으로 시작하는 이름 포함)을 더합니다. 이름에 `:`는 쓸 수 없습니다.
 - 지운 파일은 macOS 휴지통으로 갑니다.
 - 자동 복구 복사본은 `~/Library/Application Support/MdPad/recovery`에 씁니다. 창마다 쥔 잠금은 flock입니다.
-- 설정(Vim 모드, 글자 크기, 사이드바의 맨 위 폴더)은 macOS 기본 설정에 둡니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
+- 설정(Vim 모드, 글자 크기, 사이드바의 맨 위 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
 - Vim의 `zt` `zz`는 마지막 줄 아래로 굴리지 않으므로, 문서 끝 가까이에서는 줄이 화면 맨 위나 가운데까지 올라가지 않습니다. Windows는 마지막 줄 아래로도 굴립니다.
 - 짝 글자가 고친 글은 실행 취소 한 번에 따로 되돌아갑니다. Windows는 이어서 친 글과 함께 되돌립니다.
 - 한 앱이 창 하나를 씁니다. 이미 떠 있을 때 파일을 열면 새 창이 아니라 탭으로 엽니다.

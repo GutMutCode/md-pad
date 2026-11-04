@@ -250,7 +250,15 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         };
         // zt처럼 커서는 그대로 두고 화면만 굴린 명령도 미리보기가 따라간다.
         _buffer.LineScrolled += PostCaret;
-        Editor.TextArea.Caret.PositionChanged += (_, _) => QueueVimCursorUpdate();
+        Editor.TextArea.Caret.PositionChanged += (_, _) =>
+        {
+            QueueVimCursorUpdate();
+            ScheduleSessionSave();
+        };
+        _sessionTimer.Tick += (_, _) => SaveSession();
+        LocationChanged += (_, _) => ScheduleSessionSave();
+        SizeChanged += (_, _) => ScheduleSessionSave();
+        StateChanged += (_, _) => ScheduleSessionSave();
         Editor.TextArea.SelectionChanged += (_, _) => QueueVimCursorUpdate();
         Editor.TextArea.TextView.VisualLinesChanged += (_, _) => QueueVimCursorUpdate();
         Editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => QueueVimCursorUpdate()));
@@ -263,10 +271,13 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         {
             Editor.Focus();
             _ = Dispatcher.BeginInvoke(CheckRecovery, DispatcherPriority.ApplicationIdle);
+            RestoreSessionLayout();
             if (_previewDetached) PlacePreview();
             await InitPreviewAsync(DockedPane);
         };
 
+        // 지난번 상태를 연 다음, 파일을 두 번 눌러 켰으면 그 파일을 열어 앞에 둔다.
+        RestoreSession();
         foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
@@ -439,6 +450,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void AfterDocumentShown()
     {
+        ScheduleSessionSave();
         UpdateTitle();
         MapDocFolder();
         ScheduleRender();
@@ -622,6 +634,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         document.Recovery.Dispose();
         _documents.Remove(document);
         UpdateTabs();
+        ScheduleSessionSave();
     }
 
     void CycleDocument(int direction)
@@ -882,6 +895,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SidebarList.UpdateLayout();
         if (SidebarList.SelectedItem is { } selected) SidebarList.ScrollIntoView(selected);
         SidebarList.Focus();
+        ScheduleSessionSave();
     }
 
     void CloseSidebar()
@@ -893,6 +907,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SidebarColumn.Width = new GridLength(0);
         SidebarSplitterColumn.Width = new GridLength(0);
         Editor.Focus();
+        ScheduleSessionSave();
     }
 
     static string LastSidebarRoot()
@@ -1523,6 +1538,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             WindowState = WindowState.Maximized;
         }
         ApplyZenLayout();
+        ScheduleSessionSave();
         _vim?.ShowMessage("집중 모드입니다. Space t z로 나갑니다.");
     }
 
@@ -1549,6 +1565,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         UpdateTabs();
         ApplyZenLayout();
         if (_sidebarBeforeZen) OpenSidebar();
+        ScheduleSessionSave();
     }
 
     void ApplyZenLayout()
@@ -1569,6 +1586,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     protected override void OnClosed(EventArgs e)
     {
+        SaveSession();
         ClosePreviewWindow();
         _recoveryTimer.Stop();
         foreach (var document in _documents.Items)
