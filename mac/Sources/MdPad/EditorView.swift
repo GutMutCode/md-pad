@@ -415,10 +415,21 @@ final class EditorView: NSTextView {
         blockRect(rect).fill(using: .sourceOver)
     }
 
+    // 커서 아래 글자의 폭으로 그린다. 글꼴의 가장 넓은 글자 폭(두 칸짜리 글자)으로 그리면 영문 위에서 두 배로 넓다.
     func blockRect(_ rect: NSRect) -> NSRect {
         var block = rect
-        block.size.width = (font ?? .systemFont(ofSize: 15)).maximumAdvancement.width
+        block.size.width = characterWidth(at: selectedRange().location)
         return block
+    }
+
+    // 줄 끝이나 글의 끝에서는 영문 한 글자 폭이다. 한글처럼 여러 코드로 된 글자는 한 글자로 잰다.
+    func characterWidth(at index: Int) -> CGFloat {
+        let fallback = ("a" as NSString).size(withAttributes: [.font: font ?? .systemFont(ofSize: 15)]).width
+        let text = string as NSString
+        guard let layoutManager, let textContainer, index < text.length, text.character(at: index) != 10, text.character(at: index) != 13 else { return fallback }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: text.rangeOfComposedCharacterSequence(at: index), actualCharacterRange: nil)
+        let width = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer).width
+        return width > 0 ? width : fallback
     }
 
     override func setNeedsDisplay(_ invalidRect: NSRect, avoidAdditionalLayout flag: Bool) {

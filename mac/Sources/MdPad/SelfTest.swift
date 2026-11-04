@@ -95,6 +95,7 @@ final class SelfTest {
         detachedPreview()
         sessionRestore()
         themes()
+        blockCursor()
         format()
         pairs()
         screenLines()
@@ -854,6 +855,20 @@ final class SelfTest {
             }
         }
         app.setTheme(Theme.defaultID)
+    }
+
+    // Normal 모드의 블록 커서는 커서 아래 글자의 폭이다. 글꼴의 가장 넓은 글자 폭이 아니다.
+    func blockCursor() {
+        app.load("ab가😀\n")
+        view.vim?.enterNormal()
+        let a = ("a" as NSString).size(withAttributes: [.font: view.font!]).width
+        let widest = view.font!.maximumAdvancement.width
+        editor.select(0)
+        check("영문 위의 커서는 영문 한 글자 폭", abs(view.blockRect(NSRect(x: 0, y: 0, width: 1, height: 10)).width - a) < 0.5 && a < widest - 1, "\(view.blockRect(NSRect(x: 0, y: 0, width: 1, height: 10)).width) / \(a) / \(widest)")
+        let hangul = view.characterWidth(at: 2)
+        check("한글 위의 커서는 한글 한 글자 폭", hangul > a + 1 && hangul < widest, "\(hangul)")
+        check("두 코드로 된 글자도 한 글자로 잼", view.characterWidth(at: 3) > a, "\(view.characterWidth(at: 3))")
+        check("줄 끝의 커서는 영문 한 글자 폭", abs(view.characterWidth(at: 5) - a) < 0.5 && abs(view.characterWidth(at: 6) - a) < 0.5)
     }
 
     func hiding() {
