@@ -56,6 +56,7 @@ enum HostCommand
     SaveAs,
     KeySearch,
     TogglePreview,
+    Quit,
 }
 
 // 편집기 위에서 Vim의 Normal·Insert·Visual 모드를 흉내 낸다.
@@ -83,6 +84,7 @@ sealed partial class VimMode
     const char LinkPrefix = '\x19';
     const char TogglePrefix = '\x1a';
     const char InterfacePrefix = '\x1f';
+    const char QuitPrefix = '\x05';
 
     // 감싸기(vim-surround): ys는 연산자처럼 범위를 받고, cs와 ds는 바꾸거나 지울 글자를 받는다.
     const char SurroundOperator = '\x0e';
@@ -172,6 +174,7 @@ sealed partial class VimMode
         LinkPrefix => "Space l",
         TogglePrefix => "Space t",
         InterfacePrefix => "Space u",
+        QuitPrefix => "Space q",
         OpenPrefix => "Space o",
         CtrlW => "Ctrl+W",
         SurroundCharKey => "ys 글자",
@@ -1052,6 +1055,11 @@ sealed partial class VimMode
                 if (c == 'z') _host.Run(HostCommand.ToggleZen);
                 else Message = $"없는 명령입니다: SPC u {c}";
                 break;
+            case QuitPrefix:
+                // Doom의 SPC q q. 저장하지 않은 문서는 창을 닫을 때처럼 하나씩 묻는다.
+                if (c == 'q') _host.Run(HostCommand.Quit);
+                else Message = $"없는 명령입니다: SPC q {c}";
+                break;
         }
         ResetCommand();
     }
@@ -1065,6 +1073,7 @@ sealed partial class VimMode
         'l' => LinkPrefix,
         't' => TogglePrefix,
         'u' => InterfacePrefix,
+        'q' => QuitPrefix,
         _ => null,
     };
 

@@ -31,6 +31,7 @@ public final class VimMode {
     static let linkPrefix: Character = "\u{19}"
     static let togglePrefix: Character = "\u{1a}"
     static let interfacePrefix: Character = "\u{1f}"
+    static let quitPrefix: Character = "\u{05}"
 
     // 감싸기(vim-surround): ys는 연산자처럼 범위를 받고, cs와 ds는 바꾸거나 지울 글자를 받는다.
     static let surroundOperator: Character = "\u{0e}"
@@ -136,6 +137,7 @@ public final class VimMode {
         case VimMode.linkPrefix: return "Space l"
         case VimMode.togglePrefix: return "Space t"
         case VimMode.interfacePrefix: return "Space u"
+        case VimMode.quitPrefix: return "Space q"
         case VimMode.openPrefix: return "Space o"
         case VimMode.ctrlW: return "Ctrl+W"
         case VimMode.surroundCharKey: return "ys 글자"
@@ -798,6 +800,9 @@ public final class VimMode {
             else { message = "없는 명령입니다: SPC t \(c)" }
         case VimMode.interfacePrefix:
             if c == "z" { host.run(.toggleZen) } else { message = "없는 명령입니다: SPC u \(c)" }
+        case VimMode.quitPrefix:
+            // Doom의 SPC q q. 저장하지 않은 문서는 창을 닫을 때처럼 하나씩 묻는다.
+            if c == "q" { host.run(.quit) } else { message = "없는 명령입니다: SPC q \(c)" }
         default:
             break
         }
@@ -813,6 +818,7 @@ public final class VimMode {
         case "l": return linkPrefix
         case "t": return togglePrefix
         case "u": return interfacePrefix
+        case "q": return quitPrefix
         default: return nil
         }
     }

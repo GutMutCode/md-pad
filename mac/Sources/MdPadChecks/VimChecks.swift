@@ -448,6 +448,7 @@ func vimHostCommands() {
     command(" uz", .toggleZen)
     command(" tZ", .toggleZenFullscreen)
     command(" tp", .togglePreview)
+    command(" qq", .quit)
     command(" mp", .togglePreview)
 
     // Doom Emacs의 SPC p는 프로젝트 명령이라, m을 거치지 않으면 미리보기가 아니다.

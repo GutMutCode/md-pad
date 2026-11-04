@@ -1068,6 +1068,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.SaveAs: SaveAs(); break;
             case HostCommand.KeySearch: OpenKeySearch(); break;
             case HostCommand.TogglePreview: TogglePreview(); break;
+            case HostCommand.Quit: Close(); break;
         }
     }
 

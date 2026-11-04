@@ -140,6 +140,7 @@ public enum HostCommand {
     case saveAs
     case keySearch
     case togglePreview
+    case quit
 }
 
 // Vim 모드가 앱에 부탁하는 일. 확인 프로그램은 가짜로 바꿔 끼운다.

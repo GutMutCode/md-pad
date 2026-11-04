@@ -76,7 +76,7 @@ public enum KeyGuide {
     // 다음 키를 고르는 묶음의 이름.
     static let groupNames: [String: String] = [
         "Space": "명령", "Space m": "Space와 같은 명령", "Space s": "구역·찾기", "Space f": "파일", "Space b": "문서",
-        "Space l": "링크", "Space t": "켜고 끄기", "Space u": "집중 모드", "Space o": "사이드바", "g": "이동·링크", "z": "접기·화면",
+        "Space l": "링크", "Space t": "켜고 끄기", "Space u": "집중 모드", "Space q": "끝내기", "Space o": "사이드바", "g": "이동·링크", "z": "접기·화면",
         "[": "이전으로", "]": "다음으로", "Z": "닫기", "Ctrl+W": "사이드바로", "d": "지울 범위", "c": "바꿀 범위", "y": "복사할 범위",
         ">": "들여쓸 범위", "<": "내어쓸 범위", "ys": "감쌀 범위", "i": "안쪽 범위", "a": "바깥쪽 범위",
     ]
@@ -105,7 +105,7 @@ public enum KeyGuide {
         KeyEntry("모두 저장", vim: ":wa", words: "save all"),
         KeyEntry("파일 찾기", "⌘P", vim: "Space Space|Space .|Space f f", words: "파일 열기 find file", command: "pickFile"),
         KeyEntry("최근 파일", "⌘E", vim: "Space f r", words: "recent", command: "pickRecentFile"),
-        KeyEntry("끝내기", "⌘Q", words: "창 닫기 종료 exit quit", command: "terminate:"),
+        KeyEntry("끝내기", "⌘Q", vim: "Space q q", words: "창 닫기 종료 exit quit", command: "terminate:"),
         KeyEntry("저장하고 닫기", vim: ":wq|:x|ZZ", words: "끝내기 quit"),
         KeyEntry("문서 닫기 (저장 안 했으면 알려 줌)", vim: ":q", words: "끝내기 quit"),
         KeyEntry("저장하지 않고 닫기", vim: ":q!|ZQ", words: "버리기 끝내기 quit"),

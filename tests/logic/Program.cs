@@ -2896,7 +2896,7 @@ static class Program
     static void KeyGuideMatchesVim()
     {
         const string doc = "# 제목\n본|문 \"따옴표\" (괄호)\n\n## 아래\n끝\n";
-        foreach (var group in new[] { "Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space o", "g", "z", "[", "]", "Z", "Ctrl+W" })
+        foreach (var group in new[] { "Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space q", "Space o", "g", "z", "[", "]", "Z", "Ctrl+W" })
         {
             var prefix = KeyGuide.Chars(group)!;
             var listed = KeyGuide.Next(group)
@@ -2942,7 +2942,7 @@ static class Program
             }
         }
 
-        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "q", "Ctrl+W q"), (" q", "SPC q"), (" sq", "SPC s q"), (" oq", "SPC o q") })
+        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "q", "Ctrl+W q"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q") })
         {
             var (_, vim, _) = Run(doc, keys);
             Check($"an unknown {unknown} is told", vim.Message, $"없는 명령입니다: {unknown}");
@@ -3003,6 +3003,7 @@ static class Program
         Waiting(" l", "Space l");
         Waiting(" t", "Space t");
         Waiting(" u", "Space u");
+        Waiting(" q", "Space q");
         Waiting(" o", "Space o");
         Waiting("g", "g");
         Waiting("z", "z");
@@ -3135,6 +3136,7 @@ static class Program
         Command(" uz", HostCommand.ToggleZen);
         Command(" tZ", HostCommand.ToggleZenFullscreen);
         Command(" tp", HostCommand.TogglePreview);
+        Command(" qq", HostCommand.Quit);
         Command(" mp", HostCommand.TogglePreview);
 
         // Doom Emacs의 SPC p는 프로젝트 명령이라, m을 거치지 않으면 미리보기가 아니다.
