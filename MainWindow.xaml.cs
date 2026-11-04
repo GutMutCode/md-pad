@@ -154,6 +154,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string PreviewFile = Path.Combine(DataFolder, "preview.txt");
 
+    static readonly string PreviewFollowFile = Path.Combine(DataFolder, "preview-follow.txt");
+
     static readonly string SidebarRootFile = Path.Combine(DataFolder, "sidebar-root.txt");
 
     // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
@@ -175,6 +177,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     bool _shellLoading;
     bool _previewReady;
     int _followedCaret = -1;
+    bool _previewFollows = true;
     int _fontSize;
     readonly EditorBuffer _buffer;
     readonly ImeComposition _composition;
@@ -269,7 +272,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
-        if (!LoadPreviewShown()) SetPreviewShown(false);
+        if (!LoadOnOff(PreviewFile)) SetPreviewShown(false);
+        if (!LoadOnOff(PreviewFollowFile))
+        {
+            _previewFollows = false;
+            PreviewFollowMenuItem.IsChecked = false;
+        }
     }
 
     bool IsDirty => _current.IsDirty;
@@ -675,11 +683,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
     }
 
-    static bool LoadPreviewShown()
+    // 켜고 끄는 설정. 파일이 없으면 켜져 있다.
+    static bool LoadOnOff(string file)
     {
         try
         {
-            return File.ReadAllText(PreviewFile).Trim() != "off";
+            return File.ReadAllText(file).Trim() != "off";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -688,6 +697,22 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     }
 
     void TogglePreview_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreview();
+
+    void TogglePreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollow();
+
+    // 미리보기가 커서를 따라 스크롤할지. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 다시 켜면 바로 커서로 간다. 다음 실행에도 기억한다.
+    void TogglePreviewFollow()
+    {
+        _previewFollows = !_previewFollows;
+        PreviewFollowMenuItem.IsChecked = _previewFollows;
+        SaveSetting(PreviewFollowFile, _previewFollows ? "on" : "off");
+        if (_previewFollows) PostCaret();
+
+        // 페이지가 기억한 커서를 지운다. 그러지 않으면 그림을 불러올 때 그 자리로 굴러간다.
+        else if (_previewReady) Preview.CoreWebView2.PostWebMessageAsJson("null");
+        _vim?.ShowMessage(_previewFollows ? "미리보기가 커서를 따라갑니다." : "미리보기가 커서를 따라가지 않습니다.");
+        Editor.Focus();
+    }
 
     // 좁은 화면에서 글 쓰는 칸을 넓힌다. 다음 실행에도 기억한다. 집중 모드 중에는 나갈 때 적용한다.
     void TogglePreview()
@@ -1068,6 +1093,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.SaveAs: SaveAs(); break;
             case HostCommand.KeySearch: OpenKeySearch(); break;
             case HostCommand.TogglePreview: TogglePreview(); break;
+            case HostCommand.TogglePreviewFollow: TogglePreviewFollow(); break;
             case HostCommand.Quit: Close(); break;
         }
     }
@@ -1646,7 +1672,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 미리보기를 커서가 있는 자리로 스크롤한다. 커서가 움직이거나 글이 다시 그려질 때만 보내므로, 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
     void PostCaret()
     {
-        if (!_previewReady) return;
+        if (!_previewReady || !_previewFollows) return;
 
         _followedCaret = CaretIndex();
         var height = Editor.ActualHeight > 0 ? Math.Clamp(_buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;

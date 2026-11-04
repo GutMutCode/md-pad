@@ -448,6 +448,7 @@ func vimHostCommands() {
     command(" uz", .toggleZen)
     command(" tZ", .toggleZenFullscreen)
     command(" tp", .togglePreview)
+    command(" ts", .togglePreviewFollow)
     command(" qq", .quit)
     command(" mp", .togglePreview)
 

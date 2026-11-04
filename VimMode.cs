@@ -56,6 +56,7 @@ enum HostCommand
     SaveAs,
     KeySearch,
     TogglePreview,
+    TogglePreviewFollow,
     Quit,
 }
 
@@ -1049,6 +1050,7 @@ sealed partial class VimMode
                 if (c == 'z') _host.Run(HostCommand.ToggleZen);
                 else if (c == 'Z') _host.Run(HostCommand.ToggleZenFullscreen);
                 else if (c == 'p') _host.Run(HostCommand.TogglePreview);
+                else if (c == 's') _host.Run(HostCommand.TogglePreviewFollow);
                 else Message = $"없는 명령입니다: SPC t {c}";
                 break;
             case InterfacePrefix:

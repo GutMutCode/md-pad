@@ -135,6 +135,15 @@ extension AppDelegate {
         renderPreview()
     }
 
+    // 미리보기가 커서를 따라 스크롤할지. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 다시 켜면 바로 커서로 간다. 다음 실행에도 기억한다.
+    @objc func togglePreviewFollow() {
+        previewFollows.toggle()
+        previewFollowMenuItem.state = previewFollows ? .on : .off
+        UserDefaults.standard.set(previewFollows, forKey: AppDelegate.previewFollowKey)
+        if previewFollows { followCaret() } else { preview.stopFollowing() }
+        notice(previewFollows ? "미리보기가 커서를 따라갑니다." : "미리보기가 커서를 따라가지 않습니다.")
+    }
+
     // MARK: 집중 모드
 
     // 메뉴, 탭, 사이드바, 미리보기를 치우고 글만 가운데에 보여 준다.

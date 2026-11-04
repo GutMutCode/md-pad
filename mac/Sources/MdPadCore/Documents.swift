@@ -140,6 +140,7 @@ public enum HostCommand {
     case saveAs
     case keySearch
     case togglePreview
+    case togglePreviewFollow
     case quit
 }
 

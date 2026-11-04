@@ -83,6 +83,7 @@ final class SelfTest {
     func run() -> Bool {
         // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
         if !app.previewShown { app.setPreviewShown(true) }
+        if !app.previewFollows { app.togglePreviewFollow() }
         hiding()
         narrowing()
         composition()
@@ -634,6 +635,20 @@ final class SelfTest {
         check("처음에는 맨 위", waitFor("scrollY < 40"), "\(js("scrollY") ?? "nil")")
         editor.select((editor.text as NSString).range(of: "줄 150").location)
         check("커서를 따라 내려감", waitFor("scrollY > 1000"), "\(js("scrollY") ?? "nil")")
+        // 따라가기를 끄면 커서가 움직이고 다시 그려도 미리보기는 그 자리에 있고, 다시 켜면 바로 커서로 간다.
+        app.togglePreviewFollow()
+        check("따라가기를 끔", !app.previewFollows && app.previewFollowMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool == false)
+        // 미리보기를 손으로 굴려 둔 것처럼 커서와 먼 곳에 둔다.
+        _ = js("scrollTo(0, 3000), true")
+        let stayed = js("scrollY") as? Double ?? -1
+        editor.select((editor.text as NSString).range(of: "줄 10").location)
+        app.renderPreview()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        check("따라가기를 끄면 커서가 움직여도 그 자리", js("scrollY") as? Double == stayed, "\(stayed) → \(js("scrollY") ?? "nil")")
+        app.togglePreviewFollow()
+        check("다시 켜면 바로 커서로", waitFor("scrollY < 600") && app.previewFollows, "\(js("scrollY") ?? "nil")")
+        editor.select((editor.text as NSString).range(of: "줄 150").location)
+        check("다시 따라감", waitFor("scrollY > 1000"))
         check("커서가 있는 문단이 보임", js("(() => { const r = document.querySelector('[data-line=\"300\"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()") as? Bool == true)
 
         // 글자 크기는 편집기와 미리보기를 함께 바꾼다.

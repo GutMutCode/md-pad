@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     static let vimKey = "VimMode"
     static let fontSizeKey = "FontSize"
     static let previewKey = "PreviewShown"
+    static let previewFollowKey = "PreviewFollowsCaret"
     static let defaultFontSize = 15
     static let fontSizes = 8...48
 
@@ -52,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var previewShown = UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool ?? true
     var previewWidthBeforeHiding: CGFloat = 0
     var previewMenuItem: NSMenuItem!
+    var previewFollows = UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool ?? true
+    var previewFollowMenuItem: NSMenuItem!
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
     var closeConfirmed = false
     var pendingOpen: [URL] = []
@@ -275,10 +278,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         ] + finderMenuItems(item))
         previewMenuItem = item("미리보기", #selector(togglePreview), "p", [.command, .option])
         previewMenuItem.state = previewShown ? .on : .off
+        previewFollowMenuItem = item("미리보기가 커서 따라가기", #selector(togglePreviewFollow), "", [])
+        previewFollowMenuItem.state = previewFollows ? .on : .off
         add("보기", [
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             previewMenuItem,
+            previewFollowMenuItem,
             item("Vim 모드", #selector(toggleVim), ""),
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
@@ -411,6 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func followCaret() {
+        guard previewFollows else { return }
         let text = editor.text
         let caret = editor.selectionStart
         let spans = Outline.lineSpans(text)

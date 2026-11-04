@@ -49,6 +49,11 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         run("mdpad.follow({ line: \(line), lines: \(lines), height: \(height) })")
     }
 
+    // 페이지가 기억한 커서를 지운다. 그러지 않으면 다시 그리거나 그림을 불러올 때 그 자리로 굴러간다.
+    func stopFollowing() {
+        run("mdpad.follow(null)")
+    }
+
     func run(_ script: String) {
         guard ready else {
             // 페이지가 준비되기 전에는 마지막 요청만 기억한다.

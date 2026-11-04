@@ -797,6 +797,7 @@ public final class VimMode {
             if c == "z" { host.run(.toggleZen) }
             else if c == "Z" { host.run(.toggleZenFullscreen) }
             else if c == "p" { host.run(.togglePreview) }
+            else if c == "s" { host.run(.togglePreviewFollow) }
             else { message = "없는 명령입니다: SPC t \(c)" }
         case VimMode.interfacePrefix:
             if c == "z" { host.run(.toggleZen) } else { message = "없는 명령입니다: SPC u \(c)" }
