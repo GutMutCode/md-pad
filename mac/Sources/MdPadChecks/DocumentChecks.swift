@@ -146,7 +146,26 @@ func documentSwitching() {
     editor.highlight(nil)
 }
 
+// 커서가 움직일 때마다 접힘을 펴 보므로, 편 것이 없으면 화면을 다시 그리게 하지 않는다.
+// 그리면 키마다 문서 전체를 다시 배치해 큰 문서에서 j, k가 밀린다.
+func revealOnlyRedrawsWhenItOpens() {
+    let (editor, _) = makeEditor("# |A\na\n\n# B\nb\n")
+    let vim = VimMode(editor, host: FakeHost())
+    editor.folds.toggle(0)
+    var redraws = 0
+    editor.onVisibilityChanged = { redraws += 1 }
+    editor.folds.reveal(0)
+    check("revealing a visible place does not redraw", redraws == 0, "\(redraws)")
+    vim.process("j")
+    vim.process("k")
+    check("j and k over a fold do not redraw", redraws == 0, "\(redraws)")
+    editor.folds.reveal(5)
+    check("revealing a hidden place redraws once", redraws == 1, "\(redraws)")
+    check("revealing opens the fold", editor.folds.closed.isEmpty)
+}
+
 func runDocumentChecks() {
     documentModel()
     documentSwitching()
+    revealOnlyRedrawsWhenItOpens()
 }

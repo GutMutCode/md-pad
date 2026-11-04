@@ -125,7 +125,9 @@ public final class Folds {
     }
 
     // 위치가 보이도록 그곳을 숨긴 접힘을 편다.
+    // 커서가 움직일 때마다 부르므로, 편 것이 없으면 화면을 다시 그리지 않는다. 그리면 키마다 문서 전체를 다시 배치한다.
     public func reveal(_ index: Int) {
+        guard around(index) != nil else { return }
         while let fold = around(index) { remove(fold.start) }
         changed()
     }

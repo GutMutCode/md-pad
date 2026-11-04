@@ -934,6 +934,30 @@ final class SelfTest {
         slowest = max(slowest, timed("za") { editor.folds.toggle(0) })
         slowest = max(slowest, timed("zR") { editor.folds.openAll() })
         check("큰 문서의 접기가 1초 안에 끝남", slowest < 1000, "\(Int(slowest)) ms")
+
+        // 접힌 큰 문서에서 j, k. 키마다 화면까지 그린다.
+        editor.folds.closeAll()
+        editor.folds.showMoreLevels()
+        editor.folds.showMoreLevels()
+        view.vim?.enterNormal()
+        editor.select(0)
+        func moves(_ name: String, _ keyCode: Int, _ c: String, _ count: Int) -> Double {
+            let start = Date()
+            for _ in 0..<count {
+                view.keyDown(with: keyEvent(keyCode, c))
+                app.window.displayIfNeeded()
+            }
+            let ms = Date().timeIntervalSince(start) * 1000 / Double(count)
+            if ProcessInfo.processInfo.environment["MDPAD_TIMING"] != nil { print("TIME \(name) \(String(format: "%.1f", ms)) ms/key") }
+            return ms
+        }
+        let down = moves("folded j", kVK_ANSI_J, "j", 200)
+        let up = moves("folded k", kVK_ANSI_K, "k", 200)
+        check("접힌 큰 문서에서 j, k가 키마다 100ms 안에 끝남", max(down, up) < 100, "\(down), \(up) ms")
+        editor.folds.openAll()
+        editor.select(0)
+        let open = moves("open j", kVK_ANSI_J, "j", 200)
+        check("펼친 큰 문서에서 j가 키마다 100ms 안에 끝남", open < 100, "\(open) ms")
     }
 
     func narrowing() {
