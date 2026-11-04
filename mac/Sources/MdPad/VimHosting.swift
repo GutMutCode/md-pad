@@ -121,7 +121,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     }
 
     func scrollIntoView(_ index: Int) {
-        view.scrollRangeToVisible(NSRange(location: min(index, view.string.utf16.count), length: 0))
+        view.scrollIntoView(index)
     }
 
     // 줄바꿈된 줄은 그 줄 전체를 맞춘다. NSTextView는 마지막 줄 아래로 굴리지 않으므로 문서 끝에서는 거기까지만 간다.

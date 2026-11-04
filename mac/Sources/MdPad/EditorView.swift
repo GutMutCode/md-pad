@@ -258,7 +258,7 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
                 return
             }
             view.setSelectedRange(newValue)
-            view.scrollRangeToVisible(newValue)
+            if let editorView = view as? EditorView { editorView.scrollIntoView(newValue.location) } else { view.scrollRangeToVisible(newValue) }
         }
     }
 
@@ -406,6 +406,70 @@ final class EditorView: NSTextView {
     let blockCursor = BlockCursorView()
     // 자체 검사가 포커스를 가져가지 않고 화면을 찍을 때만 켠다.
     var showsCursorWithoutFocus = false
+
+    // 글 둘레의 여백.
+    private(set) var insets = NSSize(width: 12, height: 12)
+
+    func setInsets(_ insets: NSSize) {
+        self.insets = insets
+        textContainerInset = insets
+        updateScrollRoom()
+    }
+
+    // 마지막 줄 아래에 둘 빈 공간. 화면 높이에서 한 줄과 위 여백을 뺀 만큼이라, 마지막 줄까지 화면 맨 위로 올릴 수 있다
+    // (Vim의 zt, Windows의 AllowScrollBelowDocument). NSTextView는 글 높이만큼만 커지므로 높이를 정할 때 더한다.
+    var scrollRoomBelow: CGFloat {
+        guard let clip = enclosingScrollView?.contentView else { return 0 }
+        let line = AppDelegate.lineHeights.defaultLineHeight(for: font ?? .systemFont(ofSize: 15)) * 1.2
+        return max(0, clip.bounds.height - line - insets.height)
+    }
+
+    // 글의 높이. NSTextView가 요청하는 높이도 같은 배치에서 나오지만, 이미 빈 공간을 더한 높이를 다시 요청하기도 하므로 직접 잰다.
+    var textHeight: CGFloat {
+        guard let foldLayout else { return 0 }
+        return foldLayout.textLayoutManager.usageBoundsForTextContainer.height + insets.height * 2
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        var size = newSize
+        if isVerticallyResizable, foldLayout != nil { size.height = max(textHeight, minSize.height) + scrollRoomBelow }
+        super.setFrameSize(size)
+    }
+
+    func updateScrollRoom() {
+        setFrameSize(frame.size)
+    }
+
+    // 위치가 화면에 보이게 굴린다. TextKit 2는 아직 배치하지 않은 줄의 위치를 어림해서 NSTextView가 엉뚱한 곳으로 굴리기도 하므로,
+    // 굴린 뒤 화면을 배치해 실제 위치를 보고 다시 맞춘다.
+    func scrollIntoView(_ index: Int) {
+        let index = min(index, (string as NSString).length)
+        scrollRangeToVisible(NSRange(location: index, length: 0))
+        guard let foldLayout, let scroll = enclosingScrollView else { return }
+        let clip = scroll.contentView
+        for _ in 0..<4 {
+            foldLayout.textLayoutManager.textViewportLayoutController.layoutViewport()
+            guard let line = foldLayout.lineRect(at: index) else { return }
+            let rect = line.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            let visible = clip.bounds
+            let y: CGFloat
+            if rect.minY < visible.minY {
+                y = rect.minY - insets.height
+            } else if rect.maxY > visible.maxY {
+                y = rect.maxY + insets.height - visible.height
+            } else {
+                return
+            }
+            clip.scroll(to: NSPoint(x: visible.minX, y: min(max(0, y), max(0, frame.height - visible.height))))
+            scroll.reflectScrolledClipView(clip)
+        }
+    }
+
+    override var font: NSFont? {
+        didSet { updateScrollRoom() }
+    }
+
+    @objc func clipResized() { updateScrollRoom() }
     var onVimChanged: (() -> Void)?
     var onEscapeWithoutVim: (() -> Bool)?
     // Vim이 키를 처리하는 동안 바뀌는 선택은 Vim이 직접 정한 것이다.
@@ -599,6 +663,12 @@ final class EditorView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let clip = enclosingScrollView?.contentView {
+            clip.postsFrameChangedNotifications = true
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(clipResized), name: NSView.frameDidChangeNotification, object: clip)
+            updateScrollRoom()
+        }
         NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         guard let window else { return }

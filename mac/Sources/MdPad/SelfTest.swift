@@ -167,7 +167,9 @@ final class SelfTest {
         view.vim?.enterNormal()
         let scroll = view.enclosingScrollView!
         press(kVK_ANSI_G, characters: "G", flags: .shift)
-        check("G로 문서 끝이 보임", scroll.contentView.bounds.maxY > view.frame.height - 2 && view.frame.height > 7000, "\(scroll.contentView.bounds) \(view.frame.height)")
+        // 문서 전체를 배치하면 TextKit 2가 어림한 위치가 옮겨지므로, 화면에 보이는 곳의 배치 그대로 잰다.
+        let lastLine = app.layout.lineRect(at: editor.text.length)!.offsetBy(dx: 0, dy: view.textContainerOrigin.y)
+        check("G로 문서 끝이 보임", scroll.contentView.bounds.contains(NSPoint(x: 20, y: lastLine.midY)) && view.frame.height > 7000, "\(scroll.contentView.bounds) \(lastLine)")
 
         let target = (editor.text as NSString).range(of: "줄 150").location + 2
         editor.select(target)
@@ -183,12 +185,25 @@ final class SelfTest {
             check("z\(key)", abs(top - expected) < 2 && editor.selectionStart == target, "top \(top), expected \(expected)")
         }
 
-        // NSTextView는 마지막 줄 아래로 굴리지 않으므로 문서 끝 가까이에서는 끝까지만 간다.
-        editor.select((editor.text as NSString).range(of: "줄 298").location)
-        view.vim?.syncFromEditor()
-        press(kVK_ANSI_Z, characters: "z")
-        press(kVK_ANSI_T, characters: "t")
-        check("문서 끝 가까이의 zt는 끝까지만", abs(scroll.contentView.bounds.maxY - view.frame.height) < 2, "\(scroll.contentView.bounds.maxY) vs \(view.frame.height)")
+        // 마지막 줄 아래에 빈 공간이 있어 문서 끝 가까이에서도 커서 줄이 맨 위로 온다.
+        func zt(_ at: Int, _ name: String) {
+            editor.select(at)
+            view.vim?.syncFromEditor()
+            press(kVK_ANSI_Z, characters: "z")
+            press(kVK_ANSI_T, characters: "t")
+            let line = app.layout.paragraphRect(at: at)!
+            let top = line.minY + view.textContainerOrigin.y - scroll.contentView.bounds.minY
+            check(name, abs(top) < 2, "top \(top)")
+        }
+        zt((editor.text as NSString).range(of: "줄 298").location, "문서 끝 가까이의 zt도 맨 위로")
+        zt((editor.text as NSString).range(of: "줄 299").location, "마지막 줄의 zt도 맨 위로")
+
+        // 접어서 짧아진 문서의 끝 가까운 제목에서도 맨 위로 온다.
+        app.load((0..<40).map { "## 제목 \($0)\n\n" + (0..<20).map { "본문 \($0)" }.joined(separator: "\n") }.joined(separator: "\n\n"))
+        view.vim?.enterNormal()
+        editor.folds.closeAll()
+        zt((editor.text as NSString).range(of: "## 제목 36").location, "접힌 문서 끝 가까운 제목의 zt도 맨 위로")
+        editor.folds.openAll()
     }
 
     // 짝 글자는 실제 편집기의 입력과 Backspace에서도 같다(사례는 spec/typing/pairs.json).
@@ -344,9 +359,9 @@ final class SelfTest {
         app.load("# 집중\n글")
         app.toggleZen(fullscreen: false)
         check("집중 모드는 미리보기를 치움", app.isZen && app.preview.isHidden)
-        check("글을 가운데에", view.textContainerInset.height == 32)
+        check("글을 가운데에", view.insets.height == 32 && view.textContainerOrigin.y == 32)
         app.toggleZen(fullscreen: false)
-        check("집중 모드를 나가면 미리보기가 돌아옴", !app.isZen && !app.preview.isHidden && view.textContainerInset.height == 12)
+        check("집중 모드를 나가면 미리보기가 돌아옴", !app.isZen && !app.preview.isHidden && view.insets.height == 12 && view.textContainerOrigin.y == 12)
 
         // 미리보기는 끄고 켤 수 있다. 집중 모드를 나가도 집중 모드 밖에서 고른 대로 돌아온다.
         let width = app.preview.frame.width
