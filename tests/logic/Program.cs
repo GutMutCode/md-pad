@@ -3137,6 +3137,7 @@ static class Program
         Command(" tZ", HostCommand.ToggleZenFullscreen);
         Command(" tp", HostCommand.TogglePreview);
         Command(" ts", HostCommand.TogglePreviewFollow);
+        Command(" tw", HostCommand.TogglePreviewWindow);
         Command(" qq", HostCommand.Quit);
         Command(" mp", HostCommand.TogglePreview);
 

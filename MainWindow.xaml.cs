@@ -173,9 +173,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     OpenDocument _current;
     List<DocumentTab> _tabs = [];
     readonly RecentFiles _recentFiles = new(RecentFilesFile);
-    string? _mappedFolder;
-    bool _shellLoading;
-    bool _previewReady;
     int _followedCaret = -1;
     bool _previewFollows = true;
     int _fontSize;
@@ -266,7 +263,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         {
             Editor.Focus();
             _ = Dispatcher.BeginInvoke(CheckRecovery, DispatcherPriority.ApplicationIdle);
-            await InitPreviewAsync();
+            if (_previewDetached) PlacePreview();
+            await InitPreviewAsync(DockedPane);
         };
 
         foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
@@ -278,6 +276,14 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             _previewFollows = false;
             PreviewFollowMenuItem.IsChecked = false;
         }
+
+        // 따로 띄운 미리보기 창은 이 창이 뜬 뒤에(Loaded) 띄운다.
+        if (LoadOnOff(PreviewWindowFile, missing: false))
+        {
+            _previewDetached = true;
+            PreviewWindowMenuItem.IsChecked = true;
+            ShowPreviewColumn(false);
+        }
     }
 
     bool IsDirty => _current.IsDirty;
@@ -286,6 +292,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     {
         var recoveryFailed = _documents.Items.Any(document => document.Recovery.LastError is not null);
         Title = $"{(IsDirty ? "*" : "")}{_current.Name}{(_buffer.IsNarrowed ? " [구역만 보기]" : "")}{(recoveryFailed ? " [자동 복구 저장 실패]" : "")} - {AppName}";
+        if (_previewWindow is not null) _previewWindow.Title = $"미리보기 — {_current.Name} - {AppName}";
         UpdateTabs();
     }
 
@@ -683,16 +690,21 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
     }
 
-    // 켜고 끄는 설정. 파일이 없으면 켜져 있다.
-    static bool LoadOnOff(string file)
+    // 켜고 끄는 설정. 파일이 없으면 missing이다.
+    static bool LoadOnOff(string file, bool missing = true)
     {
         try
         {
-            return File.ReadAllText(file).Trim() != "off";
+            return File.ReadAllText(file).Trim() switch
+            {
+                "on" => true,
+                "off" => false,
+                _ => missing,
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return true;
+            return missing;
         }
     }
 
@@ -709,7 +721,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (_previewFollows) PostCaret();
 
         // 페이지가 기억한 커서를 지운다. 그러지 않으면 그림을 불러올 때 그 자리로 굴러간다.
-        else if (_previewReady) Preview.CoreWebView2.PostWebMessageAsJson("null");
+        else if (ShownPane.Ready) ShownPane.Core!.PostWebMessageAsJson("null");
         _vim?.ShowMessage(_previewFollows ? "미리보기가 커서를 따라갑니다." : "미리보기가 커서를 따라가지 않습니다.");
         Editor.Focus();
     }
@@ -729,8 +741,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         PreviewMenuItem.IsChecked = shown;
         if (_isZen) return;
 
-        ShowPreviewColumn(shown);
-        if (shown) RenderPreview();
+        PlacePreview();
     }
 
     void ShowPreviewColumn(bool shown)
@@ -1094,6 +1105,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.KeySearch: OpenKeySearch(); break;
             case HostCommand.TogglePreview: TogglePreview(); break;
             case HostCommand.TogglePreviewFollow: TogglePreviewFollow(); break;
+            case HostCommand.TogglePreviewWindow: TogglePreviewWindow(); break;
             case HostCommand.Quit: Close(); break;
         }
     }
@@ -1496,6 +1508,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         PreviewColumn.Width = new GridLength(0);
         PreviewSplitter.Visibility = Visibility.Collapsed;
         Preview.Visibility = Visibility.Collapsed;
+        _previewWindow?.Hide();
         MainMenu.Visibility = Visibility.Collapsed;
         UpdateTabs();
 
@@ -1530,8 +1543,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         MainMenu.Visibility = Visibility.Visible;
 
         // 집중 모드 전에 미리보기를 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다. 집중 모드 중에 켰으면 켜고 돌아온다.
-        if (!_previewShown || PreviewColumn.Width.Value == 0) ShowPreviewColumn(_previewShown);
-        RenderPreview();
+        // 따로 띄워 두었으면 글 옆 칸은 닫고 미리보기 창을 다시 보인다.
+        if (!_previewDetached && (!_previewShown || PreviewColumn.Width.Value == 0)) ShowPreviewColumn(_previewShown);
+        PlacePreview();
         UpdateTabs();
         ApplyZenLayout();
         if (_sidebarBeforeZen) OpenSidebar();
@@ -1555,6 +1569,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     protected override void OnClosed(EventArgs e)
     {
+        ClosePreviewWindow();
         _recoveryTimer.Stop();
         foreach (var document in _documents.Items)
         {
@@ -1574,12 +1589,13 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (IsFindOpen) UpdateFindResults(jumpFromOrigin: false);
     }
 
-    async Task InitPreviewAsync()
+    // 글 옆 칸과 따로 띄운 창의 미리보기는 같은 준비를 거친다. 두 미리보기는 같은 WebView2 환경을 함께 쓴다.
+    async Task InitPreviewAsync(PreviewPane pane)
     {
         try
         {
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: DataFolder);
-            await Preview.EnsureCoreWebView2Async(environment);
+            _webEnvironment ??= CoreWebView2Environment.CreateAsync(userDataFolder: DataFolder);
+            await pane.View.EnsureCoreWebView2Async(await _webEnvironment);
         }
         catch (Exception ex)
         {
@@ -1587,10 +1603,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             return;
         }
 
-        var core = Preview.CoreWebView2;
+        var core = pane.Core!;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        core.NavigationStarting += Preview_NavigationStarting;
+        core.NavigationStarting += (_, e) => Preview_NavigationStarting(pane, e);
         core.WebMessageReceived += (_, e) =>
         {
             // 링크는 글로, 두 번 누른 자리는 객체로 온다.
@@ -1605,21 +1621,21 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         core.NavigationCompleted += (_, e) =>
         {
             if (!e.IsSuccess) return;
-            _previewReady = true;
-            RenderPreview();
+            pane.Ready = true;
+            if (pane == ShownPane) RenderPreview();
         };
 
-        MapDocFolder();
-        _shellLoading = true;
+        MapDocFolder(pane);
+        pane.ShellLoading = true;
         core.NavigateToString(PreviewShell);
     }
 
     // 미리보기 셸 말고 다른 페이지로 이동하는 것은 막고, 사용자가 누른 웹 링크는 기본 브라우저로 연다.
-    void Preview_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    static void Preview_NavigationStarting(PreviewPane pane, CoreWebView2NavigationStartingEventArgs e)
     {
-        if (_shellLoading)
+        if (pane.ShellLoading)
         {
-            _shellLoading = false;
+            pane.ShellLoading = false;
             return;
         }
         e.Cancel = true;
@@ -1638,16 +1654,21 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void MapDocFolder()
     {
-        var core = Preview.CoreWebView2;
+        foreach (var pane in Panes) MapDocFolder(pane);
+    }
+
+    void MapDocFolder(PreviewPane pane)
+    {
+        var core = pane.Core;
         var folder = _current.Path is null ? null : Path.GetDirectoryName(_current.Path);
 
         // 새 폴더의 새 문서는 저장하기 전까지 폴더가 없고, 다른 프로그램이 폴더를 지웠을 수도 있다.
         if (folder is not null && !Directory.Exists(folder)) folder = null;
-        if (core is null || folder == _mappedFolder) return;
+        if (core is null || folder == pane.MappedFolder) return;
 
-        if (_mappedFolder is not null) core.ClearVirtualHostNameToFolderMapping(DocHost);
+        if (pane.MappedFolder is not null) core.ClearVirtualHostNameToFolderMapping(DocHost);
         if (folder is not null) core.SetVirtualHostNameToFolderMapping(DocHost, folder, CoreWebView2HostResourceAccessKind.DenyCors);
-        _mappedFolder = folder;
+        pane.MappedFolder = folder;
     }
 
     void ScheduleRender()
@@ -1659,11 +1680,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     void RenderPreview()
     {
         // 꺼 둔 미리보기는 그리지 않는다. 켤 때 다시 그린다.
-        if (!_previewReady || !_previewShown) return;
+        var pane = ShownPane;
+        if (!pane.Ready || !_previewShown) return;
 
         // 미리보기 글자는 편집기보다 1 크게 둔다.
         var fontSizeStyle = $"<style>body {{ font-size: {_fontSize + 1}px; }}</style>";
-        Preview.CoreWebView2.PostWebMessageAsString(fontSizeStyle + PreviewHtml.Render(_buffer.Text));
+        pane.Core!.PostWebMessageAsString(fontSizeStyle + PreviewHtml.Render(_buffer.Text));
         PostCaret();
     }
 
@@ -1672,11 +1694,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 미리보기를 커서가 있는 자리로 스크롤한다. 커서가 움직이거나 글이 다시 그려질 때만 보내므로, 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
     void PostCaret()
     {
-        if (!_previewReady || !_previewFollows) return;
+        var pane = ShownPane;
+        if (!pane.Ready || !_previewFollows) return;
 
         _followedCaret = CaretIndex();
         var height = Editor.ActualHeight > 0 ? Math.Clamp(_buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
-        Preview.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new
+        pane.Core!.PostWebMessageAsJson(JsonSerializer.Serialize(new
         {
             line = _buffer.LinePosition(_followedCaret),
             lines = _buffer.LinePosition(_buffer.Text.Length),

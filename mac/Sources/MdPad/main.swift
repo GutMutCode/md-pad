@@ -55,6 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var previewMenuItem: NSMenuItem!
     var previewFollows = UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool ?? true
     var previewFollowMenuItem: NSMenuItem!
+    var previewDetached = UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool ?? false
+    var previewWindow: NSWindow?
+    var previewWindowMenuItem: NSMenuItem!
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
     var closeConfirmed = false
     var pendingOpen: [URL] = []
@@ -89,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
         window.center()
         window.makeKeyAndOrderFront(nil)
+        if previewDetached { setPreviewDetached(true) }
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async { [self] in checkRecovery() }
     }
@@ -144,12 +148,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
         preview.onJump = { [unowned self] line, end, before, after in
             let index = PreviewJump.caret(editor.text as String, line: line, end: end, before: before, after: after)
+            // 따로 띄운 미리보기에서 눌렀으면 글 작성 창을 앞으로 가져온다.
+            window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view)
             goTo(index)
         }
         preview.onLink = { [unowned self] in
             view.vim?.recordJump()
-            if let problem = linkProblem($0) { notice(problem) } else if !Links.isWebAddress($0) { window.makeFirstResponder(view) }
+            if let problem = linkProblem($0) {
+                notice(problem)
+            } else if !Links.isWebAddress($0) {
+                window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(view)
+            }
         }
 
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
@@ -280,11 +291,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         previewMenuItem.state = previewShown ? .on : .off
         previewFollowMenuItem = item("미리보기가 커서 따라가기", #selector(togglePreviewFollow), "", [])
         previewFollowMenuItem.state = previewFollows ? .on : .off
+        previewWindowMenuItem = item("미리보기를 따로 띄우기", #selector(togglePreviewWindow), "", [])
+        previewWindowMenuItem.state = previewDetached ? .on : .off
         add("보기", [
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             previewMenuItem,
             previewFollowMenuItem,
+            previewWindowMenuItem,
             item("Vim 모드", #selector(toggleVim), ""),
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
@@ -354,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.title = current.name + (editor.isNarrowed ? " [구역만 보기]" : "") + failed
         window.representedURL = current.path
         window.isDocumentEdited = current.isDirty
+        previewWindow?.title = "미리보기 — " + current.name
         updateTabs()
     }
 

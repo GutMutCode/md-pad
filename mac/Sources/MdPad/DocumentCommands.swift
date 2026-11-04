@@ -266,6 +266,12 @@ extension AppDelegate {
 
     // 창을 닫을 때 저장하지 않은 문서를 지금 문서부터 하나씩 묻는다. 하나라도 취소하면 창을 닫지 않고, 그때까지 고친 글도 모두 남는다.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // 따로 띄운 미리보기 창을 닫으면 글 옆에 다시 붙인다. 미리보기를 끄는 것은 미리보기 켜고 끄기다.
+        if sender === previewWindow {
+            togglePreviewWindow()
+            return false
+        }
+
         let order = [current!] + documents.items.filter { $0 !== current }
         for document in order where !confirmDiscard(document) { return false }
         closeConfirmed = true

@@ -87,6 +87,7 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Executed="ToggleZen_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreview}" Executed="TogglePreview_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreviewFollow}" Executed="TogglePreviewFollow_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreviewWindow}" Executed="TogglePreviewWindow_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Documents}" Executed="Documents_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.NextDocument}" Executed="NextDocument_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Executed="PreviousDocument_Executed" />
@@ -197,6 +198,7 @@
                 <MenuItem Header="파일 사이드바(_E)" Command="{x:Static local:OutlineCommands.ToggleSidebar}" InputGestureText="Ctrl+Shift+E" />
                 <MenuItem x:Name="PreviewMenuItem" Header="미리보기(_P)" IsCheckable="True" IsChecked="True" Command="{x:Static local:OutlineCommands.TogglePreview}" InputGestureText="Ctrl+Shift+V" />
                 <MenuItem x:Name="PreviewFollowMenuItem" Header="미리보기가 커서 따라가기(_C)" IsCheckable="True" IsChecked="True" Command="{x:Static local:OutlineCommands.TogglePreviewFollow}" />
+                <MenuItem x:Name="PreviewWindowMenuItem" Header="미리보기를 따로 띄우기(_W)" IsCheckable="True" Command="{x:Static local:OutlineCommands.TogglePreviewWindow}" />
                 <MenuItem Header="집중 모드(_Z)" Command="{x:Static local:OutlineCommands.ToggleZen}" InputGestureText="F11" />
             </MenuItem>
             <MenuItem Header="찾기(_S)">

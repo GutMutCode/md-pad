@@ -543,6 +543,9 @@ public partial class MainWindow
         var jump = message.RootElement;
         var index = PreviewJump.Caret(_buffer.Text, jump.GetProperty("line").GetInt32(), jump.GetProperty("end").GetInt32(),
             jump.GetProperty("before").GetString() ?? "", jump.GetProperty("after").GetString() ?? "");
+
+        // 따로 띄운 미리보기에서 눌렀으면 글 작성 창을 앞으로 가져온다.
+        Activate();
         Editor.Focus();
         GoTo(index);
     }
@@ -551,6 +554,10 @@ public partial class MainWindow
     {
         _vim?.RecordJump();
         if (FollowLink(target) is { } problem) ShowNotice(problem);
-        else if (!MarkdownLinks.IsWebAddress(target)) Editor.Focus();
+        else if (!MarkdownLinks.IsWebAddress(target))
+        {
+            Activate();
+            Editor.Focus();
+        }
     }
 }

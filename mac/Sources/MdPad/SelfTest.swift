@@ -84,12 +84,14 @@ final class SelfTest {
         // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
         if !app.previewShown { app.setPreviewShown(true) }
         if !app.previewFollows { app.togglePreviewFollow() }
+        if app.previewDetached { app.setPreviewDetached(false) }
         hiding()
         narrowing()
         composition()
         normalKeysInHangul()
         undo()
         preview()
+        detachedPreview()
         format()
         pairs()
         screenLines()
@@ -682,6 +684,60 @@ final class SelfTest {
         check("편집기로 돌아옴", window.firstResponder === view)
         check("목록 항목의 글자로", doubleClick("li:last-child", 0) == text.range(of: "둘").location, "\(editor.selectionStart)")
         check("제목의 글자로", doubleClick("h1", 1) == text.range(of: "목").location, "\(editor.selectionStart)")
+    }
+
+    // 미리보기를 따로 띄워도 그리기, 커서 따라가기, 두 번 눌러 옮기기가 그대로다. 창을 닫으면 글 옆에 다시 붙는다.
+    func detachedPreview() {
+        let lines = (0..<200).map { "줄 \($0)" }.joined(separator: "\n\n")
+        app.load(lines)
+        check("옆 칸에서 그려짐", waitFor("document.querySelectorAll('p').length === 200"))
+        let dockedWidth = app.preview.frame.width
+
+        app.togglePreviewWindow()
+        guard let holder = app.previewWindow else {
+            check("미리보기 창이 생김", false)
+            return
+        }
+        check("미리보기를 따로 띄움", app.previewDetached && app.preview.window === holder && holder.isVisible && !app.mainSplit.arrangedSubviews.contains(app.preview) && app.previewWindowMenuItem.state == .on)
+        check("따로 띄운 것을 기억", UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool == true)
+        check("글 작성 창으로 돌아옴", window.firstResponder === view)
+        check("미리보기 창 제목은 문서 이름", holder.title == "미리보기 — " + app.current.name, holder.title)
+
+        app.load("# 따로\n\n앞 **굵은 글** 뒤\n\n" + lines)
+        check("따로 띄운 창에서도 그려짐", waitFor("document.querySelector('h1')?.textContent === '따로'"))
+        editor.select((editor.text as NSString).range(of: "줄 150").location)
+        check("따로 띄운 창도 커서를 따라감", waitFor("scrollY > 1000"), "\(js("scrollY") ?? "nil")")
+
+        holder.makeFirstResponder(app.preview.web)
+        _ = js("""
+            (() => {
+              const node = document.querySelector('strong').firstChild;
+              node.parentElement.scrollIntoView();
+              const range = document.createRange();
+              range.setStart(node, 3);
+              range.setEnd(node, 4);
+              const box = range.getBoundingClientRect();
+              node.parentElement.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: box.left + 1, clientY: box.top + box.height / 2 }));
+              return true;
+            })()
+            """)
+        for _ in 0..<40 where editor.selectionStart != (editor.text as NSString).range(of: "글**").location { settle() }
+        check("따로 띄운 창에서 두 번 누르면 글자로", editor.selectionStart == (editor.text as NSString).range(of: "글**").location && window.firstResponder === view, "\(editor.selectionStart)")
+
+        app.togglePreview()
+        check("미리보기를 끄면 창을 숨김", !holder.isVisible && app.previewDetached)
+        app.togglePreview()
+        check("다시 켜면 창이 보임", holder.isVisible)
+        app.toggleZen(fullscreen: false)
+        check("집중 모드는 미리보기 창도 숨김", !holder.isVisible)
+        app.toggleZen(fullscreen: false)
+        check("집중 모드를 나가면 미리보기 창이 다시 보임", holder.isVisible && app.preview.window === holder)
+
+        holder.performClose(nil)
+        check("미리보기 창을 닫으면 글 옆에 붙음", !app.previewDetached && !holder.isVisible && app.mainSplit.arrangedSubviews.contains(app.preview) && !app.preview.isHidden && app.previewWindowMenuItem.state == .off)
+        check("앞서 쓰던 폭으로 붙음", abs(app.preview.frame.width - dockedWidth) < 2, "\(dockedWidth) → \(app.preview.frame.width)")
+        app.load("# 다시 옆")
+        check("붙인 뒤에도 그려짐", waitFor("document.querySelector('h1')?.textContent === '다시 옆'"))
     }
 
     func hiding() {

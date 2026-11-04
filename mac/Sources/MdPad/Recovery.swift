@@ -118,9 +118,10 @@ extension AppDelegate {
     func setPreviewShown(_ shown: Bool) {
         previewShown = shown
         previewMenuItem.state = shown ? .on : .off
-        if !isZen { showPreviewPane(shown) }
+        placePreview()
     }
 
+    // 글 옆 칸의 미리보기를 보이고 숨긴다. 따로 띄운 미리보기는 placePreview가 맡는다.
     func showPreviewPane(_ shown: Bool) {
         if shown != preview.isHidden { return }
         if !shown { previewWidthBeforeHiding = preview.frame.width }
@@ -159,7 +160,7 @@ extension AppDelegate {
         zenFullscreen = fullscreen && !window.styleMask.contains(.fullScreen)
         sidebarBeforeZen = isSidebarOpen
         if isSidebarOpen { closeSidebar() }
-        showPreviewPane(false)
+        placePreview()
         if zenFullscreen { window.toggleFullScreen(nil) }
         applyZenLayout()
         window.makeFirstResponder(view)
@@ -169,8 +170,8 @@ extension AppDelegate {
         isZen = false
         if zenFullscreen && window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         zenFullscreen = false
-        // 집중 모드 전에 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다.
-        showPreviewPane(previewShown)
+        // 집중 모드 전에 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다. 따로 띄운 미리보기 창도 다시 보인다.
+        placePreview()
         applyZenLayout()
         if sidebarBeforeZen { openSidebar() }
     }
@@ -184,6 +185,6 @@ extension AppDelegate {
     }
 
     func windowDidResize(_ notification: Notification) {
-        if isZen { applyZenLayout() }
+        if isZen && (notification.object as? NSWindow) === window { applyZenLayout() }
     }
 }
