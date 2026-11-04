@@ -1,0 +1,30 @@
+{
+  "id": "tokyonight-night",
+  "name": "Tokyo Night",
+  "appearance": "dark",
+  "colors": {
+    "background": "#1a1b26",
+    "foreground": "#c0caf5",
+    "muted": "#565f89",
+    "border": "#3b4261",
+    "panel": "#16161e",
+    "selection": "#283457",
+    "cursor": "#c0caf5",
+    "search": "#3d59a1cc",
+    "searchCurrent": "#ff9e6499",
+    "heading1": "#7aa2f7",
+    "heading2": "#e0af68",
+    "heading3": "#9ece6a",
+    "heading4": "#1abc9c",
+    "heading5": "#bb9af7",
+    "heading6": "#9d7cd8",
+    "strong": "#ff9e64",
+    "emphasis": "#bb9af7",
+    "code": "#9ece6a",
+    "codeBackground": "#292e42",
+    "link": "#1abc9c",
+    "url": "#565f89",
+    "marker": "#2ac3de",
+    "quote": "#a9b1d6"
+  }
+}

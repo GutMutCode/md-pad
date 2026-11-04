@@ -1,0 +1,30 @@
+{
+  "id": "catppuccin-macchiato",
+  "name": "Catppuccin Macchiato",
+  "appearance": "dark",
+  "colors": {
+    "background": "#24273a",
+    "foreground": "#cad3f5",
+    "muted": "#8087a2",
+    "border": "#363a4f",
+    "panel": "#1e2030",
+    "selection": "#494d64",
+    "cursor": "#f4dbd6",
+    "search": "#eed49f55",
+    "searchCurrent": "#f5a97f99",
+    "heading1": "#ed8796",
+    "heading2": "#f5a97f",
+    "heading3": "#eed49f",
+    "heading4": "#a6da95",
+    "heading5": "#7dc4e4",
+    "heading6": "#b7bdf8",
+    "strong": "#ee99a0",
+    "emphasis": "#f5bde6",
+    "code": "#a6da95",
+    "codeBackground": "#363a4f",
+    "link": "#8aadf4",
+    "url": "#8087a2",
+    "marker": "#8bd5ca",
+    "quote": "#a5adcb"
+  }
+}

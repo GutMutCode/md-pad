@@ -214,6 +214,7 @@ static class KeyGuide
         new("미리보기 켜고 끄기", "Ctrl+Shift+V", "Space t p|Space m p","렌더링 프리뷰 오른쪽 화면 preview", OutlineCommands.TogglePreview),
         new("미리보기가 커서 따라가기 켜고 끄기", Vim: "Space t s", Words: "미리보기 스크롤 동기화 따라가기 preview sync scroll follow", Command: OutlineCommands.TogglePreviewFollow),
         new("미리보기를 따로 띄우기·글 옆에 붙이기", Vim: "Space t w", Words: "미리보기 창 분리 모니터 preview window detach", Command: OutlineCommands.TogglePreviewWindow),
+        new("테마 고르기", Vim: "Space t c", Words: "색 컬러 colorscheme theme tokyonight catppuccin 다크 어두운 밝은 dark light", Command: OutlineCommands.PickTheme),
         new("Vim 모드 켜고 끄기", Words: "빔 vi vim", Command: OutlineCommands.ToggleVim),
         new("단축키 찾기", "F1|Ctrl+Shift+P", "Space ?|Space :|:help|:h", "도움말 명령 키 목록 help command palette", OutlineCommands.KeySearch),
 

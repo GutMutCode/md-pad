@@ -85,6 +85,7 @@ final class SelfTest {
         if !app.previewShown { app.setPreviewShown(true) }
         if !app.previewFollows { app.togglePreviewFollow() }
         if app.previewDetached { app.setPreviewDetached(false) }
+        if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
         hiding()
         narrowing()
         composition()
@@ -93,6 +94,7 @@ final class SelfTest {
         preview()
         detachedPreview()
         sessionRestore()
+        themes()
         format()
         pairs()
         screenLines()
@@ -779,6 +781,79 @@ final class SelfTest {
         app.toggleZen(fullscreen: false)
         check("집중 모드를 나가면 사이드바가 열려 있음", app.isSidebarOpen)
         app.closeSidebar()
+    }
+
+    // 테마를 고르면 편집기, 화면 둘레, 미리보기가 테마 색이 되고 편집기의 마크다운에 색을 칠한다.
+    func themes() {
+        check("테마를 읽음", app.themes.count >= 9 && app.themes.first?.id == Theme.defaultID, "\(app.themes.map(\.id))")
+        app.load("# 제목\n\n본문 **굵게** 와 `코드`\n\n- [링크](a.md)\n")
+        app.setTheme("tokyonight-night")
+        let night = app.themes.first { $0.id == "tokyonight-night" }!
+        func same(_ color: Any?, _ key: String) -> Bool {
+            guard let a = (color as? NSColor)?.usingColorSpace(.sRGB), let b = NSColor(night, key)?.usingColorSpace(.sRGB) else { return false }
+            return abs(a.redComponent - b.redComponent) < 0.01 && abs(a.greenComponent - b.greenComponent) < 0.01 && abs(a.blueComponent - b.blueComponent) < 0.01
+        }
+        func painted(_ at: Int) -> Any? { app.layout.temporaryAttribute(.foregroundColor, atCharacterIndex: at, effectiveRange: nil) }
+        let text = { self.editor.text as NSString }
+        check("편집기 배경과 글자", same(view.backgroundColor, "background") && same(view.typingAttributes[.foregroundColor], "foreground"))
+        check("어두운 테마는 어두운 화면", NSApp.appearance?.name == .darkAqua)
+        check("제목에 색", same(painted(0), "heading1"))
+        check("굵게와 인라인 코드에 색", same(painted(text().range(of: "**굵게**").location), "strong") && same(painted(text().range(of: "`코드`").location), "code"))
+        check("링크와 목록 기호에 색", same(painted(text().range(of: "[링크]").location), "link") && same(painted(text().range(of: "- [").location), "marker"))
+        check("미리보기도 테마 색", waitFor("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#1a1b26'"))
+        app.load("# 제목\n\n본문 **굵게** 와 `코드`\n\n- [링크](a.md)\n")
+        check("테마를 고른 뒤 연 글도 테마 글자색", same(view.textStorage?.attribute(.foregroundColor, at: 3, effectiveRange: nil), "foreground") && same(painted(0), "heading1"))
+        editor.replace(0, 0, "## 둘\n")
+        check("글을 고치면 다시 칠함", same(painted(0), "heading2") && same(painted(text().range(of: "# 제목").location), "heading1"))
+
+        // 고르는 동안 바로 바뀌고, 고르지 않고 닫으면 돌아온다. 고르면 기억한다.
+        app.pickTheme()
+        app.picker.move(1)
+        check("고르는 동안 바로 바뀜", app.themeID != "tokyonight-night" && app.theme?.id == app.themeID, app.themeID)
+        app.picker.close()
+        check("고르지 않고 닫으면 돌아옴", waitUntil { app.themeID == "tokyonight-night" } && UserDefaults.standard.string(forKey: AppDelegate.themeKey) == "tokyonight-night")
+        app.pickTheme()
+        app.picker.move(2)
+        let picked = app.themeID
+        app.picker.acceptSelected()
+        settle()
+        check("고른 테마를 기억", app.themeID == picked && picked != "tokyonight-night" && UserDefaults.standard.string(forKey: AppDelegate.themeKey) == picked, picked)
+
+        app.setTheme(Theme.systemID)
+        check("시스템 따라가기는 Latte나 Mocha", [Theme.systemLight, Theme.systemDark].contains(app.theme?.id ?? "") && NSApp.appearance == nil, app.theme?.id ?? "")
+        check("메뉴의 고른 테마에 체크 표시", app.themeMenu.items.first { $0.representedObject as? String == Theme.systemID }?.state == .on)
+
+        // 테마마다 화면을 그림으로 남긴다. 미리보기는 따로 그려지므로 따로 찍고, 붙일 자리를 함께 적는다.
+        if let folder = ProcessInfo.processInfo.environment["MDPAD_SNAPSHOT_DIR"] {
+            if app.isSidebarOpen { app.closeSidebar() }
+            window.setFrame(NSRect(x: 0, y: 0, width: 1100, height: 680), display: true)
+            app.mainSplit.setPosition(540, ofDividerAt: 1)
+            app.load("# 테마 미리보기\n\n## 둘째 제목\n\n본문에 **굵은 글**, *기울인 글*, `인라인 코드`, [링크](https://example.com)가 있습니다.\n\n- [ ] 할 일\n- [x] 끝낸 일\n  1. 번호 목록\n\n> 인용한 글\n\n### 셋째 제목\n\n```swift\nlet answer = 42\n```\n")
+            for theme in app.themes {
+                app.setTheme(theme.id)
+                editor.select(0)
+                view.enclosingScrollView?.contentView.scroll(to: .zero)
+                _ = waitFor("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '\(theme.colors["background"]!)' && document.querySelector('h3') !== null")
+                settle()
+                let content = window.contentView!
+                if let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                    content.cacheDisplay(in: content.bounds, to: image)
+                    try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("theme-\(theme.id).png"))
+                }
+                var done = false
+                app.preview.web.takeSnapshot(with: nil) { image, _ in
+                    if let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("theme-\(theme.id)-preview.png"))
+                    }
+                    done = true
+                }
+                _ = waitUntil { done }
+                let frame = app.preview.convert(app.preview.bounds, to: content)
+                let place = "\(Int(frame.minX)) \(Int(content.bounds.height - frame.maxY)) \(Int(frame.width)) \(Int(frame.height))"
+                try? place.write(to: URL(fileURLWithPath: folder).appendingPathComponent("theme-\(theme.id).place"), atomically: true, encoding: .utf8)
+            }
+        }
+        app.setTheme(Theme.defaultID)
     }
 
     func hiding() {

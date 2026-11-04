@@ -63,8 +63,9 @@ static class TextSearch
 // 찾은 글자를 편집기 배경에 표시한다. 보이는 줄만 계산한다.
 sealed class SearchHighlighter : IBackgroundRenderer
 {
-    static readonly Brush MatchBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD5, 0x4F)));
-    static readonly Brush CurrentBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0xFF, 0x9F, 0x1C)));
+    // 색 테마가 바꾼다.
+    public Brush MatchBrush { get; set; } = Freeze(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD5, 0x4F)));
+    public Brush CurrentBrush { get; set; } = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0xFF, 0x9F, 0x1C)));
 
     public string? Query { get; set; }
 

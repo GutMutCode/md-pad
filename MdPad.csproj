@@ -12,6 +12,11 @@
     <ApplicationIcon>assets\MdPad.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- 색 테마는 macOS 앱과 함께 쓰는 spec/themes를 실행 파일에 넣는다(Theme.LoadEmbedded). -->
+  <ItemGroup>
+    <EmbeddedResource Include="spec\themes\*.json" LogicalName="themes/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="Markdig" Version="1.5.1" />

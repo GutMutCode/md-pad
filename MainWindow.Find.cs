@@ -210,6 +210,10 @@ public partial class MainWindow
         _pickerAccept = null;
         _pickerSearch = null;
         PickerPanel.Visibility = Visibility.Collapsed;
+        var closed = _pickerClosed;
+        _pickerSelect = null;
+        _pickerClosed = null;
+        closed?.Invoke();
     }
 
     void ClosePicker()
@@ -247,6 +251,7 @@ public partial class MainWindow
     {
         PickerList.SelectedIndex = _picker.Selected;
         if (PickerList.SelectedItem is { } selected) PickerList.ScrollIntoView(selected);
+        _pickerSelect?.Invoke(_picker.SelectedItem);
     }
 
     void PickerInput_TextChanged(object sender, TextChangedEventArgs e)

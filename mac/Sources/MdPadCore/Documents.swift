@@ -142,6 +142,7 @@ public enum HostCommand {
     case togglePreview
     case togglePreviewFollow
     case togglePreviewWindow
+    case pickTheme
     case quit
 }
 

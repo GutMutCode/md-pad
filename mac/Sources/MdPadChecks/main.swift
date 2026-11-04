@@ -166,6 +166,16 @@ func encoded(_ value: Any?) -> String {
     return String(data: data, encoding: .utf8)!
 }
 
+// 편집기의 색 칠하기. "종류:칠한 글"을 칠하는 차례대로 비교한다.
+func runHighlight(_ file: URL) throws {
+    let items = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
+    for item in items {
+        let text = item["text"] as! String as NSString
+        let actual = MarkdownHighlight.spans(text).map { "\($0.kind.rawValue):\(text.substring(with: $0.range))" }
+        check("색 칠하기: \(item["name"] as! String)", actual.joined(separator: " | "), (item["expected"] as! [String]).joined(separator: " | "))
+    }
+}
+
 func runFunctions(_ file: URL) throws {
     let items = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [[String: Any]]
     for item in items {
@@ -337,5 +347,7 @@ runSidebarChecks()
 recovery()
 runKeyGuideChecks()
 try sessionChecks()
+for file in try jsonFiles("highlight") { try runHighlight(file) }
+themeChecks(spec.appendingPathComponent("themes"))
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -1,0 +1,30 @@
+{
+  "id": "default",
+  "name": "기본",
+  "appearance": "light",
+  "colors": {
+    "background": "#ffffff",
+    "foreground": "#1f2328",
+    "muted": "#59636e",
+    "border": "#d1d9e0",
+    "panel": "#f6f8fa",
+    "selection": "#b6d6fd",
+    "cursor": "#1f2328",
+    "search": "#fae17d99",
+    "searchCurrent": "#f6a23ab3",
+    "heading1": "#0550ae",
+    "heading2": "#0550ae",
+    "heading3": "#0550ae",
+    "heading4": "#0550ae",
+    "heading5": "#0550ae",
+    "heading6": "#0550ae",
+    "strong": "#1f2328",
+    "emphasis": "#1f2328",
+    "code": "#0a3069",
+    "codeBackground": "#f6f8fa",
+    "link": "#0969da",
+    "url": "#59636e",
+    "marker": "#953800",
+    "quote": "#59636e"
+  }
+}

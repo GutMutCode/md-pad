@@ -58,6 +58,7 @@ enum HostCommand
     TogglePreview,
     TogglePreviewFollow,
     TogglePreviewWindow,
+    PickTheme,
     Quit,
 }
 
@@ -1053,6 +1054,7 @@ sealed partial class VimMode
                 else if (c == 'p') _host.Run(HostCommand.TogglePreview);
                 else if (c == 's') _host.Run(HostCommand.TogglePreviewFollow);
                 else if (c == 'w') _host.Run(HostCommand.TogglePreviewWindow);
+                else if (c == 'c') _host.Run(HostCommand.PickTheme);
                 else Message = $"없는 명령입니다: SPC t {c}";
                 break;
             case InterfacePrefix:

@@ -5,8 +5,29 @@
         xmlns:ae="http://icsharpcode.net/sharpdevelop/avalonedit"
         xmlns:local="clr-namespace:MdPad"
         Title="MdPad" Width="1100" Height="720" MinWidth="680" MinHeight="400"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource ForegroundBrush}">
     <Window.Resources>
+        <!-- 색 테마가 바꿔 끼우는 색(MainWindow.Theme.cs). 처음 값은 기본 테마다. -->
+        <SolidColorBrush x:Key="BackgroundBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="ForegroundBrush" Color="#1F2328" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#59636E" />
+        <SolidColorBrush x:Key="LineBrush" Color="#D1D9E0" />
+        <SolidColorBrush x:Key="HoverBrush" Color="#E1E4E8" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#F6F8FA" />
+        <SolidColorBrush x:Key="SelectionBrush" Color="#DCEBFF" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#0B5394" />
+        <SolidColorBrush x:Key="CursorBrush" Color="#66000000" />
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        </Style>
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+        </Style>
         <!-- 탭을 눌러도 포커스가 편집기에 남도록 포커스를 받지 않는다. -->
         <Style x:Key="TabButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
@@ -19,7 +40,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="Background" Value="#E1E4E8" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -29,7 +50,7 @@
         <DataTemplate x:Key="PickerRow">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" MaxWidth="240" Margin="12,0,0,0" Text="{Binding Detail}"
-                           FontSize="11" Foreground="#6E7781" TextTrimming="CharacterEllipsis" />
+                           FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </DataTemplate>
@@ -42,7 +63,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
                 <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding Detail}" TextWrapping="Wrap"
-                           FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12" Foreground="#0B5394" />
+                           FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -88,6 +109,7 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreview}" Executed="TogglePreview_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreviewFollow}" Executed="TogglePreviewFollow_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreviewWindow}" Executed="TogglePreviewWindow_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.PickTheme}" Executed="PickTheme_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Documents}" Executed="Documents_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.NextDocument}" Executed="NextDocument_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Executed="PreviousDocument_Executed" />
@@ -199,6 +221,8 @@
                 <MenuItem x:Name="PreviewMenuItem" Header="미리보기(_P)" IsCheckable="True" IsChecked="True" Command="{x:Static local:OutlineCommands.TogglePreview}" InputGestureText="Ctrl+Shift+V" />
                 <MenuItem x:Name="PreviewFollowMenuItem" Header="미리보기가 커서 따라가기(_C)" IsCheckable="True" IsChecked="True" Command="{x:Static local:OutlineCommands.TogglePreviewFollow}" />
                 <MenuItem x:Name="PreviewWindowMenuItem" Header="미리보기를 따로 띄우기(_W)" IsCheckable="True" Command="{x:Static local:OutlineCommands.TogglePreviewWindow}" />
+                <MenuItem x:Name="ThemeMenu" Header="테마(_T)" />
+                <MenuItem Header="테마 고르기(_O)..." Command="{x:Static local:OutlineCommands.PickTheme}" />
                 <MenuItem Header="집중 모드(_Z)" Command="{x:Static local:OutlineCommands.ToggleZen}" InputGestureText="F11" />
             </MenuItem>
             <MenuItem Header="찾기(_S)">
@@ -220,7 +244,7 @@
                 <MenuItem Header="단축키 찾기(_K)..." Command="{x:Static local:OutlineCommands.KeySearch}" InputGestureText="F1" />
             </MenuItem>
         </Menu>
-        <ItemsControl x:Name="DocTabs" DockPanel.Dock="Top" Background="#F0F2F4" Focusable="False" Visibility="Collapsed"
+        <ItemsControl x:Name="DocTabs" DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}" Focusable="False" Visibility="Collapsed"
                       FontFamily="Segoe UI, Malgun Gothic" FontSize="12">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -237,13 +261,13 @@
                     </Border>
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                            <Setter TargetName="Tab" Property="Background" Value="White" />
+                            <Setter TargetName="Tab" Property="Background" Value="{DynamicResource BackgroundBrush}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <DockPanel x:Name="VimBar" DockPanel.Dock="Bottom" Background="#F0F2F4" Visibility="Collapsed">
+        <DockPanel x:Name="VimBar" DockPanel.Dock="Bottom" Background="{DynamicResource PanelBrush}" Visibility="Collapsed">
             <TextBlock x:Name="VimPrompt" DockPanel.Dock="Left" Margin="12,3,0,3" FontFamily="{x:Static local:MainWindow.WritingFont}" Visibility="Collapsed" />
             <TextBox x:Name="VimCommand" Margin="0,3,12,3" BorderThickness="0" Background="Transparent"
                      FontFamily="{x:Static local:MainWindow.WritingFont}" Visibility="Collapsed"
@@ -257,7 +281,7 @@
                 <ColumnDefinition x:Name="SidebarSplitterColumn" Width="0" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <DockPanel x:Name="SidebarPanel" Grid.Column="0" Background="#F6F7F9" Visibility="Collapsed"
+            <DockPanel x:Name="SidebarPanel" Grid.Column="0" Background="{DynamicResource PanelBrush}" Visibility="Collapsed"
                        TextElement.FontFamily="{x:Static local:MainWindow.WritingFont}">
                 <StackPanel DockPanel.Dock="Bottom">
                     <TextBlock x:Name="SidebarStatus" Margin="8,4" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed" />
@@ -278,7 +302,7 @@
                             <local:SidebarRowPanel Depth="{Binding Depth}"
                                                    Selected="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
                                                    ToolTip="{Binding FullPath}">
-                                <TextBlock Text="…" Foreground="#8C959F" />
+                                <TextBlock Text="…" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Text="{Binding Arrow}" Width="14" />
                                 <TextBlock x:Name="ItemName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                             </local:SidebarRowPanel>
@@ -305,7 +329,7 @@
                 </ListBox>
             </DockPanel>
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                          ResizeBehavior="PreviousAndNext" Background="#E1E4E8" />
+                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource LineBrush}" />
             <Grid Grid.Column="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="EditorColumn" Width="*" MinWidth="200" />
@@ -330,16 +354,16 @@
                 </ae:TextEditor.ContextMenu>
             </ae:TextEditor>
             <Border x:Name="VimCursor" Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top"
-                    IsHitTestVisible="False" Background="#66000000" Visibility="Collapsed" />
+                    IsHitTestVisible="False" Background="{DynamicResource CursorBrush}" Visibility="Collapsed" />
             <!-- WPF는 WebView2 위에 그릴 수 없으므로 찾기 막대와 찾기 창은 편집기 칸 안에 둔다. -->
             <Border x:Name="FindPanel" Grid.Column="0" Width="300" Margin="0,8,20,0" Padding="8,6"
                     HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Background="White" BorderBrush="#C8CDD3" BorderThickness="1" CornerRadius="4"
+                    Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
                     KeyboardNavigation.TabNavigation="Cycle" Visibility="Collapsed">
                 <StackPanel>
                     <DockPanel>
                         <TextBlock x:Name="FindCount" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"
-                                   FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="#59636E" />
+                                   FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                         <TextBox x:Name="FindInput" Padding="2" FontFamily="Segoe UI, Malgun Gothic"
                                  TextChanged="FindInput_TextChanged"
                                  PreviewKeyDown="FindInput_PreviewKeyDown" />
@@ -355,11 +379,11 @@
                 </StackPanel>
             </Border>
             <Border x:Name="PickerPanel" Grid.Column="0" MaxWidth="720" Margin="20,12" VerticalAlignment="Top"
-                    Background="White" BorderBrush="#C8CDD3" BorderThickness="1" CornerRadius="6" Visibility="Collapsed">
+                    Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Visibility="Collapsed">
                 <DockPanel Margin="8">
                     <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
-                        <TextBlock x:Name="PickerCount" DockPanel.Dock="Right" Margin="8,0,0,0" FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="#59636E" />
-                        <TextBlock x:Name="PickerTitle" FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="#59636E" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="PickerCount" DockPanel.Dock="Right" Margin="8,0,0,0" FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock x:Name="PickerTitle" FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <TextBox x:Name="PickerInput" DockPanel.Dock="Top" Padding="4,3" FontFamily="Segoe UI, Malgun Gothic" FontSize="14"
                              TextChanged="PickerInput_TextChanged"
@@ -381,10 +405,10 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Row" Property="Background" Value="#F0F2F4" />
+                                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="Row" Property="Background" Value="#DCEBFF" />
+                                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectionBrush}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -397,11 +421,11 @@
             </Border>
             <!-- Vim 키를 누르다 멈추면 이어서 누를 수 있는 키를 보여 준다. -->
             <Border x:Name="KeyHintPanel" Grid.Column="0" Margin="12,8" Padding="10,6" VerticalAlignment="Bottom"
-                    Background="White" BorderBrush="#C8CDD3" BorderThickness="1" CornerRadius="6"
+                    Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
                     IsHitTestVisible="False" Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock x:Name="KeyHintTitle" Margin="0,0,0,4" TextWrapping="Wrap"
-                               FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="#59636E" />
+                               FontFamily="Segoe UI, Malgun Gothic" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                     <ItemsControl x:Name="KeyHintList" Focusable="False" FontFamily="Segoe UI, Malgun Gothic" FontSize="13">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -412,7 +436,7 @@
                             <DataTemplate>
                                 <DockPanel Width="230" Margin="0,1,10,1">
                                     <TextBlock DockPanel.Dock="Left" MinWidth="28" Margin="0,0,8,0" Text="{Binding Keys}"
-                                               FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12" Foreground="#0B5394" />
+                                               FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12" Foreground="{DynamicResource AccentBrush}" />
                                     <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </DataTemplate>
@@ -421,7 +445,7 @@
                 </StackPanel>
             </Border>
             <GridSplitter x:Name="PreviewSplitter" Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                          ResizeBehavior="PreviousAndNext" Background="#E1E4E8" />
+                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource LineBrush}" />
             <wv2:WebView2 x:Name="Preview" Grid.Column="2" />
             </Grid>
         </Grid>

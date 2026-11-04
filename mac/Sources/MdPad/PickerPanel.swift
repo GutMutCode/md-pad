@@ -16,6 +16,8 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
     var searchTimer: Timer?
     var returnTo: NSResponder?
     var onClose: (() -> Void)?
+    // 고른 줄이 바뀔 때. 테마처럼 고르는 동안 바로 보여 주는 목록이 쓴다. 닫으면 둘 다 지운다.
+    var onSelect: ((PickerItem?) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -121,7 +123,10 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
         accept = nil
         search = nil
         isHidden = true
-        onClose?()
+        let closed = onClose
+        onClose = nil
+        onSelect = nil
+        closed?()
     }
 
     func close() {
@@ -154,6 +159,7 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
         guard !model.results.isEmpty else { return }
         table.selectRowIndexes(IndexSet(integer: model.selected), byExtendingSelection: false)
         table.scrollRowToVisible(model.selected)
+        onSelect?(model.selectedItem)
     }
 
     func select(_ index: Int) {

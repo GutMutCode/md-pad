@@ -24,6 +24,8 @@
     <Compile Include="..\..\PreviewHtml.cs" Link="PreviewHtml.cs" />
     <Compile Include="..\..\RecoveryStore.cs" Link="RecoveryStore.cs" />
     <Compile Include="..\..\Session.cs" Link="Session.cs" />
+    <Compile Include="..\..\Theme.cs" Link="Theme.cs" />
+    <Compile Include="..\..\MarkdownHighlight.cs" Link="MarkdownHighlight.cs" />
     <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
     <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />
   </ItemGroup>

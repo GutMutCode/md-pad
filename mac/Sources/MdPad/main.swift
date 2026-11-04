@@ -60,6 +60,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var previewWindowMenuItem: NSMenuItem!
     // 마지막으로 저장한 작업 상태(SessionRestore).
     var savedSession: Session?
+    // 색 테마(ThemeCommands).
+    var themes: [Theme] = []
+    var themeID = UserDefaults.standard.string(forKey: AppDelegate.themeKey) ?? Theme.defaultID
+    var theme: Theme?
+    let themeMenu = NSMenu(title: "테마")
+    var appearanceObservation: NSKeyValueObservation?
     var sessionTimer: Timer?
     var restoringSession = false
     // 사용자가 창 닫기를 확인했는가. 확인 없이 꺼지면 다음 실행 때 복구할 수 있게 복사본을 남긴다.
@@ -73,6 +79,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildWindow()
         buildMenu()
+        themes = Theme.loadAll(AppDelegate.themeFolder)
+        buildThemeMenu()
+        applyTheme()
+        // 시스템 따라가기 중에 macOS의 밝음·어두움이 바뀌면 따라 바꾼다.
+        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [unowned self] _, _ in
+            DispatchQueue.main.async { [self] in
+                if themeID == Theme.systemID && resolveTheme()?.id != theme?.id { applyTheme() }
+            }
+        }
 
         // 찾기 창의 Ctrl+J, Ctrl+K는 입력칸의 편집 명령보다 먼저 받는다. : 명령 줄의 글자는 입력기보다 먼저 받는다.
         // 찾기 창 밖으로 포커스가 가면 찾기 창을 닫는다. 다른 프로그램으로 갔다 오는 것은 창 안의 포커스가 그대로라 닫지 않는다.
@@ -270,6 +285,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             made.keyEquivalentModifierMask = flags
             return made
         }
+        func submenu(_ title: String, _ menu: NSMenu) -> NSMenuItem {
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = menu
+            return holder
+        }
 
         add("MdPad", [item("MdPad 종료", #selector(NSApplication.terminate(_:)), "q")])
         add("파일", [
@@ -309,6 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             previewMenuItem,
             previewFollowMenuItem,
             previewWindowMenuItem,
+            submenu("테마", themeMenu),
+            item("테마 고르기…", #selector(pickTheme), ""),
             item("Vim 모드", #selector(toggleVim), ""),
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
@@ -392,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         scheduleRecoveryCopy()
         scheduleRender()
         if findBar.isOpen { findBar.update(jumpFromOrigin: false) } else if editor.highlight != nil { applyHighlights() }
+        applySyntax()
     }
 
     // MARK: 찾기
@@ -413,7 +436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let all = NSRange(location: 0, length: storage.length)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
         for (range, isCurrent) in editor.highlightRanges() where NSMaxRange(range) <= storage.length {
-            let color = isCurrent ? NSColor.systemOrange.withAlphaComponent(0.7) : NSColor.systemYellow.withAlphaComponent(0.45)
+            let color = isCurrent ? self.color("searchCurrent", NSColor.systemOrange.withAlphaComponent(0.7)) : self.color("search", NSColor.systemYellow.withAlphaComponent(0.45))
             layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
         }
     }
@@ -515,10 +538,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let style = NSMutableParagraphStyle()
         style.lineHeightMultiple = 1.2
         view.font = font
-        view.typingAttributes = [.font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: style]
+        let foreground = color("foreground", .textColor)
+        view.typingAttributes = [.font: font, .foregroundColor: foreground, .paragraphStyle: style]
         for document in documents.items {
             let storage = store(document).storage
-            if storage.length > 0 { storage.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length)) }
+            if storage.length > 0 { storage.addAttributes([.font: font, .foregroundColor: foreground, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length)) }
         }
     }
 

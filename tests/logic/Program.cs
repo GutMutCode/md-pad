@@ -233,6 +233,7 @@ static class Program
         PreviewMatchesSpec();
         AutoPairsMatchSpec();
         SessionSavesAndRestores();
+        ThemesAndHighlightMatchSpec();
         SharedFunctionsMatchSpec();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
@@ -2277,6 +2278,28 @@ static class Program
         panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
         Check("sidebar: other rows keep the tree's indent", name.TranslatePoint(origin, panel).X.ToString(), (12 * SidebarRowPanel.Step + 14).ToString());
         Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
+    }
+
+    // 색 테마(spec/themes)와 편집기의 마크다운 색 칠하기(spec/highlight)를 macOS 앱과 같은 파일로 확인한다.
+    static void ThemesAndHighlightMatchSpec()
+    {
+        var themes = Theme.LoadFolder(SourceFile("spec/themes"));
+        Check("every theme reads", themes.Count, Directory.GetFiles(SourceFile("spec/themes"), "*.json").Length);
+        Check("the list starts with the default theme", themes[0].Id, Theme.DefaultId);
+        Check("the system theme's pair exists", themes.Any(theme => theme.Id == Theme.SystemLight) && themes.Any(theme => theme.Id == Theme.SystemDark));
+        foreach (var theme in themes)
+        {
+            Check($"{theme.Id}: has every color", theme.Palette.Keys.ToHashSet().SetEquals(Theme.Keys));
+            Check($"{theme.Id}: every color reads", Theme.Keys.All(key => Theme.Parse(theme.Palette[key]) is not null));
+        }
+
+        using var cases = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/highlight/markdown.json")));
+        foreach (var item in cases.RootElement.EnumerateArray())
+        {
+            var text = item.GetProperty("text").GetString()!;
+            var actual = MarkdownHighlight.Spans(text).Select(span => $"{char.ToLowerInvariant(span.Kind.ToString()[0])}{span.Kind.ToString()[1..]}:{text.Substring(span.Start, span.Length)}");
+            Check($"highlight: {item.GetProperty("name").GetString()}", string.Join(" | ", actual), string.Join(" | ", item.GetProperty("expected").EnumerateArray().Select(expected => expected.GetString())));
+        }
     }
 
     // 끝낼 때의 작업 상태를 저장하고 다시 읽는다. macOS 앱이 쓴 모양도 읽는다.

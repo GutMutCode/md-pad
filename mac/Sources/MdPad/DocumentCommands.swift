@@ -70,6 +70,7 @@ extension AppDelegate {
         updateTitle()
         layout.refresh()
         applyHighlights()
+        applySyntax()
         renderPreview()
         if findBar.isOpen {
             findBar.current = -1

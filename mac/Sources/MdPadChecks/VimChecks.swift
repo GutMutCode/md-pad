@@ -450,6 +450,7 @@ func vimHostCommands() {
     command(" tp", .togglePreview)
     command(" ts", .togglePreviewFollow)
     command(" tw", .togglePreviewWindow)
+    command(" tc", .pickTheme)
     command(" qq", .quit)
     command(" mp", .togglePreview)
 

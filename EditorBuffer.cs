@@ -113,6 +113,13 @@ sealed class EditorBuffer
     // 지금 표시 중인 찾을 글.
     public string? Highlighted => _highlighter.Query;
 
+    public void SetSearchColors(System.Windows.Media.Brush match, System.Windows.Media.Brush current)
+    {
+        _highlighter.MatchBrush = match;
+        _highlighter.CurrentBrush = current;
+        _area.TextView.InvalidateLayer(_highlighter.Layer);
+    }
+
     // 찾은 글자를 표시한다. query가 null이면 지운다. current는 더 진하게 표시할 일치 위치다.
     public void Highlight(string? query, bool wholeWord = false, int current = -1)
     {

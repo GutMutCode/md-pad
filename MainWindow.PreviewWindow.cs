@@ -21,6 +21,9 @@ sealed class PreviewPane(WebView2 view)
     public bool ShellLoading { get; set; }
 
     public string? MappedFolder { get; set; }
+
+    // 이 미리보기에 보낸 테마. 테마가 바뀌면 다시 보낸다.
+    public string? AppliedTheme { get; set; }
 }
 
 // 미리보기를 따로 띄운 창. WebView2는 창 사이로 옮겨 붙일 수 없으므로 그 창에 미리보기를 하나 더 만들고,
@@ -96,13 +99,14 @@ public partial class MainWindow
             Top = Top,
         };
         RestorePreviewWindowBounds(window);
+        window.SourceInitialized += (_, _) => SetDarkTitleBar(window, _theme?.IsDark == true);
         window.Closing += (_, e) =>
         {
             // 미리보기 창을 닫으면 글 옆에 다시 붙인다. 앱을 끝낼 때만 정말 닫는다.
             // 닫는 도중에는 창을 숨길 수 없으므로 닫기가 끝난 뒤에 붙인다.
             if (_closingPreviewWindow) return;
             e.Cancel = true;
-            Dispatcher.BeginInvoke(TogglePreviewWindow);
+            Dispatcher.InvokeAsync(TogglePreviewWindow);
         };
         _previewWindow = window;
         UpdateTitle();

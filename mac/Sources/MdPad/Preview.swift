@@ -40,6 +40,11 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         set { files.folder = newValue }
     }
 
+    func applyTheme(_ colors: [String: String]) {
+        let data = try! JSONSerialization.data(withJSONObject: colors, options: [.sortedKeys])
+        run("mdpad.theme(\(String(data: data, encoding: .utf8)!))")
+    }
+
     func render(_ markdown: String, fontSize: Int) {
         run("mdpad.render(\(PreviewView.json(markdown)), \(fontSize))")
     }
@@ -111,22 +116,22 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         <style>
           @font-face { font-family: Paperlogy; font-weight: 400; src: local("Paperlogy 4 Regular"), local("Paperlogy-4Regular"); }
           @font-face { font-family: Paperlogy; font-weight: 700; src: local("Paperlogy 7 Bold"), local("Paperlogy-7Bold"); }
-          :root { color-scheme: light; background: #fff; }
-          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF CN", Paperlogy, -apple-system, "Apple SD Gothic Neo", sans-serif; color: #1f2328; overflow-wrap: break-word; }
-          h1, h2 { padding-bottom: .3em; border-bottom: 1px solid #d1d9e0; }
-          a { color: #0969da; }
-          code, pre { font-family: "Maple Mono NF CN", Paperlogy, Menlo, "Apple SD Gothic Neo", monospace; background: #f6f8fa; border-radius: 6px; }
+          :root { color-scheme: light; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; background: var(--bg); }
+          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF CN", Paperlogy, -apple-system, "Apple SD Gothic Neo", sans-serif; color: var(--fg); overflow-wrap: break-word; }
+          h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+          a { color: var(--link); }
+          code, pre { font-family: "Maple Mono NF CN", Paperlogy, Menlo, "Apple SD Gothic Neo", monospace; background: var(--code-bg); border-radius: 6px; }
           code { padding: .2em .4em; font-size: 85%; }
           pre { padding: 16px; overflow: auto; }
           pre code { padding: 0; font-size: 100%; }
-          blockquote { margin: 0; padding: 0 1em; color: #59636e; border-left: .25em solid #d1d9e0; }
+          blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: .25em solid var(--border); }
           table { border-collapse: collapse; }
-          th, td { padding: 6px 13px; border: 1px solid #d1d9e0; }
+          th, td { padding: 6px 13px; border: 1px solid var(--border); }
           img { max-width: 100%; }
-          hr { border: 0; border-top: 1px solid #d1d9e0; }
+          hr { border: 0; border-top: 1px solid var(--border); }
           .task-list-item { list-style: none; }
-          .footnotes { font-size: 90%; color: #59636e; }
-          .markdown-alert { margin: 0 0 16px; padding: 8px 16px; border-left: .25em solid #d1d9e0; }
+          .footnotes { font-size: 90%; color: var(--muted); }
+          .markdown-alert { margin: 0 0 16px; padding: 8px 16px; border-left: .25em solid var(--border); }
           .markdown-alert > :first-child { margin-top: 0; }
           .markdown-alert > :last-child { margin-bottom: 0; }
           .markdown-alert-title { display: flex; align-items: center; font-weight: 500; line-height: 1; }
@@ -199,6 +204,14 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
             });
             return {
               jumpAt,
+              // 테마의 색. scheme은 light나 dark이고 나머지는 CSS 변수(--bg 등)다.
+              theme(colors) {
+                const root = document.documentElement.style;
+                for (const [name, value] of Object.entries(colors)) {
+                  if (name === 'scheme') root.colorScheme = value;
+                  else root.setProperty('--' + name, value);
+                }
+              },
               render(text, size) {
                 document.body.style.fontSize = size + 'px';
                 document.body.innerHTML = mdpadMarkdown(text);

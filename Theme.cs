@@ -1,0 +1,97 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Windows.Media;
+
+namespace MdPad;
+
+// 색 테마. spec/themes/*.json을 두 앱이 함께 읽는다. 이 앱은 실행 파일에 넣어 둔다(EmbeddedResource).
+// 색은 #RRGGBB이거나 투명도를 붙인 #RRGGBBAA다.
+sealed record Theme(string Id, string Name, string Appearance, [property: JsonPropertyName("colors")] Dictionary<string, string> Palette)
+{
+    // 모든 테마가 갖는 색의 이름.
+    public static readonly string[] Keys =
+    [
+        "background", "foreground", "muted", "border", "panel", "selection", "cursor", "search", "searchCurrent",
+        "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
+        "strong", "emphasis", "code", "codeBackground", "link", "url", "marker", "quote",
+    ];
+
+    // 고르는 목록의 차례. 없는 테마는 뒤에 이름 차례로 둔다.
+    static readonly string[] Order =
+    [
+        "default", "tokyonight-night", "tokyonight-storm", "tokyonight-moon", "tokyonight-day",
+        "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
+    ];
+
+    public const string DefaultId = "default";
+
+    // 시스템 따라가기: 밝으면 Latte, 어두우면 Mocha를 쓴다.
+    public const string SystemId = "system";
+    public const string SystemLight = "catppuccin-latte";
+    public const string SystemDark = "catppuccin-mocha";
+
+    static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
+
+    public bool IsDark => Appearance == "dark";
+
+    public Color Color(string key) => Palette.TryGetValue(key, out var hex) && Parse(hex) is { } color ? color : Colors.Magenta;
+
+    public SolidColorBrush Brush(string key, byte? alpha = null)
+    {
+        var color = Color(key);
+        if (alpha is { } a) color.A = a;
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    public static Color? Parse(string hex)
+    {
+        if (!hex.StartsWith('#') || hex.Length is not (7 or 9) || !uint.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var value)) return null;
+        var rgba = hex.Length == 9 ? value : value << 8 | 0xFF;
+        return System.Windows.Media.Color.FromArgb((byte)rgba, (byte)(rgba >> 24), (byte)(rgba >> 16), (byte)(rgba >> 8));
+    }
+
+    // 실행 파일에 넣은 테마를 읽는다.
+    public static List<Theme> LoadEmbedded()
+    {
+        var assembly = typeof(Theme).Assembly;
+        var themes = new List<Theme>();
+        foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("themes/")))
+        {
+            using var stream = assembly.GetManifestResourceStream(name);
+            if (stream is not null && Read(stream) is { } theme) themes.Add(theme);
+        }
+        return Sorted(themes);
+    }
+
+    // 폴더의 테마를 읽는다. 테스트가 spec/themes를 바로 읽는다.
+    public static List<Theme> LoadFolder(string folder)
+    {
+        var themes = new List<Theme>();
+        foreach (var file in Directory.GetFiles(folder, "*.json"))
+        {
+            using var stream = File.OpenRead(file);
+            if (Read(stream) is { } theme) themes.Add(theme);
+        }
+        return Sorted(themes);
+    }
+
+    static Theme? Read(Stream stream)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Theme>(stream, Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    static List<Theme> Sorted(IEnumerable<Theme> themes) => themes
+        .OrderBy(theme => Array.IndexOf(Order, theme.Id) is var rank and >= 0 ? rank : Order.Length)
+        .ThenBy(theme => theme.Name, StringComparer.Ordinal)
+        .ToList();
+}
