@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- 실행기(launcher\)와 테스트(tests\)는 별도 프로젝트라 이 프로젝트의 빌드에서 뺀다. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);launcher\**;tests\**</DefaultItemExcludes>
+    <!-- 창과 작업 표시줄도 이 아이콘을 쓴다. 원본은 assets\icon.svg이고 assets/make-icons.sh로 만든다. -->
+    <ApplicationIcon>assets\MdPad.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

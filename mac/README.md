@@ -59,6 +59,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 
 ## 그 밖에 다른 점
 
+- 앱 아이콘(`MdPad.icns`)은 [assets/icon.svg](../assets/icon.svg)에서 [assets/make-icons.sh](../assets/make-icons.sh)로 만들어 넣어 둡니다. Windows 아이콘도 같은 원본에서 나옵니다.
 - 미리보기는 markdown-it으로 변환하되, Windows의 Markdig과 같은 HTML을 내도록 맞췄습니다(각주 번호, 체크박스, 알림 블록, 표 정렬, 링크, 형광펜·삽입의 남은 표시 글자). 정의 목록은 Markdig과 규칙이 달라 [Preview/deflist.js](Preview/deflist.js)에 따로 만들었습니다. 두 앱이 같은지는 [spec/preview/render.json](../spec/preview/render.json)의 사례로 확인합니다. 변환기는 [Preview/](Preview/package.json)에서 묶어 `Sources/MdPad/Resources/preview.js`에 넣어 두므로, 앱을 빌드할 때는 Node가 필요 없습니다. 변환기를 바꿀 때만 `cd mac/Preview && npm ci && npm run bundle && npm test`를 실행합니다. Node만 있으면 되므로 Windows에서도 돌릴 수 있습니다.
 - 숨김 파일은 neotree 규칙에 macOS의 숨김(점으로 시작하는 이름 포함)을 더합니다. 이름에 `:`는 쓸 수 없습니다.
 - 지운 파일은 macOS 휴지통으로 갑니다.

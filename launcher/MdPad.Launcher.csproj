@@ -12,6 +12,8 @@
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <DebugType>embedded</DebugType>
+    <!-- 시작 메뉴·작업 표시줄·.md 파일이 이 exe의 아이콘을 보여 준다. -->
+    <ApplicationIcon>..\assets\MdPad.ico</ApplicationIcon>
   </PropertyGroup>
 
 </Project>

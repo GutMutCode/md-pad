@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- MdPad 아이콘의 원본. 글꼴 없이 선으로만 그려서 어느 컴퓨터에서나 같게 나온다. assets/make-icons.sh로 아이콘 파일을 만든다. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A2F3A"/>
+      <stop offset="1" stop-color="#14171D"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#face)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#3A4150" stroke-width="6"/>
+  <g fill="none" stroke="#E8ECF4" stroke-width="46" stroke-linecap="round" stroke-linejoin="round">
+    <!-- m -->
+    <path d="M222 620 V500 Q222 452 278 452 Q335 452 335 500 V620 M335 500 Q335 452 391 452 Q448 452 448 500 V620"/>
+    <!-- d -->
+    <circle cx="598" cy="536" r="84"/>
+    <path d="M682 352 V620"/>
+  </g>
+  <!-- Vim의 블록 커서 -->
+  <rect x="740" y="352" width="84" height="268" rx="12" fill="#4FD1A5"/>
+  <rect x="199" y="712" width="420" height="26" rx="13" fill="#5B6476"/>
+  <rect x="199" y="772" width="290" height="26" rx="13" fill="#3F4656"/>
+</svg>

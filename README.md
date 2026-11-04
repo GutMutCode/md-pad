@@ -302,5 +302,6 @@ pwsh -File install.ps1
 - `tests\` — 로직 테스트(`logic\`), UI 테스트(`ui-smoke.ps1`, `ui-features.ps1`), 설치 검증
 - `mac/` — macOS 앱(Swift). [mac/README.md](mac/README.md)
 - `spec/` — 두 앱이 함께 따르는 동작 사례
+- `assets/` — 두 앱의 아이콘. 원본은 `icon.svg`이고, 고친 뒤 macOS에서 `assets/make-icons.sh`를 돌리면 `MdPad.ico`(Windows)와 `mac/MdPad.icns`(macOS)를 다시 만듭니다.
 
 미리보기는 마크다운 속 HTML이 스크립트를 실행하지 못하게 막습니다. 링크를 누르면 웹 주소는 기본 브라우저로, 파일은 이 창의 문서로 엽니다.
