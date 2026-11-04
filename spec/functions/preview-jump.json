@@ -1,0 +1,18 @@
+[
+  { "name": "미리보기: 문단 가운데를 누르면 그 글자 앞", "function": "previewJump", "args": ["# 제목\n\n첫 문단의 글입니다.\n", 2, -1, "첫 문단의 ", "글입니다."], "expect": "# 제목\n\n첫 문단의 |글입니다.\n" },
+  { "name": "미리보기: 굵게 표시는 건너뛰고 맞춤", "function": "previewJump", "args": ["앞 **굵은 글** 뒤", 0, -1, "앞 굵은 ", "글 뒤"], "expect": "앞 **굵은 |글** 뒤" },
+  { "name": "미리보기: 링크는 주소가 아니라 보이는 글로 맞춤", "function": "previewJump", "args": ["[링크 글](https://example.com) 뒤", 0, -1, "", "링크 글 뒤"], "expect": "[|링크 글](https://example.com) 뒤" },
+  { "name": "미리보기: 같은 글이 여럿이면 앞의 글로 고름", "function": "previewJump", "args": ["a x a y", 0, -1, "a x ", "a"], "expect": "a x |a y" },
+  { "name": "미리보기: 누른 블록의 줄부터 찾음", "function": "previewJump", "args": ["- 하나\n- 둘\n- 하나 더", 2, -1, "", "하나"], "expect": "- 하나\n- 둘\n- |하나 더" },
+  { "name": "미리보기: 다음 블록 앞에서 멈춤", "function": "previewJump", "args": ["가\n\n나\n\n가", 2, 4, "", "가"], "expect": "가\n\n|나\n\n가" },
+  { "name": "미리보기: 여러 줄 문단의 다음 줄", "function": "previewJump", "args": ["첫 줄\n둘째 줄", 0, -1, "첫 줄\n", "둘째"], "expect": "첫 줄\n|둘째 줄" },
+  { "name": "미리보기: 블록 끝을 누르면 앞 글로 찾음", "function": "previewJump", "args": ["끝 글자\n", 0, -1, "끝 글자", ""], "expect": "끝 글자|\n" },
+  { "name": "미리보기: 표의 칸", "function": "previewJump", "args": ["| a | b |\n|---|---|\n| 1 | 2 |", 2, -1, "\n1\n", "2\n"], "expect": "| a | b |\n|---|---|\n| 1 | |2 |" },
+  { "name": "미리보기: 코드 블록", "function": "previewJump", "args": ["```\nlet a = 1\n```", 0, -1, "let ", "a = 1\n"], "expect": "```\nlet |a = 1\n```" },
+  { "name": "미리보기: 찾지 못하면 체크박스 다음", "function": "previewJump", "args": ["- [ ] 할 일", 0, -1, "", ""], "expect": "- [ ] |할 일" },
+  { "name": "미리보기: 찾지 못하면 제목 표시 다음", "function": "previewJump", "args": ["## 제목", 0, -1, "", ""], "expect": "## |제목" },
+  { "name": "미리보기: 찾지 못하면 인용 표시 다음", "function": "previewJump", "args": ["> 인용 글", 0, -1, "", ""], "expect": "> |인용 글" },
+  { "name": "미리보기: 찾지 못하면 번호 다음", "function": "previewJump", "args": ["  12. 항목", 0, -1, "", ""], "expect": "  12. |항목" },
+  { "name": "미리보기: 그림처럼 글이 없는 곳은 줄의 글 시작", "function": "previewJump", "args": ["앞\n\n![그림](a.png)", 2, -1, "", ""], "expect": "앞\n\n|![그림](a.png)" },
+  { "name": "미리보기: 줄 번호가 문서보다 크면 문서 끝", "function": "previewJump", "args": ["글", 5, -1, "", ""], "expect": "글|" }
+]

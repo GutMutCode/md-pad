@@ -642,6 +642,31 @@ final class SelfTest {
         check("편집기 글자", Int(app.view.font?.pointSize ?? 0) == before + 2)
         check("미리보기 글자는 1 크게", waitFor("document.body.style.fontSize === '\(before + 3)px'"))
         app.setFontSize(before)
+
+        // 미리보기를 두 번 누르면 편집기 커서가 누른 글자 앞으로 가고 편집기로 돌아온다.
+        app.load("# 제목\n\n앞 **굵은 글** 뒤\n\n- 하나\n- 둘")
+        check("두 번 누를 미리보기", waitFor("document.querySelector('strong') !== null && document.querySelectorAll('li').length === 2"))
+        func doubleClick(_ selector: String, _ offset: Int) -> Int {
+            window.makeFirstResponder(app.preview.web)
+            _ = js("""
+                (() => {
+                  const node = document.querySelector('\(selector)').firstChild;
+                  const range = document.createRange();
+                  range.setStart(node, \(offset));
+                  range.setEnd(node, \(offset + 1));
+                  const box = range.getBoundingClientRect();
+                  node.parentElement.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: box.left + 1, clientY: box.top + box.height / 2 }));
+                  return true;
+                })()
+                """)
+            for _ in 0..<40 where window.firstResponder !== view { settle() }
+            return editor.selectionStart
+        }
+        let text = editor.text as NSString
+        check("굵게 안의 글자로", doubleClick("strong", 3) == text.range(of: "글**").location, "\(editor.selectionStart)")
+        check("편집기로 돌아옴", window.firstResponder === view)
+        check("목록 항목의 글자로", doubleClick("li:last-child", 0) == text.range(of: "둘").location, "\(editor.selectionStart)")
+        check("제목의 글자로", doubleClick("h1", 1) == text.range(of: "목").location, "\(editor.selectionStart)")
     }
 
     func hiding() {

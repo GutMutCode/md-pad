@@ -139,6 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             return true
         }
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
+        preview.onJump = { [unowned self] line, end, before, after in
+            let index = PreviewJump.caret(editor.text as String, line: line, end: end, before: before, after: after)
+            window.makeFirstResponder(view)
+            goTo(index)
+        }
         preview.onLink = { [unowned self] in
             view.vim?.recordJump()
             if let problem = linkProblem($0) { notice(problem) } else if !Links.isWebAddress($0) { window.makeFirstResponder(view) }

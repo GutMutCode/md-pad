@@ -232,7 +232,7 @@ static class Program
         PreviewLines();
         PreviewMatchesSpec();
         AutoPairsMatchSpec();
-        SidebarRowMatchesSpec();
+        SharedFunctionsMatchSpec();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
 
@@ -2236,9 +2236,19 @@ static class Program
         }
     }
 
-    // 사이드바의 커서 줄은 들여쓰기를 줄여서라도 이름을 다 보여 준다(spec/functions/sidebar.json).
-    static void SidebarRowMatchesSpec()
+    // 미리보기에서 두 번 누른 자리(spec/functions/preview-jump.json)와, 사이드바의 커서 줄은 들여쓰기를 줄여서라도
+    // 이름을 다 보여 준다는 것(spec/functions/sidebar.json)을 macOS 앱과 같은 사례로 확인한다.
+    static void SharedFunctionsMatchSpec()
     {
+        using var jumps = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/functions/preview-jump.json")));
+        foreach (var item in jumps.RootElement.EnumerateArray())
+        {
+            var args = item.GetProperty("args");
+            var text = args[0].GetString()!;
+            var at = PreviewJump.Caret(text, args[1].GetInt32(), args[2].GetInt32(), args[3].GetString()!, args[4].GetString()!);
+            Check(item.GetProperty("name").GetString()!, text.Insert(at, "|"), item.GetProperty("expect").GetString()!);
+        }
+
         using var sidebar = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/functions/sidebar.json")));
         foreach (var item in sidebar.RootElement.EnumerateArray())
         {

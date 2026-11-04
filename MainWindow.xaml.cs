@@ -109,6 +109,32 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             if (inside) inside.scrollIntoView();
             else chrome.webview.postMessage(href);
           });
+          // 두 번 누른 자리의 블록과 앞뒤 글을 알려 주면 앱이 편집기 커서를 그곳으로 옮긴다(PreviewJump). 링크는 한 번 누르면 따라간다.
+          document.addEventListener('dblclick', e => {
+            if (e.target.closest('a[href]')) return;
+            const point = document.caretRangeFromPoint(e.clientX, e.clientY);
+            const node = point ? point.startContainer : e.target;
+            const mark = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement).closest('[data-line]');
+            if (!mark) return;
+            const line = +mark.dataset.line;
+            let end = -1;
+            for (const next of document.querySelectorAll('[data-line]')) {
+              if (+next.dataset.line > line) { end = +next.dataset.line; break; }
+            }
+            let before = '', after = '';
+            if (point && mark.contains(point.startContainer)) {
+              const head = document.createRange();
+              head.selectNodeContents(mark);
+              head.setEnd(point.startContainer, point.startOffset);
+              const tail = document.createRange();
+              tail.selectNodeContents(mark);
+              tail.setStart(point.startContainer, point.startOffset);
+              before = head.toString().slice(-40);
+              after = tail.toString().slice(0, 40);
+            }
+            getSelection().removeAllRanges();
+            chrome.webview.postMessage({ line, end, before, after });
+          });
         </script>
         </head>
         <body></body>
@@ -1538,7 +1564,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
         core.NavigationStarting += Preview_NavigationStarting;
-        core.WebMessageReceived += (_, e) => FollowPreviewLink(e.TryGetWebMessageAsString());
+        core.WebMessageReceived += (_, e) =>
+        {
+            // 링크는 글로, 두 번 누른 자리는 객체로 온다.
+            if (e.WebMessageAsJson.StartsWith('{')) JumpFromPreview(e.WebMessageAsJson);
+            else FollowPreviewLink(e.TryGetWebMessageAsString());
+        };
         core.NewWindowRequested += (_, e) =>
         {
             e.Handled = true;

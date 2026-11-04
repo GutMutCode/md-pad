@@ -536,6 +536,17 @@ public partial class MainWindow
     }
 
     // 미리보기에서 누른 링크.
+    // 미리보기에서 두 번 누른 글자 앞으로 커서를 옮기고 편집기로 돌아온다.
+    void JumpFromPreview(string json)
+    {
+        using var message = System.Text.Json.JsonDocument.Parse(json);
+        var jump = message.RootElement;
+        var index = PreviewJump.Caret(_buffer.Text, jump.GetProperty("line").GetInt32(), jump.GetProperty("end").GetInt32(),
+            jump.GetProperty("before").GetString() ?? "", jump.GetProperty("after").GetString() ?? "");
+        Editor.Focus();
+        GoTo(index);
+    }
+
     void FollowPreviewLink(string target)
     {
         _vim?.RecordJump();

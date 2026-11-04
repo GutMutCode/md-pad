@@ -10,6 +10,8 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
     let web: WKWebView
     let files = DocumentFiles()
     var onLink: ((String) -> Void)?
+    // 두 번 누른 블록의 줄, 다음 블록의 줄, 누른 자리 앞뒤의 보이는 글(PreviewJump).
+    var onJump: ((Int, Int, String, String) -> Void)?
     var ready = false
     var pending: (() -> Void)?
 
@@ -20,6 +22,7 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
         super.init(frame: frame)
 
         configuration.userContentController.add(WeakMessageHandler(self), name: "link")
+        configuration.userContentController.add(WeakMessageHandler(self), name: "jump")
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
         web.frame = bounds
@@ -69,7 +72,11 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let target = message.body as? String { onLink?(target) }
+        if message.name == "jump", let jump = message.body as? [String: Any] {
+            onJump?(jump["line"] as? Int ?? 0, jump["end"] as? Int ?? -1, jump["before"] as? String ?? "", jump["after"] as? String ?? "")
+        } else if let target = message.body as? String {
+            onLink?(target)
+        }
     }
 
     static func json(_ text: String) -> String {
@@ -157,7 +164,36 @@ final class PreviewView: NSView, WKNavigationDelegate, WKScriptMessageHandler {
               if (inside) inside.scrollIntoView();
               else webkit.messageHandlers.link.postMessage(href);
             });
+            // 두 번 누른 자리의 블록과 앞뒤 글을 알려 주면 앱이 편집기 커서를 그곳으로 옮긴다. 링크는 한 번 누르면 따라간다.
+            function jumpAt(x, y) {
+              const point = document.caretRangeFromPoint(x, y);
+              const node = point ? point.startContainer : document.elementFromPoint(x, y);
+              const mark = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement).closest('[data-line]');
+              if (!mark) return;
+              const line = +mark.dataset.line;
+              let end = -1;
+              for (const next of document.querySelectorAll('[data-line]')) {
+                if (+next.dataset.line > line) { end = +next.dataset.line; break; }
+              }
+              let before = '', after = '';
+              if (point && mark.contains(point.startContainer)) {
+                const head = document.createRange();
+                head.selectNodeContents(mark);
+                head.setEnd(point.startContainer, point.startOffset);
+                const tail = document.createRange();
+                tail.selectNodeContents(mark);
+                tail.setStart(point.startContainer, point.startOffset);
+                before = head.toString().slice(-40);
+                after = tail.toString().slice(0, 40);
+              }
+              getSelection().removeAllRanges();
+              webkit.messageHandlers.jump.postMessage({ line, end, before, after });
+            }
+            document.addEventListener('dblclick', e => {
+              if (!e.target.closest('a[href]')) jumpAt(e.clientX, e.clientY);
+            });
             return {
+              jumpAt,
               render(text, size) {
                 document.body.style.fontSize = size + 'px';
                 document.body.innerHTML = mdpadMarkdown(text);
