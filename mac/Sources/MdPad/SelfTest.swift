@@ -14,7 +14,7 @@ final class SelfTest {
 
     var view: EditorView { app.view }
     var editor: EditorBuffer { app.editor }
-    var layout: HidingLayoutManager { app.layout }
+    var layout: EditorLayout { app.layout }
 
     func check(_ name: String, _ condition: Bool, _ detail: @autoclosure () -> String = "") {
         if condition {
@@ -52,22 +52,24 @@ final class SelfTest {
     }
 
     func lineTop(_ index: Int) -> CGFloat {
-        layout.ensureLayout(for: view.textContainer!)
-        return layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: index), effectiveRange: nil).minY
+        layout.ensureAll()
+        return layout.lineRect(at: index)?.minY ?? -1
     }
 
-    // 화면에 높이를 가진 줄의 글과 위치. 숨긴 글리프는 다음 글리프로 연결되므로 글자 위치로는 물을 수 없다.
+    // 화면에 높이를 가진 줄의 글과 위치. 숨긴 문단은 배치에 없다.
     func visibleLines() -> [(text: String, top: CGFloat)] {
-        layout.ensureLayout(for: view.textContainer!)
+        layout.ensureAll()
         let text = editor.store.text
         var lines: [(String, CGFloat)] = []
-        layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) { rect, _, _, glyphs, _ in
-            guard rect.height > 0 else { return }
-
-            let chars = self.layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-            let shown = (chars.location..<NSMaxRange(chars)).filter { !self.layout.isHidden($0) }
-            let body = shown.map { text.substring(with: NSRange(location: $0, length: 1)) }.joined()
-            lines.append((body.trimmingCharacters(in: .newlines), rect.minY))
+        layout.textLayoutManager.enumerateTextLayoutFragments(from: layout.contentStorage.documentRange.location, options: [.ensuresLayout]) { fragment in
+            let start = self.layout.offset(fragment.rangeInElement.location)
+            for line in EditorLayout.lines(fragment) where line.typographicBounds.height > 0 {
+                let range = NSRange(location: start + line.characterRange.location, length: line.characterRange.length)
+                let shown = (range.location..<NSMaxRange(range)).filter { !self.layout.isHidden($0) }
+                let body = shown.map { text.substring(with: NSRange(location: $0, length: 1)) }.joined()
+                lines.append((body.trimmingCharacters(in: .newlines), EditorLayout.rect(fragment, line).minY))
+            }
+            return true
         }
         return lines
     }
@@ -80,7 +82,13 @@ final class SelfTest {
         }
     }
 
+    var switchedToTextKit1 = false
+
     func run() -> Bool {
+        NotificationCenter.default.addObserver(forName: NSTextView.willSwitchToNSLayoutManagerNotification, object: view, queue: nil) { [weak self] _ in
+            self?.switchedToTextKit1 = true
+            print("FAIL TextKit 1로 바뀜\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"))")
+        }
         // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
         if !app.previewShown { app.setPreviewShown(true) }
         if !app.previewFollows { app.togglePreviewFollow() }
@@ -107,6 +115,8 @@ final class SelfTest {
         sidebar()
         zenAndRecovery()
         keys()
+        // 어느 검사든 layoutManager를 읽으면 편집기가 TextKit 1로 바뀌어 큰 문서에서 다시 느려진다.
+        check("편집기가 끝까지 TextKit 2", view.textLayoutManager === layout.textLayoutManager && !switchedToTextKit1)
         print("\(passed) passed, \(failed) failed")
         return failed == 0
     }
@@ -162,11 +172,12 @@ final class SelfTest {
         let target = (editor.text as NSString).range(of: "줄 150").location + 2
         editor.select(target)
         view.vim?.syncFromEditor()
-        let line = app.layout.lineFragmentRect(forGlyphAt: app.layout.glyphIndexForCharacter(at: target), effectiveRange: nil)
         let visible = scroll.contentView.bounds.height
         for (key, code, place) in [("t", kVK_ANSI_T, 0.0), ("z", kVK_ANSI_Z, 0.5), ("b", kVK_ANSI_B, 1.0)] {
             press(kVK_ANSI_Z, characters: "z")
             press(code, characters: key)
+            // TextKit 2는 아직 배치하지 않은 줄의 위치를 어림하므로 굴린 뒤의 위치로 잰다.
+            let line = app.layout.paragraphRect(at: target)!
             let top = line.minY + view.textContainerOrigin.y - scroll.contentView.bounds.minY
             let expected = CGFloat(place) * (visible - line.height)
             check("z\(key)", abs(top - expected) < 2 && editor.selectionStart == target, "top \(top), expected \(expected)")
@@ -238,8 +249,8 @@ final class SelfTest {
         app.picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: app.picker.input))
     }
 
-    func waitUntil(_ condition: () -> Bool) -> Bool {
-        let limit = Date().addingTimeInterval(5)
+    func waitUntil(seconds: Double = 5, _ condition: () -> Bool) -> Bool {
+        let limit = Date().addingTimeInterval(seconds)
         while !condition() && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         return condition()
     }
@@ -795,7 +806,7 @@ final class SelfTest {
             guard let a = (color as? NSColor)?.usingColorSpace(.sRGB), let b = NSColor(night, key)?.usingColorSpace(.sRGB) else { return false }
             return abs(a.redComponent - b.redComponent) < 0.01 && abs(a.greenComponent - b.greenComponent) < 0.01 && abs(a.blueComponent - b.blueComponent) < 0.01
         }
-        func painted(_ at: Int) -> Any? { app.layout.temporaryAttribute(.foregroundColor, atCharacterIndex: at, effectiveRange: nil) }
+        func painted(_ at: Int) -> Any? { app.layout.color(.foregroundColor, at: at) }
         let text = { self.editor.text as NSString }
         check("편집기 배경과 글자", same(view.backgroundColor, "background") && same(view.typingAttributes[.foregroundColor], "foreground"))
         check("어두운 테마는 어두운 화면", NSApp.appearance?.name == .darkAqua)
@@ -865,7 +876,12 @@ final class SelfTest {
         let a = ("a" as NSString).size(withAttributes: [.font: view.font!]).width
         let widest = view.font!.maximumAdvancement.width
         editor.select(0)
-        check("영문 위의 커서는 영문 한 글자 폭", abs(view.blockRect(NSRect(x: 0, y: 0, width: 1, height: 10)).width - a) < 0.5 && a < widest - 1, "\(view.blockRect(NSRect(x: 0, y: 0, width: 1, height: 10)).width) / \(a) / \(widest)")
+        let block = view.blockCursorRect()?.width ?? 0
+        check("영문 위의 커서는 영문 한 글자 폭", abs(block - a) < 0.5 && a < widest - 1, "\(block) / \(a) / \(widest)")
+        let line = layout.lineRect(at: 0)!
+        check("커서는 그 줄 높이로 그 줄에", abs((view.blockCursorRect()?.minY ?? -1) - (line.minY + view.textContainerOrigin.y)) < 0.5 && abs((view.blockCursorRect()?.height ?? 0) - line.height) < 0.5)
+        editor.select(2)
+        check("커서는 글자 위치에", abs((view.blockCursorRect()?.minX ?? 0) - (view.textContainerOrigin.x + layout.characterRect(NSRange(location: 2, length: 1))!.minX)) < 0.5)
         let hangul = view.characterWidth(at: 2)
         check("한글 위의 커서는 한글 한 글자 폭", hangul > a + 1 && hangul < widest, "\(hangul)")
         check("두 코드로 된 글자도 한 글자로 잼", view.characterWidth(at: 3) > a, "\(view.characterWidth(at: 3))")
@@ -919,7 +935,8 @@ final class SelfTest {
         func timed(_ name: String, _ action: () -> Void) -> Double {
             let start = Date()
             action()
-            layout.ensureLayout(for: view.textContainer!)
+            // 사용자가 보는 것처럼 화면에 보이는 곳만 배치한다.
+            layout.textLayoutManager.textViewportLayoutController.layoutViewport()
             let ms = Date().timeIntervalSince(start) * 1000
             if ProcessInfo.processInfo.environment["MDPAD_TIMING"] != nil { print("TIME \(name) \(Int(ms)) ms") }
             return ms
@@ -934,6 +951,27 @@ final class SelfTest {
         slowest = max(slowest, timed("za") { editor.folds.toggle(0) })
         slowest = max(slowest, timed("zR") { editor.folds.openAll() })
         check("큰 문서의 접기가 1초 안에 끝남", slowest < 1000, "\(Int(slowest)) ms")
+
+        // 접힌 큰 문서의 화면을 찍는다. 덮는 커서는 포커스가 없어도 보이게 한다.
+        if let folder = ProcessInfo.processInfo.environment["MDPAD_FOLD_SNAPSHOT_DIR"] {
+            window.setFrame(NSRect(x: 0, y: 0, width: 1100, height: 680), display: true)
+            editor.folds.closeAll()
+            editor.folds.showMoreLevels()
+            view.vim?.enterNormal()
+            editor.select((editor.text as NSString).range(of: "## Chapter 0.1").location + 3)
+            view.vim?.syncFromEditor()
+            view.showsCursorWithoutFocus = true
+            view.updateBlockCursor()
+            view.scrollRangeToVisible(NSRange(location: 0, length: 0))
+            settle()
+            let content = window.contentView!
+            if let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: image)
+                try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("folds.png"))
+            }
+            view.showsCursorWithoutFocus = false
+            editor.folds.openAll()
+        }
 
         // 접힌 큰 문서에서 j, k. 키마다 화면까지 그린다.
         editor.folds.closeAll()

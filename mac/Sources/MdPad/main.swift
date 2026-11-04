@@ -25,7 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let commandField = NSTextField()
     lazy var commandRow = NSStackView(views: [commandLabel, commandField])
     var commandPrompt: Character = ":"
-    let layout = HidingLayoutManager()
+    let layout = EditorLayout()
+    // 미리보기에 마지막으로 그린 글.
+    var renderedText = ""
+    var titleShowsNarrow = false
     let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
     lazy var findBar = FindBar(self)
     let picker = PickerPanel(frame: .zero)
@@ -127,13 +130,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func buildWindow() {
-        let storage = NSTextStorage()
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
-        storage.addLayoutManager(layout)
-        layout.addTextContainer(container)
+        layout.textLayoutManager.textContainer = container
 
         view = EditorView(frame: NSRect(x: 0, y: 0, width: 900, height: 600), textContainer: container)
+        view.foldLayout = layout
         view.delegate = self
         view.allowsUndo = true
         view.isRichText = false
@@ -149,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let first = makeDocument()
         current = first
         documents.use(first)
-        layout.replaceTextStorage(store(first).storage)
+        layout.show(store(first).storage)
         applyFontSize()
 
         editor = EditorBuffer(document: first.state)
@@ -160,8 +162,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         editor.onHighlightChanged = { [unowned self] in applyHighlights() }
         editor.onVisibilityChanged = { [unowned self] in
             layout.refresh()
-            updateTitle()
-            scheduleRender()
+            // 접기는 제목을 바꾸지 않는다. 제목은 저장 여부를 보려고 글 전체를 비교하므로 큰 문서에서는 이것도 몇 ms 걸린다.
+            if editor.isNarrowed != titleShowsNarrow { updateTitle() }
+            // 접기는 글을 바꾸지 않으므로 미리보기를 다시 그리지 않는다. 구역만 보기는 미리보기도 그 구역만 보인다.
+            if editor.text as String != renderedText { scheduleRender() }
         }
         view.onVimChanged = { [unowned self] in updateStatus() }
         view.onOptionKey = { [unowned self] in handleOptionKey($0) }
@@ -397,6 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func updateTitle() {
         guard let current else { return }
         let failed = recoveryFailed ? " [자동 복구 저장 실패]" : ""
+        titleShowsNarrow = editor.isNarrowed
         window.title = current.name + (editor.isNarrowed ? " [구역만 보기]" : "") + failed
         window.representedURL = current.path
         window.isDocumentEdited = current.isDirty
@@ -433,11 +438,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 찾은 곳을 편집기 배경에 표시한다. 글에는 넣지 않는다.
     func applyHighlights() {
         guard let storage = view.textStorage else { return }
-        let all = NSRange(location: 0, length: storage.length)
-        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        layout.removeColor(.backgroundColor)
         for (range, isCurrent) in editor.highlightRanges() where NSMaxRange(range) <= storage.length {
             let color = isCurrent ? self.color("searchCurrent", NSColor.systemOrange.withAlphaComponent(0.7)) : self.color("search", NSColor.systemYellow.withAlphaComponent(0.45))
-            layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+            layout.addColor(.backgroundColor, color, range)
         }
     }
 
@@ -461,7 +465,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // 꺼 둔 미리보기는 그리지 않는다. 켤 때 다시 그린다.
         if preview.isHidden { return }
         // 미리보기 글자는 편집기보다 1 크게 둔다.
-        preview.render(editor.text as String, fontSize: fontSize + 1)
+        renderedText = editor.text as String
+        preview.render(renderedText, fontSize: fontSize + 1)
         followCaret()
     }
 
@@ -475,9 +480,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let along = Double(column) / Double(spans[line].end - spans[line].start + 1)
 
         var height = 0.0
-        if let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, layout.numberOfGlyphs > 0 {
-            let glyph = layout.glyphIndexForCharacter(at: min(caret + editor.base, max(layout.numberOfGlyphs - 1, 0)))
-            let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + view.textContainerOrigin.y
+        if let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, let line = layout.lineRect(at: caret + editor.base) {
+            let top = line.minY + view.textContainerOrigin.y
             height = min(max((top - scroll.contentView.bounds.minY) / scroll.contentView.bounds.height, 0), AppDelegate.maxFollowHeight)
         }
         preview.follow(line: Double(line) + along, lines: Double(spans.count), height: height)

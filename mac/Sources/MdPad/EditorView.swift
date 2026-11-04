@@ -2,21 +2,30 @@ import AppKit
 import Carbon.HIToolbox
 import MdPadCore
 
-// 접힘과 구역 밖의 글을 화면에서 숨긴다. TextKit 2에는 글리프를 숨기는 길이 없어서 TextKit 1을 쓴다.
-final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+// 접힘과 구역 밖의 글을 화면에서 숨긴다. TextKit 2는 화면에 보이는 곳만 배치하므로, 큰 문서에서도 접고 펴는 시간이
+// 문서 길이에 따라 늘지 않는다(Emacs가 창에 보이는 줄만 다시 그리는 것과 같다). 숨긴 줄은 문단(줄) 째로 배치에서 뺀다.
+// 이 앱의 NSTextView에서 layoutManager를 읽으면 TextKit 1로 바뀌어 이 이점이 사라지므로 읽지 않는다.
+final class EditorLayout: NSObject, NSTextContentStorageDelegate {
+    let textLayoutManager = NSTextLayoutManager()
+    let contentStorage = NSTextContentStorage()
     weak var editor: EditorBuffer?
     private(set) var hidden: [NSRange] = []
-    // 배치할 때 글자마다 묻는다. 접힌 곳이 수백 개여도 빨리 찾도록 합쳐서 정렬해 둔다.
+    // 배치할 때 문단마다 묻는다. 접힌 곳이 수백 개여도 빨리 찾도록 합쳐서 정렬해 둔다.
     private var hiddenSet = RangeSet([])
     var placeholderColor = NSColor.secondaryLabelColor
 
     override init() {
         super.init()
-        delegate = self
+        contentStorage.addTextLayoutManager(textLayoutManager)
+        contentStorage.delegate = self
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("코드에서만 만든다")
+    var textStorage: NSTextStorage? { contentStorage.textStorage }
+    var textView: NSTextView? { textLayoutManager.textContainer?.textView }
+
+    // 편집기에 다른 문서의 글을 올린다.
+    func show(_ storage: NSTextStorage) {
+        contentStorage.textStorage = storage
     }
 
     func isHidden(_ index: Int) -> Bool {
@@ -24,13 +33,14 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     }
 
     // 숨긴 줄은 줄바꿈까지 통째로 숨겨야 빈 줄이 남지 않는다. 글이 거기서 끝나면 제목 줄의 줄바꿈을 대신 숨긴다.
+    // 문단은 시작 위치가 이 범위에 들면 숨는다.
     func recalculate() {
         guard let editor else { return }
         let text = editor.store.text
         var ranges: [NSRange] = []
         for fold in editor.folds.closedInDocument {
-            let after = HidingLayoutManager.newlineLength(text, fold.end)
-            let start = after > 0 ? fold.start + HidingLayoutManager.newlineLength(text, fold.start) : fold.start
+            let after = EditorLayout.newlineLength(text, fold.end)
+            let start = after > 0 ? fold.start + EditorLayout.newlineLength(text, fold.start) : fold.start
             ranges.append(NSRange(location: start, length: fold.end + after - start))
         }
         if let narrow = editor.narrow {
@@ -58,65 +68,166 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             return
         }
 
-        let all = NSRange(location: 0, length: storage.length)
-        invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil)
-        invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
-        for view in textContainers.compactMap(\.textView) {
-            view.needsDisplay = true
-            view.sizeToFit()
-        }
+        // 무르기만 하고 실제 배치는 보이는 곳만 한다.
+        textLayoutManager.invalidateLayout(for: textLayoutManager.documentRange)
+        textLayoutManager.textViewportLayoutController.layoutViewport()
+        textView?.needsDisplay = true
+        (textView as? EditorView)?.updateBlockCursor()
     }
 
-    func layoutManager(
-        _ layoutManager: NSLayoutManager,
-        shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
-        properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
-        characterIndexes: UnsafePointer<Int>,
-        font: NSFont,
-        forGlyphRange range: NSRange
-    ) -> Int {
-        if hidden.isEmpty { return 0 }
-
-        var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
-        // 줄바꿈은 남긴다. 함께 숨기면 앞뒤 줄이 한 줄로 붙어 다음에 보이는 줄이 엉뚱한 곳에서 꺾인다.
-        for i in 0..<range.length where isHidden(characterIndexes[i]) && !changed[i].contains(.controlCharacter) { changed[i] = .null }
-        layoutManager.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
-        return range.length
-    }
-
-    // 글리프를 숨겨도 줄의 높이는 남으므로 없앤다.
-    func layoutManager(
-        _ layoutManager: NSLayoutManager,
-        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
-        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
-        baselineOffset: UnsafeMutablePointer<CGFloat>,
-        in textContainer: NSTextContainer,
-        forGlyphRange glyphRange: NSRange
+    func textContentManager(
+        _ textContentManager: NSTextContentManager,
+        shouldEnumerate textElement: NSTextElement,
+        options: NSTextContentManager.EnumerationOptions = []
     ) -> Bool {
-        let chars = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-        guard chars.length > 0, hiddenSet.covers(chars.location, NSMaxRange(chars)) else { return false }
-
-        lineFragmentRect.pointee.size.height = 0
-        lineFragmentUsedRect.pointee.size = .zero
-        baselineOffset.pointee = 0
-        return true
+        guard !hiddenSet.isEmpty, let range = textElement.elementRange else { return true }
+        return !hiddenSet.contains(offset(range.location))
     }
 
-    // 접힌 줄 끝에 `...`을 그린다. 글에는 넣지 않으므로 저장에도 들어가지 않는다.
-    override func drawGlyphs(forGlyphRange range: NSRange, at origin: NSPoint) {
-        super.drawGlyphs(forGlyphRange: range, at: origin)
-        guard let editor, let font = textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont else { return }
+    // MARK: 위치와 화면
 
+    func location(_ index: Int) -> NSTextLocation? {
+        contentStorage.location(contentStorage.documentRange.location, offsetBy: max(0, min(index, textStorage?.length ?? 0)))
+    }
+
+    func offset(_ location: NSTextLocation) -> Int {
+        contentStorage.offset(from: contentStorage.documentRange.location, to: location)
+    }
+
+    func ensureAll() {
+        textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+    }
+
+    // 문단의 화면 줄. 글 끝 줄바꿈 뒤의 빈 줄은 문단이 그것뿐일 때만 친다.
+    static func lines(_ fragment: NSTextLayoutFragment) -> [NSTextLineFragment] {
+        let lines = fragment.textLineFragments
+        let real = lines.filter { $0.characterRange.length > 0 }
+        return real.isEmpty ? Array(lines.prefix(1)) : real
+    }
+
+    // 위치가 든 문단과 화면 줄. 글 끝이면 마지막 문단의 마지막 줄이다.
+    func lineFragment(at index: Int) -> (fragment: NSTextLayoutFragment, line: NSTextLineFragment, column: Int)? {
+        let length = textStorage?.length ?? 0
+        let index = max(0, min(index, length))
+        guard let location = location(index) else { return nil }
+        textLayoutManager.ensureLayout(for: NSTextRange(location: location))
+        var fragment = textLayoutManager.textLayoutFragment(for: location)
+        if fragment == nil {
+            textLayoutManager.enumerateTextLayoutFragments(from: contentStorage.documentRange.endLocation, options: [.reverse, .ensuresLayout]) {
+                fragment = $0
+                return false
+            }
+        }
+        guard let fragment else { return nil }
+        let column = index - offset(fragment.rangeInElement.location)
+        let all = fragment.textLineFragments
+        let line = all.last { $0.characterRange.location <= column && ($0.characterRange.length > 0 || $0 === all.first) } ?? all.first
+        return line.map { (fragment, $0, column) }
+    }
+
+    // 화면 줄의 사각형. 글 상자 기준이다.
+    static func rect(_ fragment: NSTextLayoutFragment, _ line: NSTextLineFragment) -> NSRect {
+        line.typographicBounds.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY)
+    }
+
+    func lineRect(at index: Int) -> NSRect? {
+        lineFragment(at: index).map { EditorLayout.rect($0.fragment, $0.line) }
+    }
+
+    // 글자가 그려진 사각형. 글 상자 기준이다.
+    func characterRect(_ range: NSRange) -> NSRect? {
+        guard let start = location(range.location), let end = location(NSMaxRange(range)), let textRange = NSTextRange(location: start, end: end) else { return nil }
+        textLayoutManager.ensureLayout(for: textRange)
+        var result: NSRect?
+        textLayoutManager.enumerateTextSegments(in: textRange, type: .standard, options: [.rangeNotRequired]) { _, frame, _, _ in
+            result = result.map { $0.union(frame) } ?? frame
+            return true
+        }
+        return result
+    }
+
+    // 다음(앞) 화면 줄. 숨긴 문단은 배치에 없으므로 저절로 건너뛴다.
+    func neighbor(_ fragment: NSTextLayoutFragment, _ line: NSTextLineFragment, forward: Bool) -> (NSTextLayoutFragment, NSTextLineFragment)? {
+        let lines = EditorLayout.lines(fragment)
+        if let i = lines.firstIndex(where: { $0 === line }) {
+            let j = forward ? i + 1 : i - 1
+            if lines.indices.contains(j) { return (fragment, lines[j]) }
+        }
+        var found: NSTextLayoutFragment?
+        let from = forward ? fragment.rangeInElement.endLocation : fragment.rangeInElement.location
+        textLayoutManager.enumerateTextLayoutFragments(from: from, options: forward ? [.ensuresLayout] : [.reverse, .ensuresLayout]) {
+            if $0 === fragment || (!forward && $0.rangeInElement.location.compare(fragment.rangeInElement.location) != .orderedAscending) { return true }
+            found = $0
+            return false
+        }
+        guard let found, let next = forward ? EditorLayout.lines(found).first : EditorLayout.lines(found).last else { return nil }
+        return (found, next)
+    }
+
+    // 줄바꿈된 긴 문장도 화면에 보이는 줄 단위로 움직인다.
+    func moveDisplayLines(_ index: Int, _ delta: Int) -> Int {
+        guard var (fragment, line, column) = lineFragment(at: index) else { return index }
+        let x = line.locationForCharacter(at: column).x
+        for _ in 0..<abs(delta) {
+            guard let next = neighbor(fragment, line, forward: delta > 0) else { break }
+            (fragment, line) = next
+        }
+        column = line.characterIndex(for: CGPoint(x: x, y: line.typographicBounds.height / 2))
+        let start = offset(fragment.rangeInElement.location)
+        let first = line.characterRange.location
+        // TextKit 1처럼 화면 줄의 마지막 글자(문단 끝이면 줄바꿈)를 넘지 않는다. 넘으면 다음 줄로 간다.
+        var last = max(first, line.characterRange.location + line.characterRange.length - 1)
+        let text = textStorage?.string as NSString? ?? ""
+        if last > first, start + last < text.length, text.character(at: start + last) == 10, text.character(at: start + last - 1) == 13 { last -= 1 }
+        return start + min(max(column, first), last)
+    }
+
+    // 문단(논리 줄) 전체의 사각형. 글 상자 기준이다. 앞의 배치를 모두 마쳐야 위치가 정확하다.
+    func paragraphRect(at index: Int) -> NSRect? {
+        guard let location = location(index), let range = NSTextRange(location: contentStorage.documentRange.location, end: location) else { return nil }
+        textLayoutManager.ensureLayout(for: range)
+        guard let (fragment, _, _) = lineFragment(at: index) else { return nil }
+        let lines = EditorLayout.lines(fragment)
+        guard let first = lines.first, let last = lines.last else { return nil }
+        return EditorLayout.rect(fragment, first).union(EditorLayout.rect(fragment, last))
+    }
+
+    // MARK: 화면에만 칠하는 색
+
+    func removeColor(_ key: NSAttributedString.Key) {
+        textLayoutManager.removeRenderingAttribute(key, for: textLayoutManager.documentRange)
+    }
+
+    func addColor(_ key: NSAttributedString.Key, _ color: NSColor, _ range: NSRange) {
+        guard let start = location(range.location), let end = location(NSMaxRange(range)), let textRange = NSTextRange(location: start, end: end) else { return }
+        textLayoutManager.addRenderingAttribute(key, value: color, for: textRange)
+    }
+
+    func color(_ key: NSAttributedString.Key, at index: Int) -> Any? {
+        guard let location = location(index) else { return nil }
+        var value: Any?
+        textLayoutManager.enumerateRenderingAttributes(from: location, reverse: false) { _, attributes, range in
+            if range.contains(location) { value = attributes[key] }
+            return false
+        }
+        return value
+    }
+
+    // MARK: 접힌 줄 끝의 ...
+
+    // 접힌 제목 줄 끝에 `...`을 그린다. 글에는 넣지 않으므로 저장에도 들어가지 않는다.
+    func drawPlaceholders(in dirtyRect: NSRect, origin: NSPoint) {
+        guard let editor, let storage = textStorage, let font = storage.length > 0 ? storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont : nil else { return }
+        let viewport = textLayoutManager.textViewportLayoutController.viewportRange
+        let first = viewport.map { offset($0.location) } ?? 0
+        let last = viewport.map { offset($0.endLocation) } ?? storage.length
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: placeholderColor]
-        // 그리는 범위에 든 접힘만 본다. 접힘마다 글리프 위치를 찾으면 그만큼 배치를 다시 묻는다.
-        let chars = characterRange(forGlyphRange: range, actualGlyphRange: nil)
-        for fold in editor.folds.closedInDocument
-        where fold.start > chars.location && fold.start <= NSMaxRange(chars) && !isHidden(fold.start - 1) {
-            let glyph = glyphIndexForCharacter(at: fold.start - 1)
-            guard NSLocationInRange(glyph, range) else { continue }
-
-            let used = lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
-            ("..." as NSString).draw(at: NSPoint(x: origin.x + used.maxX, y: origin.y + used.minY), withAttributes: attributes)
+        for fold in editor.folds.closedInDocument where fold.start > 0 && fold.start >= first && fold.start <= last && !isHidden(fold.start - 1) {
+            guard let (fragment, line, _) = lineFragment(at: fold.start - 1) else { continue }
+            let rect = EditorLayout.rect(fragment, line).offsetBy(dx: origin.x, dy: origin.y)
+            guard rect.intersects(dirtyRect.insetBy(dx: -1000, dy: 0)) else { continue }
+            let x = origin.x + fragment.layoutFragmentFrame.minX + line.typographicBounds.minX + line.locationForCharacter(at: fold.start - offset(fragment.rangeInElement.location)).x
+            ("..." as NSString).draw(at: NSPoint(x: x, y: rect.minY), withAttributes: attributes)
         }
     }
 }
@@ -202,7 +313,7 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
         onChange?(editedRange.location, editedRange.length - delta, editedRange.length)
-        if isShown { (view.layoutManager as? HidingLayoutManager)?.recalculate() }
+        if isShown { (view as? EditorView)?.foldLayout?.recalculate() }
     }
 }
 
@@ -287,7 +398,14 @@ enum PhysicalKeys {
 
 final class EditorView: NSTextView {
     var editor: EditorBuffer!
-    var vim: VimMode?
+    var vim: VimMode? {
+        didSet { updateBlockCursor() }
+    }
+    weak var foldLayout: EditorLayout?
+    // Normal 모드의 글자를 덮는 커서. TextKit 2의 NSTextView는 drawInsertionPoint를 부르지 않으므로 따로 그린다.
+    let blockCursor = BlockCursorView()
+    // 자체 검사가 포커스를 가져가지 않고 화면을 찍을 때만 켠다.
+    var showsCursorWithoutFocus = false
     var onVimChanged: (() -> Void)?
     var onEscapeWithoutVim: (() -> Bool)?
     // Vim이 키를 처리하는 동안 바뀌는 선택은 Vim이 직접 정한 것이다.
@@ -304,6 +422,7 @@ final class EditorView: NSTextView {
         vim?.process(VimMode.escape)
         breakUndoCoalescing()
         needsDisplay = true
+        modeMayHaveChanged()
         onVimChanged?()
     }
 
@@ -311,6 +430,7 @@ final class EditorView: NSTextView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.option), !flags.contains(.command), !hasMarkedText(), onOptionKey?(event) == true {
             needsDisplay = true
+            modeMayHaveChanged()
             onVimChanged?()
             return
         }
@@ -331,6 +451,7 @@ final class EditorView: NSTextView {
             // 평소 Ctrl+W는 문서를 닫지만, Insert에서는 Vim에 익은 손이 눌러도 아무 일이 없게 한다.
             if ctrl && key == "w" { return }
             if event.keyCode == UInt16(kVK_Escape) || (ctrl && key == "[") { stopInsert() } else { super.keyDown(with: event) }
+            modeMayHaveChanged()
             onVimChanged?()
             return
         }
@@ -339,6 +460,7 @@ final class EditorView: NSTextView {
         let c = flags.contains(.control) ? PhysicalKeys.control(event, vim: vim) : PhysicalKeys.character(event)
         if let c { vim.process(c) }
         needsDisplay = true
+        modeMayHaveChanged()
         onVimChanged?()
     }
 
@@ -393,7 +515,7 @@ final class EditorView: NSTextView {
     }
 
     // 숨긴 곳에는 커서를 두지 않는다.
-    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+    func hideOutOfReach(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         guard
             let editor, ranges.count == 1, let range = ranges.first?.rangeValue, range.length == 0
         else {
@@ -407,40 +529,109 @@ final class EditorView: NSTextView {
         super.setSelectedRanges([NSValue(range: NSRange(location: at, length: 0))], affinity: affinity, stillSelecting: stillSelecting)
     }
 
-    // Normal 모드에서는 글자를 덮는 커서로 그린다.
-    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
-        guard vim?.state == .normal else {
-            super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
-            return
-        }
-        guard flag else {
-            setNeedsDisplay(blockRect(rect), avoidAdditionalLayout: true)
-            return
-        }
-        color.withAlphaComponent(0.45).setFill()
-        blockRect(rect).fill(using: .sourceOver)
+    // Normal과 Insert를 오가면 시스템 커서와 덮는 커서를 바꿔 보인다.
+    func modeMayHaveChanged() {
+        updateInsertionPointStateAndRestartTimer(true)
+        updateBlockCursor()
     }
 
-    // 커서 아래 글자의 폭으로 그린다. 글꼴의 가장 넓은 글자 폭(두 칸짜리 글자)으로 그리면 영문 위에서 두 배로 넓다.
-    func blockRect(_ rect: NSRect) -> NSRect {
-        var block = rect
-        block.size.width = characterWidth(at: selectedRange().location)
-        return block
+    // Normal 모드에서는 시스템 커서 대신 글자를 덮는 커서를 보인다.
+    override var shouldDrawInsertionPoint: Bool {
+        vim?.state == .normal ? false : super.shouldDrawInsertionPoint
+    }
+
+    func updateBlockCursor() {
+        let shown = vim?.state == .normal && (showsCursorWithoutFocus || (window?.isKeyWindow == true && window?.firstResponder === self))
+        guard shown, let rect = blockCursorRect() else {
+            blockCursor.isHidden = true
+            return
+        }
+        if blockCursor.superview !== self || subviews.last !== blockCursor { addSubview(blockCursor, positioned: .above, relativeTo: nil) }
+        blockCursor.color = insertionPointColor.withAlphaComponent(0.45)
+        blockCursor.frame = rect
+        blockCursor.isHidden = false
+    }
+
+    // 커서 아래 글자의 사각형. 폭은 그 글자의 폭이다. 글꼴의 가장 넓은 글자 폭(두 칸짜리 글자)으로 그리면 영문 위에서 두 배로 넓다.
+    func blockCursorRect() -> NSRect? {
+        let index = selectedRange().location
+        guard let foldLayout, let line = foldLayout.lineRect(at: index) else { return nil }
+        let x = foldLayout.lineFragment(at: index).map { $0.fragment.layoutFragmentFrame.minX + $0.line.typographicBounds.minX + $0.line.locationForCharacter(at: $0.column).x } ?? line.minX
+        let origin = textContainerOrigin
+        return NSRect(x: origin.x + x, y: origin.y + line.minY, width: characterWidth(at: index), height: line.height)
     }
 
     // 줄 끝이나 글의 끝에서는 영문 한 글자 폭이다. 한글처럼 여러 코드로 된 글자는 한 글자로 잰다.
     func characterWidth(at index: Int) -> CGFloat {
         let fallback = ("a" as NSString).size(withAttributes: [.font: font ?? .systemFont(ofSize: 15)]).width
         let text = string as NSString
-        guard let layoutManager, let textContainer, index < text.length, text.character(at: index) != 10, text.character(at: index) != 13 else { return fallback }
-        let glyphs = layoutManager.glyphRange(forCharacterRange: text.rangeOfComposedCharacterSequence(at: index), actualCharacterRange: nil)
-        let width = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer).width
-        return width > 0 ? width : fallback
+        guard let foldLayout, index < text.length, text.character(at: index) != 10, text.character(at: index) != 13,
+              let rect = foldLayout.characterRect(text.rangeOfComposedCharacterSequence(at: index)) else { return fallback }
+        return rect.width > 0 ? rect.width : fallback
     }
 
-    override func setNeedsDisplay(_ invalidRect: NSRect, avoidAdditionalLayout flag: Bool) {
-        var rect = invalidRect
-        if vim?.state == .normal { rect.size.width += (font ?? .systemFont(ofSize: 15)).maximumAdvancement.width }
-        super.setNeedsDisplay(rect, avoidAdditionalLayout: flag)
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        hideOutOfReach(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        updateBlockCursor()
     }
+
+    override func didChangeText() {
+        super.didChangeText()
+        updateBlockCursor()
+    }
+
+    override func layout() {
+        super.layout()
+        updateBlockCursor()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        DispatchQueue.main.async { [weak self] in self?.updateBlockCursor() }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        DispatchQueue.main.async { [weak self] in self?.updateBlockCursor() }
+        return resigned
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        guard let window else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowKeyChanged), name: name, object: window)
+        }
+    }
+
+    @objc func windowKeyChanged() { updateBlockCursor() }
+
+    // 접힌 제목 줄 끝의 `...`. 글자는 TextKit 2가 따로 된 뷰에 그리므로, 바탕 위 글자 옆 빈자리에 그린다.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        foldLayout?.drawPlaceholders(in: dirtyRect, origin: textContainerOrigin)
+    }
+}
+
+// Normal 모드의 글자를 덮는 커서.
+final class BlockCursorView: NSView {
+    var color = NSColor.textColor {
+        didSet { layer?.backgroundColor = color.cgColor }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    // 마우스는 아래 글이 받는다.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

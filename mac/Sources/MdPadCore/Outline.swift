@@ -135,18 +135,82 @@ public enum Outline {
 // 제목 수 × 글 길이만큼 걸려 큰 문서에서 몇 초씩 멈춘다.
 public struct OutlineMap {
     public let spans: [Span]
-    let lines: [String]
+    // 글의 UTF-16. 줄마다 문자열을 만들면 큰 문서에서 그것만으로 십여 ms가 걸리므로, 필요한 줄만 그때 만든다.
+    let units: [UInt16]
     let code: [Bool]
     // 코드 블록 밖 제목의 단계. 제목이 아니면 0.
     let levels: [Int]
 
     public init(_ text: NSString) {
-        spans = Outline.lineSpans(text)
-        let lines = spans.map { text.substring(with: NSRange(location: $0.start, length: $0.end - $0.start)) }
-        self.lines = lines
-        let code = Outline.codeLines(lines)
+        var units = [UInt16](repeating: 0, count: text.length)
+        text.getCharacters(&units, range: NSRange(location: 0, length: text.length))
+        var spans: [Span] = []
+        var start = 0
+        for i in units.indices where units[i] == 10 {
+            spans.append((start, i > start && units[i - 1] == 13 ? i - 1 : i))
+            start = i + 1
+        }
+        spans.append((start, units.count))
+
+        var code: [Bool] = []
+        var levels: [Int] = []
+        code.reserveCapacity(spans.count)
+        levels.reserveCapacity(spans.count)
+        var open = false
+        for span in spans {
+            let fence = OutlineMap.isFence(units, span)
+            let inCode = open || fence
+            if fence { open.toggle() }
+            code.append(inCode)
+            levels.append(inCode ? 0 : OutlineMap.headingLevel(units, span))
+        }
+        self.units = units
+        self.spans = spans
         self.code = code
-        levels = zip(lines, code).map { $1 ? 0 : Outline.headingLevel($0) }
+        self.levels = levels
+    }
+
+    // Outline.headingLevel과 같다.
+    static func headingLevel(_ units: [UInt16], _ span: Span) -> Int {
+        var level = 0
+        while span.start + level < span.end && units[span.start + level] == 35 { level += 1 }
+        guard (1...6).contains(level) else { return 0 }
+        let after = span.start + level
+        return after == span.end || units[after] == 32 || units[after] == 9 ? level : 0
+    }
+
+    // Outline.isFence와 같다.
+    static func isFence(_ units: [UInt16], _ span: Span) -> Bool {
+        var i = span.start
+        while i < span.end && units[i] == 32 { i += 1 }
+        guard i - span.start <= 3, i + 3 <= span.end else { return false }
+        let c = units[i]
+        return (c == 96 || c == 126) && units[i + 1] == c && units[i + 2] == c
+    }
+
+    func line(_ i: Int) -> String {
+        String(utf16CodeUnits: Array(units[spans[i].start..<spans[i].end]), count: spans[i].end - spans[i].start)
+    }
+
+    func lastContentLine(_ line: Int) -> Int {
+        var line = line
+        while line > 0 && Outline.isBlank(self.line(line)) { line -= 1 }
+        return line
+    }
+
+    // Outline.lastDescendant와 같다.
+    func lastDescendant(_ line: Int) -> Int {
+        let indent = Outline.indentOf(self.line(line))
+        var last = line
+        var i = line + 1
+        while i < spans.count {
+            defer { i += 1 }
+            let text = self.line(i)
+            if Outline.isBlank(text) { continue }
+            if code[i] || levels[i] > 0 || Outline.indentOf(text) <= indent { break }
+            last = i
+        }
+        return last
     }
 
     public func locate(_ index: Int) -> Int {
@@ -173,11 +237,11 @@ public struct OutlineMap {
     func sectionEnd(_ heading: Int) -> Int {
         let level = heading < 0 ? Int.max : levels[heading]
         var i = heading + 1
-        while i < lines.count {
+        while i < spans.count {
             if levels[i] > 0 && levels[i] <= level { return i }
             i += 1
         }
-        return lines.count
+        return spans.count
     }
 
     public func foldEnd(_ line: Int) -> Int? {
@@ -187,10 +251,10 @@ public struct OutlineMap {
         }
         if levels[line] > 0 {
             let end = sectionEnd(line) - 1
-            return Outline.lastContentLine(lines, end) > line ? end : nil
+            return lastContentLine(end) > line ? end : nil
         }
-        if Outline.isItem(lines[line]) {
-            let last = Outline.lastDescendant(lines, code, line)
+        if Outline.isItem(self.line(line)) {
+            let last = lastDescendant(line)
             return last > line ? last : nil
         }
         return nil
@@ -198,13 +262,13 @@ public struct OutlineMap {
 
     public func bodyEnd(_ line: Int) -> Int? {
         var end = line
-        while end + 1 < lines.count && levels[end + 1] == 0 { end += 1 }
-        return Outline.lastContentLine(lines, end) > line ? end : nil
+        while end + 1 < spans.count && levels[end + 1] == 0 { end += 1 }
+        return lastContentLine(end) > line ? end : nil
     }
 
     public func foldTarget(_ line: Int, stopAtItem: Bool) -> Int? {
         if foldEnd(line) != nil { return line }
-        if stopAtItem && !code[line] && Outline.isItem(lines[line]) { return nil }
+        if stopAtItem && !code[line] && Outline.isItem(self.line(line)) { return nil }
 
         let owner = nearestHeading(line)
         return owner >= 0 && foldEnd(owner) != nil ? owner : nil
@@ -230,6 +294,6 @@ public struct OutlineMap {
         if owner < 0 { return nil }
 
         let last = sectionEnd(owner) - 1
-        return (owner, includeTrailingBlanks ? last : Outline.lastContentLine(lines, last))
+        return (owner, includeTrailingBlanks ? last : lastContentLine(last))
     }
 }
