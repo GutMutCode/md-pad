@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace MdPad;
 
@@ -11,10 +12,74 @@ sealed record FileTreeItem(string FullPath, string Name, int Depth, bool IsDirec
 {
     public string Arrow => IsDirectory ? (IsExpanded ? "▾" : "▸") : "";
 
-    public Thickness Margin => new(Depth * 14, 0, 0, 0);
-
     // UI Automation이 이 글을 항목 이름으로 쓴다.
     public override string ToString() => Name;
+}
+
+// 사이드바 한 줄의 들여쓰기. 깊이 들어가도 커서 줄의 이름은 다 보이도록, 넘치면 들여쓰기부터 줄이고 줄인 자리에 …를 둔다.
+// 이름만으로도 넘치면 … 자리만 남기고 이름 끝을 자른다. 다른 줄은 트리 모양을 지킨다.
+static class SidebarRow
+{
+    public static (double Indent, bool Elided) Indent(int depth, double step, double textWidth, double room, bool selected, double ellipsis)
+    {
+        var full = depth * step;
+        if (!selected || full + textWidth <= room) return (full, false);
+        var indent = Math.Max(ellipsis, room - textWidth);
+        return indent < full ? (indent, true) : (full, false);
+    }
+}
+
+// 사이드바 한 줄을 놓는다. 자식은 … 표시, 화살표, 이름 차례다. 폭이 바뀌거나 커서가 오가면 들여쓰기를 다시 정한다.
+sealed class SidebarRowPanel : Panel
+{
+    public const double Step = 14;
+
+    public static readonly DependencyProperty DepthProperty = DependencyProperty.Register(
+        nameof(Depth), typeof(int), typeof(SidebarRowPanel), new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public static readonly DependencyProperty SelectedProperty = DependencyProperty.Register(
+        nameof(Selected), typeof(bool), typeof(SidebarRowPanel), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    public int Depth
+    {
+        get => (int)GetValue(DepthProperty);
+        set => SetValue(DepthProperty, value);
+    }
+
+    public bool Selected
+    {
+        get => (bool)GetValue(SelectedProperty);
+        set => SetValue(SelectedProperty, value);
+    }
+
+    // 다 보일 때의 폭을 바란다. 목록은 가로로 굴리지 않으므로 넘치면 목록의 폭을 받는다.
+    protected override Size MeasureOverride(Size available)
+    {
+        double width = Depth * Step, height = 0;
+        for (var i = 0; i < InternalChildren.Count; i++)
+        {
+            var child = InternalChildren[i];
+            child.Measure(new Size(double.PositiveInfinity, available.Height));
+            if (i > 0) width += child.DesiredSize.Width;
+            height = Math.Max(height, child.DesiredSize.Height);
+        }
+        return new Size(double.IsInfinity(available.Width) ? width : Math.Min(width, available.Width), height);
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        if (InternalChildren.Count < 3) return final;
+        UIElement marker = InternalChildren[0], arrow = InternalChildren[1], name = InternalChildren[2];
+        var markerWidth = marker.DesiredSize.Width;
+        var arrowWidth = arrow.DesiredSize.Width;
+        var (indent, elided) = SidebarRow.Indent(Depth, Step, arrowWidth + name.DesiredSize.Width, final.Width, Selected, markerWidth);
+
+        // 크기를 0으로 놓은 자식은 보이지 않는다.
+        marker.Arrange(elided ? new Rect(indent - markerWidth, 0, markerWidth, final.Height) : new Rect());
+        arrow.Arrange(new Rect(indent, 0, arrowWidth, final.Height));
+        name.Arrange(new Rect(indent + arrowWidth, 0, Math.Max(0, final.Width - indent - arrowWidth), final.Height));
+        return final;
+    }
 }
 
 // 폴더를 줄 목록으로 펼쳐 둔다. 폴더는 펼칠 때 읽고, 파일 시스템을 감시하지는 않는다.

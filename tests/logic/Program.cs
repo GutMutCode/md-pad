@@ -232,6 +232,7 @@ static class Program
         PreviewLines();
         PreviewMatchesSpec();
         AutoPairsMatchSpec();
+        SidebarRowMatchesSpec();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
 
@@ -2233,6 +2234,38 @@ static class Program
             var actual = PreviewHtml.Render(item.GetProperty("markdown").GetString()!).Replace("\r", "").Trim();
             Check($"preview: {item.GetProperty("name").GetString()}", actual, item.GetProperty("html").GetString()!);
         }
+    }
+
+    // 사이드바의 커서 줄은 들여쓰기를 줄여서라도 이름을 다 보여 준다(spec/functions/sidebar.json).
+    static void SidebarRowMatchesSpec()
+    {
+        using var sidebar = JsonDocument.Parse(File.ReadAllText(SourceFile("spec/functions/sidebar.json")));
+        foreach (var item in sidebar.RootElement.EnumerateArray())
+        {
+            var args = item.GetProperty("args");
+            var (indent, elided) = SidebarRow.Indent(args[0].GetInt32(), args[1].GetDouble(), args[2].GetDouble(), args[3].GetDouble(), args[4].GetBoolean(), args[5].GetDouble());
+            var expect = item.GetProperty("expect");
+            Check(item.GetProperty("name").GetString()!, $"{Math.Round(indent)} {elided}", $"{expect[0].GetDouble()} {expect[1].GetBoolean()}");
+        }
+
+        // 화면의 패널도 같은 들여쓰기로 놓는다.
+        System.Windows.Controls.TextBlock Block(string text, double width = double.NaN) => new() { Text = text, FontSize = 14, Width = width };
+        var panel = new SidebarRowPanel { Depth = 12, Selected = true };
+        var marker = Block("…");
+        var name = Block("메모.md");
+        panel.Children.Add(marker);
+        panel.Children.Add(Block("", 14));
+        panel.Children.Add(name);
+        panel.Measure(new System.Windows.Size(150, 20));
+        panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
+        var origin = new System.Windows.Point(0, 0);
+        var nameLeft = name.TranslatePoint(origin, panel).X;
+        Check("sidebar: a deep selected row shows its whole name", nameLeft + name.DesiredSize.Width <= 150.5 && nameLeft < 12 * SidebarRowPanel.Step, $"{nameLeft} + {name.DesiredSize.Width}");
+        Check("sidebar: the marker shows where the indent was cut", marker.RenderSize.Width > 0);
+        panel.Selected = false;
+        panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
+        Check("sidebar: other rows keep the tree's indent", name.TranslatePoint(origin, panel).X.ToString(), (12 * SidebarRowPanel.Step + 14).ToString());
+        Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
     }
 
     // 짝 글자는 macOS 앱과 같은 사례로 확인한다. 숨은 편집기에 글자를 실제로 넣고 Backspace를 누른다. \b는 Backspace다.

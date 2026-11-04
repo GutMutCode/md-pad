@@ -428,6 +428,36 @@ final class SelfTest {
         pane.sidebar.process("y")
         check("휴지통으로 보내면 문서도 닫힘", !app.documents.items.contains { $0.name == "renamed.md" })
 
+        // 깊은 곳의 커서 줄은 들여쓰기를 줄여서라도 이름을 다 보여 주고, 다른 줄은 트리 모양을 지킨다.
+        let deep = (1...12).reduce(folder) { $0.appendingPathComponent("폴더\($1)") }
+        try? FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+        let deepNote = deep.appendingPathComponent("메모.md")
+        try? "글".write(to: deepNote, atomically: true, encoding: .utf8)
+        // 실제로 쓰는 차례대로: 문서를 열고 사이드바를 연다. 사이드바는 Git 저장소의 맨 위에서 시작한다.
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        app.closeSidebar()
+        app.open(deepNote)
+        app.openSidebar()
+        // 표가 줄을 만들고 폭을 정하는 차례 그대로 본다. 직접 배치를 부르면 폭이 정해지기 전의 잘못을 놓친다.
+        let rowOf = { (row: Int) -> SidebarRowView? in
+            self.settle()
+            return pane.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarRowView
+        }
+        let selectedRow = pane.sidebar.tree.selected
+        if let row = rowOf(selectedRow), let parent = rowOf(selectedRow - 1) {
+            let full = Double(row.depth) * SidebarRowView.step
+            check("깊은 커서 줄은 이름이 다 보임", row.label.frame.width >= row.label.intrinsicContentSize.width - 0.5 && row.label.frame.maxX <= row.bounds.width + 0.5, "\(row.label.frame) \(row.label.intrinsicContentSize) \(row.bounds)")
+            check("줄인 들여쓰기 자리에 …", !row.marker.isHidden && row.label.frame.minX < full, "\(row.label.frame.minX) < \(full)")
+            check("다른 줄은 들여쓰기를 지킴", parent.label.frame.minX == Double(parent.depth) * SidebarRowView.step && parent.marker.isHidden)
+            check("한 단계는 14", row.depth == 13 && SidebarRowView.step == 14, "\(row.depth)")
+            pane.sidebar.tree.select(selectedRow - 1)
+            pane.sync()
+            let moved = rowOf(selectedRow)!
+            check("커서가 떠나면 트리 모양으로 돌아감", moved.label.frame.minX == full && moved.marker.isHidden, "\(moved.label.frame.minX)")
+        } else {
+            check("깊은 줄이 그려짐", false, "\(selectedRow) / \(pane.table.numberOfRows)")
+        }
+
         pane.sidebar.process("q")
         check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
     }

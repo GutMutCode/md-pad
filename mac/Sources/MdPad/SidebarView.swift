@@ -149,6 +149,7 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
             table.scrollRowToVisible(selected)
         }
         syncing = false
+        markSelectedRow()
         message.stringValue = sidebar.message
         message.isHidden = sidebar.message.isEmpty
         if !sidebar.tree.root.isEmpty { UserDefaults.standard.set(sidebar.tree.root, forKey: SidebarPane.rootKey) }
@@ -197,16 +198,59 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let item = sidebar.tree.items[row]
-        let label = NSTextField(labelWithString: "\(String(repeating: "   ", count: item.depth))\(item.arrow.isEmpty ? "  " : item.arrow) \(item.name)")
-        label.font = item.isCurrent ? AppDelegate.writingFont(13).bold : AppDelegate.writingFont(13)
-        label.lineBreakMode = .byTruncatingTail
-        label.toolTip = item.fullPath
-        return label
+        SidebarRowView(sidebar.tree.items[row], selected: row == sidebar.tree.selected)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         if !syncing && table.selectedRow >= 0 { sidebar.tree.select(table.selectedRow) }
+        markSelectedRow()
+    }
+
+    // 커서 줄만 이름을 다 보여 주므로, 커서가 옮겨 가면 보이는 줄을 다시 맞춘다.
+    func markSelectedRow() {
+        table.enumerateAvailableRowViews { rowView, row in
+            (rowView.view(atColumn: 0) as? SidebarRowView)?.selected = row == table.selectedRow
+        }
+    }
+}
+
+// 사이드바 한 줄. 폭이 바뀔 때마다 들여쓰기를 다시 정한다(SidebarRow.indent).
+final class SidebarRowView: NSView {
+    static let step = 14.0
+    let label: NSTextField
+    let marker = NSTextField(labelWithString: "…")
+    let depth: Int
+    var selected: Bool { didSet { if selected != oldValue { needsLayout = true } } }
+
+    init(_ item: FileTreeItem, selected: Bool) {
+        depth = item.depth
+        self.selected = selected
+        label = NSTextField(labelWithString: "\(item.arrow.isEmpty ? " " : item.arrow) \(item.name)")
+        super.init(frame: .zero)
+        let font = AppDelegate.writingFont(13)
+        label.font = item.isCurrent ? font.bold : font
+        marker.font = font
+        marker.textColor = .tertiaryLabelColor
+        toolTip = item.fullPath
+        addSubview(marker)
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    // 고른 줄은 이름이 넘치면 가운데를 잘라 확장자를 남긴다.
+    override func layout() {
+        super.layout()
+        let size = label.intrinsicContentSize
+        let markerWidth = marker.intrinsicContentSize.width
+        let fit = SidebarRow.indent(depth: depth, step: SidebarRowView.step, textWidth: size.width, room: bounds.width, selected: selected, ellipsis: markerWidth)
+        let y = ((bounds.height - size.height) / 2).rounded()
+        marker.isHidden = !fit.elided
+        marker.frame = NSRect(x: fit.indent - markerWidth, y: y, width: markerWidth, height: size.height)
+        label.lineBreakMode = selected ? .byTruncatingMiddle : .byTruncatingTail
+        label.frame = NSRect(x: fit.indent, y: y, width: max(0, bounds.width - fit.indent), height: size.height)
     }
 }
 

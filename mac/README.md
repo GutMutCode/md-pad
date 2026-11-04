@@ -53,6 +53,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | 찾기 막대의 Alt+A | ⌥A |
 | 사이드바의 Alt+Shift+H/L | ⌥⇧H/L |
 | 사이드바의 Delete | ⌦ (fn+Delete) |
+| 사이드바의 커서 줄 이름이 넘치면 끝을 자름 | 가운데를 잘라 확장자를 남김 |
 
 단축키 찾기(F1, ⇧⌘P)에서 Windows의 키 이름(`ctrl+k`, `alt+up`)으로 입력해도 맞는 Mac 키를 찾습니다.
 

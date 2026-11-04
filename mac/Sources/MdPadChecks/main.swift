@@ -145,6 +145,10 @@ func call(_ function: String, _ args: [Any]) -> Any? {
     case "headingText": return Links.headingText(text)
     case "findAll": return TextSearch.findAll(text as NSString, args[1] as! String, wholeWord: args[2] as! Bool)
     case "pendingClosers": return AutoPairs.pendingClosers(text, args[1] as! String)
+    case "sidebarIndent":
+        let n = args.map { ($0 as? NSNumber)?.doubleValue ?? 0 }
+        let fit = SidebarRow.indent(depth: Int(n[0]), step: n[1], textWidth: n[2], room: n[3], selected: args[4] as! Bool, ellipsis: n[5])
+        return [Int(fit.indent.rounded()), fit.elided]
     case "searchNext":
         let found = TextSearch.next(text as NSString, args[1] as! String, from: args[2] as! Int, forward: args[3] as! Bool)
         return [found.index, found.wrapped]

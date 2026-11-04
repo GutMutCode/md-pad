@@ -12,6 +12,17 @@ public struct FileTreeItem: Equatable {
     public var arrow: String { isDirectory ? (isExpanded ? "▾" : "▸") : "" }
 }
 
+// 사이드바 한 줄의 들여쓰기. 깊이 들어가도 커서 줄의 이름은 다 보이도록, 넘치면 들여쓰기부터 줄이고 줄인 자리에 …를 둔다.
+// 이름만으로도 넘치면 … 자리만 남기고, 이름은 화면이 가운데를 잘라 확장자를 남긴다. 다른 줄은 트리 모양을 지킨다.
+public enum SidebarRow {
+    public static func indent(depth: Int, step: Double, textWidth: Double, room: Double, selected: Bool, ellipsis: Double) -> (indent: Double, elided: Bool) {
+        let full = Double(depth) * step
+        if !selected || full + textWidth <= room { return (full, false) }
+        let indent = max(ellipsis, room - textWidth)
+        return indent < full ? (indent, true) : (full, false)
+    }
+}
+
 // 폴더를 줄 목록으로 펼쳐 둔다. 폴더는 펼칠 때 읽고, 파일 시스템을 감시하지는 않는다.
 public final class FileTreeModel {
     var expanded = Set<String>()

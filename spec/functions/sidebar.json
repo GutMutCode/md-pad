@@ -1,0 +1,10 @@
+[
+  { "name": "사이드바: 커서가 아닌 줄은 넘쳐도 들여쓰기를 그대로 둠", "function": "sidebarIndent", "args": [5, 14, 200, 150, false, 10], "expect": [70, false] },
+  { "name": "사이드바: 들어가는 커서 줄은 그대로", "function": "sidebarIndent", "args": [2, 14, 100, 220, true, 10], "expect": [28, false] },
+  { "name": "사이드바: 딱 맞는 커서 줄도 그대로", "function": "sidebarIndent", "args": [7, 14, 102, 200, true, 10], "expect": [98, false] },
+  { "name": "사이드바: 넘치는 커서 줄은 이름이 다 보이도록 들여쓰기를 줄임", "function": "sidebarIndent", "args": [10, 14, 120, 200, true, 10], "expect": [80, true] },
+  { "name": "사이드바: 조금 넘치면 조금만 줄임", "function": "sidebarIndent", "args": [8, 14, 100, 200, true, 10], "expect": [100, true] },
+  { "name": "사이드바: 이름만으로도 넘치면 … 자리만 남김", "function": "sidebarIndent", "args": [6, 14, 300, 200, true, 10], "expect": [10, true] },
+  { "name": "사이드바: 맨 위 줄은 줄일 들여쓰기가 없음", "function": "sidebarIndent", "args": [0, 14, 300, 200, true, 10], "expect": [0, false] },
+  { "name": "사이드바: … 자리보다 얕으면 줄이지 않음", "function": "sidebarIndent", "args": [1, 14, 300, 200, true, 20], "expect": [14, false] }
+]
