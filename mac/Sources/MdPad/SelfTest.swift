@@ -91,6 +91,7 @@ final class SelfTest {
         preview()
         format()
         pairs()
+        screenLines()
         findBar()
         commandLine()
         pickers()
@@ -140,6 +141,35 @@ final class SelfTest {
         app.bold()
         check("굵게", editor.store.text as String == "**word**", editor.store.text as String)
         check("고른 글을 굵게 한 뒤에는 고른 채로 둠", view.vim?.state == .visual && editor.selectedText == "word")
+    }
+
+    // 긴 문서는 끝까지 굴러가고, zt zz zb는 커서 줄을 화면 맨 위·가운데·맨 아래로 굴린다. 커서는 그대로다.
+    func screenLines() {
+        app.load((0..<300).map { "줄 \($0)" }.joined(separator: "\n"))
+        view.vim?.enterNormal()
+        let scroll = view.enclosingScrollView!
+        press(kVK_ANSI_G, characters: "G", flags: .shift)
+        check("G로 문서 끝이 보임", scroll.contentView.bounds.maxY > view.frame.height - 2 && view.frame.height > 7000, "\(scroll.contentView.bounds) \(view.frame.height)")
+
+        let target = (editor.text as NSString).range(of: "줄 150").location + 2
+        editor.select(target)
+        view.vim?.syncFromEditor()
+        let line = app.layout.lineFragmentRect(forGlyphAt: app.layout.glyphIndexForCharacter(at: target), effectiveRange: nil)
+        let visible = scroll.contentView.bounds.height
+        for (key, code, place) in [("t", kVK_ANSI_T, 0.0), ("z", kVK_ANSI_Z, 0.5), ("b", kVK_ANSI_B, 1.0)] {
+            press(kVK_ANSI_Z, characters: "z")
+            press(code, characters: key)
+            let top = line.minY + view.textContainerOrigin.y - scroll.contentView.bounds.minY
+            let expected = CGFloat(place) * (visible - line.height)
+            check("z\(key)", abs(top - expected) < 2 && editor.selectionStart == target, "top \(top), expected \(expected)")
+        }
+
+        // NSTextView는 마지막 줄 아래로 굴리지 않으므로 문서 끝 가까이에서는 끝까지만 간다.
+        editor.select((editor.text as NSString).range(of: "줄 298").location)
+        view.vim?.syncFromEditor()
+        press(kVK_ANSI_Z, characters: "z")
+        press(kVK_ANSI_T, characters: "t")
+        check("문서 끝 가까이의 zt는 끝까지만", abs(scroll.contentView.bounds.maxY - view.frame.height) < 2, "\(scroll.contentView.bounds.maxY) vs \(view.frame.height)")
     }
 
     // 짝 글자는 실제 편집기의 입력과 Backspace에서도 같다(사례는 spec/typing/pairs.json).

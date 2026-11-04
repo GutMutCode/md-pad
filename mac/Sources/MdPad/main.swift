@@ -111,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         view.isAutomaticSpellingCorrectionEnabled = false
         view.textContainerInset = NSSize(width: 12, height: 12)
         view.isVerticallyResizable = true
+        // 정하지 않으면 처음 창 높이보다 커지지 않아 긴 문서가 굴러가지 않는다.
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.autoresizingMask = .width
         let first = makeDocument()
         current = first
