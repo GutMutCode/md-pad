@@ -71,7 +71,8 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     func openPath(_ path: String) -> String? {
         view.vim?.recordJump()
         let expanded = (path as NSString).expandingTildeInPath
-        let base = self.path?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
+        // 제목 없는 글에서 연 상대 경로는 글 폴더 기준이다.
+        let base = self.path?.deletingLastPathComponent() ?? NotesFolder.ensure()
         return openOrCreate(expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : base.appendingPathComponent(expanded))
     }
 

@@ -170,7 +170,8 @@ extension AppDelegate {
         showDocument(document)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = document.path?.lastPathComponent ?? "제목 없음.md"
-        if let folder = document.path?.deletingLastPathComponent() { panel.directoryURL = folder }
+        // 처음 저장하는 글은 글 폴더에 둔다.
+        panel.directoryURL = document.path?.deletingLastPathComponent() ?? NotesFolder.ensure()
         guard panel.runModal() == .OK, let url = panel.url else { return false }
 
         // 다른 문서에 열려 있는 파일을 덮어쓰면 그 문서의 글과 파일이 어긋난다.

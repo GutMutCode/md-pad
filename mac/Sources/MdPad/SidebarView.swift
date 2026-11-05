@@ -159,7 +159,7 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
 
     static func lastRoot() -> String {
         if let saved = UserDefaults.standard.string(forKey: rootKey), FileManager.default.fileExists(atPath: saved) { return saved }
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
+        return NotesFolder.ensure().path
     }
 
     func ask(_ label: String, _ initial: String, _ selectionLength: Int, _ accept: @escaping (String) -> Void) {

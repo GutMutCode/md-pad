@@ -25,11 +25,11 @@ extension AppDelegate {
         ]
     }
 
-    // 파일을 찾을 폴더: 지금 문서의 프로젝트, 없으면 마지막으로 연 문서의 폴더, 그것도 없으면 문서 폴더.
+    // 파일을 찾을 폴더: 지금 문서의 프로젝트, 없으면 마지막으로 연 문서의 폴더, 그것도 없으면 글 폴더.
     func searchRoot() -> URL {
         if let path { return Links.projectRoot(path.deletingLastPathComponent()) }
         if let last = AppDelegate.recentFiles.existing().first { return Links.projectRoot(URL(fileURLWithPath: last).deletingLastPathComponent()) }
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return NotesFolder.ensure()
     }
 
     func openFilePicker(_ title: String, _ root: URL, accept: @escaping (PickerItem?, String) -> Void) {

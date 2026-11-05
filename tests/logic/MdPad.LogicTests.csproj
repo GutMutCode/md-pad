@@ -19,6 +19,7 @@
     <Compile Include="..\..\FileTree.cs" Link="FileTree.cs" />
     <Compile Include="..\..\Finder.cs" Link="Finder.cs" />
     <Compile Include="..\..\Folds.cs" Link="Folds.cs" />
+    <Compile Include="..\..\NotesFolder.cs" Link="NotesFolder.cs" />
     <Compile Include="..\..\KeyGuide.cs" Link="KeyGuide.cs" />
     <Compile Include="..\..\Outline.cs" Link="Outline.cs" />
     <Compile Include="..\..\PreviewHtml.cs" Link="PreviewHtml.cs" />

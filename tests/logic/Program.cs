@@ -237,9 +237,36 @@ static class Program
         SharedFunctionsMatchSpec();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
+        NotesFolderAvoidsOneDrive();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
+    }
+
+    // 새 글의 기본 폴더는 문서 폴더의 MdPad이고, 문서 폴더가 OneDrive 안이면 사용자 폴더의 MdPad다.
+    static void NotesFolderAvoidsOneDrive()
+    {
+        const string Home = @"C:\Users\a";
+        string?[] oneDrive = [@"C:\Users\a\OneDrive", null, ""];
+        Check("notes: Documents outside OneDrive", NotesFolder.Choose(@"C:\Users\a\Documents", Home, oneDrive), @"C:\Users\a\Documents\MdPad");
+        Check("notes: Documents moved into OneDrive", NotesFolder.Choose(@"C:\Users\a\OneDrive\Documents", Home, oneDrive), @"C:\Users\a\MdPad");
+        Check("notes: OneDrive's own name for Documents", NotesFolder.Choose(@"C:\Users\a\OneDrive\문서", Home, oneDrive), @"C:\Users\a\MdPad");
+        Check("notes: a work OneDrive not in the variables", NotesFolder.Choose(@"C:\Users\a\OneDrive - 회사\Documents", Home, [null]), @"C:\Users\a\MdPad");
+        Check("notes: OneDrive on another drive", NotesFolder.Choose(@"D:\Docs", Home, [@"D:\OneDrive"]), @"D:\Docs\MdPad");
+        Check("notes: no Documents folder", NotesFolder.Choose("", Home, oneDrive), @"C:\Users\a\MdPad");
+
+        var custom = Path.Combine(Path.GetTempPath(), "MdPad.LogicTests.notes-" + Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("MDPAD_NOTES_DIR", custom);
+        try
+        {
+            Check("notes: MDPAD_NOTES_DIR wins", NotesFolder.Current, custom);
+            Check("notes: Ensure makes the folder", NotesFolder.Ensure() == custom && Directory.Exists(custom), custom);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MDPAD_NOTES_DIR", null);
+            if (Directory.Exists(custom)) Directory.Delete(custom);
+        }
     }
 
     // 실행 취소 같은 기능은 편집기가 창에 올라가야 동작한다. 숨은 창이라 화면에 나타나지 않고 포커스도 가져가지 않는다.

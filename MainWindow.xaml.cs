@@ -562,7 +562,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             Filter = FileFilter,
             DefaultExt = ".md",
             FileName = document.Path is null ? "제목 없음.md" : Path.GetFileName(document.Path),
-            InitialDirectory = document.Path is null ? "" : Path.GetDirectoryName(document.Path) ?? "",
+            // 처음 저장하는 글은 글 폴더에 둔다.
+            InitialDirectory = document.Path is null ? NotesFolder.Ensure() : Path.GetDirectoryName(document.Path) ?? "",
         };
         if (dialog.ShowDialog(this) != true) return false;
 
@@ -931,9 +932,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // 기억한 곳을 못 읽으면 문서 폴더에서 시작한다.
+            // 기억한 곳을 못 읽으면 글 폴더에서 시작한다.
         }
-        return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        return NotesFolder.Ensure();
     }
 
     void RefreshSidebarDocument()
@@ -1143,7 +1144,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     string? IVimHost.OpenPath(string path)
     {
         _vim?.RecordJump();
-        var folder = _current.Path is { } current ? Path.GetDirectoryName(current)! : Environment.CurrentDirectory;
+        // 제목 없는 글에서 :e로 연 상대 경로는 글 폴더 기준이다.
+        var folder = _current.Path is { } current ? Path.GetDirectoryName(current)! : NotesFolder.Ensure();
         return OpenOrCreate(Path.Combine(folder, path));
     }
 

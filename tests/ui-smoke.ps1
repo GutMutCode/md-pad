@@ -32,6 +32,9 @@ $env:MDPAD_DATA_DIR = Join-Path $work ('data-' + [guid]::NewGuid().ToString('N')
 $trash = Join-Path $work 'trash'
 $env:MDPAD_TRASH_DIR = $trash
 
+# New documents start in this folder, so the user's notes folder stays untouched.
+$env:MDPAD_NOTES_DIR = Join-Path $work 'notes'
+
 $results = New-Object System.Collections.Generic.List[string]
 function Check($name, [bool]$ok, $detail = '') {
   $results.Add(('{0}  {1}  {2}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, ("$detail" -replace "`r?`n", '\n')))

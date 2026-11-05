@@ -191,9 +191,22 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 - 다른 창에서 여는 것도 그대로 됩니다. 시작 메뉴로 새 창을 열면 문서 목록은 창마다 따로입니다.
 - 다른 문서에 열려 있는 파일로 "다른 이름으로 저장"은 하지 않습니다.
 
+## 글 폴더
+
+새 글을 처음 저장할 때는 글 폴더에서 시작합니다. 제목 없는 문서에서 사이드바나 찾기 창을 처음 열 때, Vim의 `:e`로 상대 경로를 열 때도 이 폴더가 기준입니다. 없으면 만듭니다.
+
+| 앱 | 글 폴더 | 문서 폴더가 OneDrive 안일 때 |
+| --- | --- | --- |
+| Windows | `문서\MdPad` (`%USERPROFILE%\Documents\MdPad`) | `%USERPROFILE%\MdPad` |
+| macOS | `~/Documents/MdPad` | `~/MdPad` |
+
+- Windows는 OneDrive 백업을 켜면 문서 폴더를 OneDrive 안으로 옮깁니다. 글 폴더를 Git으로 관리하면 OneDrive가 `.git`을 동기화하다 충돌을 낼 수 있어서, 그때는 OneDrive 밖의 사용자 폴더에 둡니다. 이름이 `OneDrive`로 시작하는 폴더(`OneDrive - 회사` 등)도 OneDrive로 봅니다. Mac의 OneDrive(`~/Library/CloudStorage/OneDrive-…`)도 같습니다.
+- 글 폴더에서 `git init`을 해 두면 사이드바와 찾기 창이 하위 폴더의 글에서도 글 폴더 전체를 보고, `/`로 시작하는 링크도 글 폴더 기준이 됩니다.
+- 이미 저장한 글은 그 글이 있는 폴더에서 시작합니다. 다른 곳에 저장해도 됩니다.
+
 ## 파일 사이드바
 
-Vim 모드에서는 `Space e`, 그 밖에는 `Ctrl+Shift+E`나 보기 메뉴로 엽니다. 지금 문서의 프로젝트 폴더(`.git`이 있는 곳, 없으면 문서 폴더)에서 시작해 지금 문서에 커서를 둡니다. 제목 없는 문서에서는 마지막으로 보던 폴더에서 시작합니다. 키는 Doom Emacs의 treemacs와 neotree를 따르고, Vim 모드를 꺼도 같습니다. 한글 입력 상태에서도 그대로 동작합니다.
+Vim 모드에서는 `Space e`, 그 밖에는 `Ctrl+Shift+E`나 보기 메뉴로 엽니다. 지금 문서의 프로젝트 폴더(`.git`이 있는 곳, 없으면 문서 폴더)에서 시작해 지금 문서에 커서를 둡니다. 제목 없는 문서에서는 마지막으로 보던 폴더, 처음이면 [글 폴더](#글-폴더)에서 시작합니다. 키는 Doom Emacs의 treemacs와 neotree를 따르고, Vim 모드를 꺼도 같습니다. 한글 입력 상태에서도 그대로 동작합니다.
 
 | 키 | 동작 |
 | --- | --- |
@@ -297,6 +310,7 @@ pwsh -File install.ps1
 - `FileTree.cs` — 사이드바의 폴더 목록, 텍스트 파일 읽기, 휴지통
 - `FileSidebar.cs` — 사이드바의 키와 파일 관리
 - `RecoveryStore.cs` — 자동 복구용 복사본
+- `NotesFolder.cs` — 새 글을 저장하는 기본 폴더. OneDrive 안이면 피함
 - `ImeComposition.cs` — 한글 조합을 본문 안에 그리고, 포커스가 옮겨 가도 조합 중인 글자를 버리지 않음
 - `EmphasisToggle.cs` — 굵게·기울임 켜고 끄기
 - `AutoPairs.cs` — 짝 글자. macOS 앱과 같은 규칙인지는 [spec/typing/pairs.json](spec/typing/pairs.json)의 사례로 확인

@@ -16,9 +16,11 @@ $proj = Join-Path $work 'proj'
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $shots, (Join-Path $proj '.git'), (Join-Path $proj 'sub') | Out-Null
 
-# Test windows keep their settings in the working folder and deleted files go to its trash folder.
+# Test windows keep their settings in the working folder, deleted files go to its trash folder,
+# and new documents start in its notes folder.
 $env:MDPAD_DATA_DIR = Join-Path $work ('data-' + [guid]::NewGuid().ToString('N'))
 $env:MDPAD_TRASH_DIR = Join-Path $work 'trash'
+$env:MDPAD_NOTES_DIR = Join-Path $work 'notes'
 $recoveryDir = Join-Path $env:MDPAD_DATA_DIR 'recovery'
 
 $notes = Join-Path $proj 'notes.md'

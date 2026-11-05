@@ -1,0 +1,47 @@
+using System.IO;
+
+namespace MdPad;
+
+// 새 글을 저장하는 기본 폴더. 문서 폴더 안의 MdPad이고, 문서 폴더가 OneDrive 안에 있으면 사용자 폴더 안의 MdPad다.
+// Windows는 OneDrive 백업을 켜면 문서 폴더를 OneDrive 안으로 옮기는데, 글 폴더를 Git으로 관리하면
+// OneDrive가 .git을 동기화하다 충돌을 낼 수 있어서 피한다. macOS 앱의 NotesFolder와 같다.
+static class NotesFolder
+{
+    const string Name = "MdPad";
+
+    // oneDrives는 OneDrive 폴더들이다. 그 밖에 "OneDrive"로 시작하는 폴더("OneDrive - 회사" 등) 안이어도 피한다.
+    public static string Choose(string documents, string home, IEnumerable<string?> oneDrives)
+    {
+        var synced = oneDrives.Any(root => !string.IsNullOrEmpty(root) && FileTree.IsInside(documents, root))
+            || documents.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Any(part => part.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase));
+        return Path.Combine(documents.Length == 0 || synced ? home : documents, Name);
+    }
+
+    // 테스트가 사용자의 폴더를 건드리지 않도록 MDPAD_NOTES_DIR로 폴더를 바꿀 수 있다.
+    public static string Current => Environment.GetEnvironmentVariable("MDPAD_NOTES_DIR") is { Length: > 0 } custom
+        ? custom
+        : Choose(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            [
+                Environment.GetEnvironmentVariable("OneDrive"),
+                Environment.GetEnvironmentVariable("OneDriveConsumer"),
+                Environment.GetEnvironmentVariable("OneDriveCommercial"),
+            ]);
+
+    // 대화 상자와 사이드바가 그 폴더에서 시작하도록 없으면 만든다. 만들지 못하면 사용자 폴더다.
+    public static string Ensure()
+    {
+        var folder = Current;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        }
+    }
+}
