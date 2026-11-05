@@ -154,7 +154,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     const double MaxFollowHeight = 0.85;
 
     // 테스트가 사용자의 설정을 건드리지 않도록 MDPAD_DATA_DIR로 폴더를 바꿀 수 있다.
-    static readonly string DataFolder = Environment.GetEnvironmentVariable("MDPAD_DATA_DIR")
+    // 다른 partial 파일의 static 필드도 이 폴더로 경로를 만든다. 파일마다의 초기화 순서는 컴파일 순서를 따르므로,
+    // 필드로 두면 먼저 초기화되는 파일에서 null이 된다. 부를 때마다 계산해 순서와 상관없게 한다.
+    static string DataFolder => Environment.GetEnvironmentVariable("MDPAD_DATA_DIR")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
 
     static readonly string FontSizeFile = Path.Combine(DataFolder, "font-size.txt");
