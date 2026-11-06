@@ -182,7 +182,7 @@ extension AppDelegate {
     func applyZenLayout() {
         let width = view.enclosingScrollView?.contentView.bounds.width ?? view.bounds.width
         let side = isZen ? max(12, (width - CGFloat(fontSize) * 48) / 2) : 12
-        view.setInsets(NSSize(width: side, height: isZen ? 32 : 12))
+        view.textContainerInset = NSSize(width: side, height: isZen ? 32 : 12)
         updateTabs()
     }
 

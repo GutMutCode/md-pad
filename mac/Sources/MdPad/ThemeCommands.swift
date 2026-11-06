@@ -40,6 +40,7 @@ extension AppDelegate {
         let background = color("background", .textBackgroundColor)
         view.backgroundColor = background
         view.enclosingScrollView?.backgroundColor = background
+        view.enclosingScrollView?.documentView?.needsDisplay = true
         view.insertionPointColor = color("cursor", .textColor)
         view.selectedTextAttributes = [.backgroundColor: color("selection", .selectedTextBackgroundColor)]
         layout.placeholderColor = color("muted", .secondaryLabelColor)
@@ -110,12 +111,13 @@ extension AppDelegate {
     // 편집기의 마크다운 색 칠하기. 글에 넣지 않고 화면에만 칠하므로 저장과 실행 취소에 들어가지 않는다.
     func applySyntax() {
         guard let storage = view.textStorage, let theme else { return }
-        layout.removeColor(.foregroundColor)
+        let all = NSRange(location: 0, length: storage.length)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         var colors: [MarkdownHighlight.Kind: NSColor] = [:]
         for span in MarkdownHighlight.spans(storage.string as NSString) where NSMaxRange(span.range) <= storage.length {
             let color = colors[span.kind] ?? NSColor(theme, AppDelegate.themeKey(span.kind)) ?? .textColor
             colors[span.kind] = color
-            layout.addColor(.foregroundColor, color, span.range)
+            layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: span.range)
         }
     }
 

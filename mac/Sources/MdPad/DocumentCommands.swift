@@ -59,7 +59,7 @@ extension AppDelegate {
     // 편집기가 보여 주는 글을 그 문서의 것으로 바꾼다.
     func show(storeOf document: DocumentState) {
         guard let store = document.store as? TextViewStore, view.textStorage !== store.storage else { return }
-        layout.show(store.storage)
+        layout.replaceTextStorage(store.storage)
         applyFontSize()
     }
 

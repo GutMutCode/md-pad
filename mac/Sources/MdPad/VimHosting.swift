@@ -108,38 +108,49 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     // MARK: 화면 줄
 
     func viewLines() -> Int {
-        let lineHeight = AppDelegate.lineHeights.defaultLineHeight(for: view.font ?? AppDelegate.writingFont(fontSize)) * 1.2
+        let lineHeight = layout.defaultLineHeight(for: view.font ?? AppDelegate.writingFont(fontSize)) * 1.2
         return Int((view.enclosingScrollView?.contentView.bounds.height ?? 0) / max(lineHeight, 1))
     }
 
-    // 줄 높이만 재는 데 쓴다. 편집기에 붙이지 않으므로 편집기는 TextKit 2 그대로다.
-    static let lineHeights = NSLayoutManager()
-
     // 줄바꿈된 긴 문장도 화면에 보이는 줄 단위로 움직인다.
     func moveDisplayLines(_ index: Int, _ delta: Int) -> Int {
-        layout.moveDisplayLines(index, delta)
+        guard let container = view.textContainer, layout.numberOfGlyphs > 0 else { return index }
+        let glyph = layout.glyphIndexForCharacter(at: min(index, max(layout.numberOfGlyphs - 1, 0)))
+        var rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let x = layout.location(forGlyphAt: glyph).x + rect.minX
+        for _ in 0..<abs(delta) {
+            let point = NSPoint(x: rect.midX, y: delta > 0 ? rect.maxY + 1 : rect.minY - 1)
+            if point.y < 0 || point.y > layout.usedRect(for: container).maxY { break }
+            let next = layout.glyphIndex(for: point, in: container)
+            let nextRect = layout.lineFragmentRect(forGlyphAt: next, effectiveRange: nil)
+            if nextRect == rect { break }
+            rect = nextRect
+        }
+        let target = layout.glyphIndex(for: NSPoint(x: x, y: rect.midY), in: container)
+        return layout.characterIndexForGlyph(at: target)
     }
 
     func scrollIntoView(_ index: Int) {
-        view.scrollIntoView(index)
+        view.scrollRangeToVisible(NSRange(location: min(index, view.string.utf16.count), length: 0))
     }
 
     // 줄바꿈된 줄은 그 줄 전체를 맞춘다. NSTextView는 마지막 줄 아래로 굴리지 않으므로 문서 끝에서는 거기까지만 간다.
     // 커서는 그대로이므로 미리보기를 따로 따라가게 한다.
     func scrollLine(_ index: Int, to place: Double) {
-        guard let scroll = view.enclosingScrollView else { return }
-        // TextKit 2는 아직 배치하지 않은 줄의 위치를 어림한다. 굴린 뒤 화면을 배치하면 위치가 바로잡히므로, 달라졌으면 다시 맞춘다.
-        for _ in 0..<4 {
-            guard let line = layout.paragraphRect(at: index) else { return }
-            let visible = scroll.contentView.bounds.height
-            let top = line.minY + view.textContainerOrigin.y
-            let y = top - place * (visible - line.height)
-            let limit = max(0, view.frame.height - visible)
-            scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: min(max(0, y), limit)))
-            scroll.reflectScrolledClipView(scroll.contentView)
-            layout.textLayoutManager.textViewportLayoutController.layoutViewport()
-            if let after = layout.paragraphRect(at: index), abs(after.minY - line.minY) < 0.5 { break }
-        }
+        guard let scroll = view.enclosingScrollView, let container = view.textContainer else { return }
+        layout.ensureLayout(for: container)
+        let text = view.string as NSString
+        let line = text.lineRange(for: NSRange(location: min(index, text.length), length: 0))
+        let glyphs = layout.glyphRange(forCharacterRange: line, actualCharacterRange: nil)
+        let first = glyphs.length > 0 ? layout.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil) : layout.extraLineFragmentRect
+        let last = glyphs.length > 0 ? layout.lineFragmentRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: nil) : first
+
+        let visible = scroll.contentView.bounds.height
+        let top = first.minY + view.textContainerOrigin.y
+        let y = top - place * (visible - (last.maxY - first.minY))
+        let limit = max(0, view.scrollableHeight - visible)
+        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: min(max(0, y), limit)))
+        scroll.reflectScrolledClipView(scroll.contentView)
         followCaret()
     }
 

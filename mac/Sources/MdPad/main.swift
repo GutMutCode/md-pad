@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let commandField = NSTextField()
     lazy var commandRow = NSStackView(views: [commandLabel, commandField])
     var commandPrompt: Character = ":"
-    let layout = EditorLayout()
+    let layout = HidingLayoutManager()
     // 미리보기에 마지막으로 그린 글.
     var renderedText = ""
     var titleShowsNarrow = false
@@ -130,12 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func buildWindow() {
+        let storage = NSTextStorage()
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
-        layout.textLayoutManager.textContainer = container
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
 
         view = EditorView(frame: NSRect(x: 0, y: 0, width: 900, height: 600), textContainer: container)
-        view.foldLayout = layout
         view.delegate = self
         view.allowsUndo = true
         view.isRichText = false
@@ -143,15 +144,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
-        view.setInsets(NSSize(width: 12, height: 12))
+        view.textContainerInset = NSSize(width: 12, height: 12)
         view.isVerticallyResizable = true
         // 정하지 않으면 처음 창 높이보다 커지지 않아 긴 문서가 굴러가지 않는다.
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        // 편집기 뷰는 글 높이 그대로다. 창을 채우는 것과 마지막 줄 아래 빈 공간은 감싸는 뷰가 한다.
+        view.minSize = .zero
         view.autoresizingMask = .width
         let first = makeDocument()
         current = first
         documents.use(first)
-        layout.show(store(first).storage)
+        layout.replaceTextStorage(store(first).storage)
         applyFontSize()
 
         editor = EditorBuffer(document: first.state)
@@ -193,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
 
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
-        scroll.documentView = view
+        scroll.documentView = EditorDocumentView(view)
         scroll.hasVerticalScroller = true
         scroll.contentView.postsBoundsChangedNotifications = true
         status.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
@@ -438,10 +441,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 찾은 곳을 편집기 배경에 표시한다. 글에는 넣지 않는다.
     func applyHighlights() {
         guard let storage = view.textStorage else { return }
-        layout.removeColor(.backgroundColor)
+        let all = NSRange(location: 0, length: storage.length)
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
         for (range, isCurrent) in editor.highlightRanges() where NSMaxRange(range) <= storage.length {
             let color = isCurrent ? self.color("searchCurrent", NSColor.systemOrange.withAlphaComponent(0.7)) : self.color("search", NSColor.systemYellow.withAlphaComponent(0.45))
-            layout.addColor(.backgroundColor, color, range)
+            layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
         }
     }
 
@@ -480,8 +484,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let along = Double(column) / Double(spans[line].end - spans[line].start + 1)
 
         var height = 0.0
-        if let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, let line = layout.lineRect(at: caret + editor.base) {
-            let top = line.minY + view.textContainerOrigin.y
+        if let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, layout.numberOfGlyphs > 0 {
+            let glyph = layout.glyphIndexForCharacter(at: min(caret + editor.base, max(layout.numberOfGlyphs - 1, 0)))
+            let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + view.textContainerOrigin.y
             height = min(max((top - scroll.contentView.bounds.minY) / scroll.contentView.bounds.height, 0), AppDelegate.maxFollowHeight)
         }
         preview.follow(line: Double(line) + along, lines: Double(spans.count), height: height)

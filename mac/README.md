@@ -75,6 +75,6 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 
 - `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
   - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `PreviewJump.swift` 미리보기를 두 번 누른 자리, `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표
-- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 2, 화면에 보이는 곳만 배치) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다.
+- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다.
 - `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
 - `build.sh`, `install.sh`, `Info.plist`
