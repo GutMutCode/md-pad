@@ -37,7 +37,7 @@ public partial class MainWindow
 
         Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
         Editor.DocumentChanged += (_, _) => RecolorSyntax();
-        SourceInitialized += (_, _) => SetDarkTitleBar(this, _theme?.IsDark == true);
+        SourceInitialized += (_, _) => SetTitleBar(this, _theme);
 
         // 시스템 따라가기 중에 Windows의 밝음·어두움이 바뀌면 따라 바꾼다.
         SystemEvents.UserPreferenceChanged += SystemColorsChanged;
@@ -87,8 +87,8 @@ public partial class MainWindow
         _colorizer.SetTheme(theme);
         RecolorSyntax();
 
-        SetDarkTitleBar(this, theme.IsDark);
-        if (_previewWindow is not null) SetDarkTitleBar(_previewWindow, theme.IsDark);
+        SetTitleBar(this, theme);
+        if (_previewWindow is not null) SetTitleBar(_previewWindow, theme);
         foreach (var pane in Panes) pane.AppliedTheme = null;
         RenderPreview();
         foreach (var item in ThemeMenu.Items.OfType<MenuItem>()) item.IsChecked = item.Tag as string == _themeId;
@@ -175,14 +175,26 @@ public partial class MainWindow
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    // 어두운 테마에서는 창의 제목 표시줄도 어둡게 한다(Windows 10 20H1 이후).
-    static void SetDarkTitleBar(Window window, bool dark)
+    // 창의 제목 표시줄과 테두리도 테마 색으로 칠한다. 제목 표시줄은 바로 아래 메뉴줄과 같은 panel 색이라 둘이 이어져 보인다.
+    // 어두움 설정은 Windows 10 20H1부터, 색 지정은 Windows 11부터 된다. 색을 못 받는 Windows는 어둡게·밝게만 바뀐다.
+    static void SetTitleBar(Window window, Theme? theme)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
-        if (hwnd == IntPtr.Zero) return;
+        if (hwnd == IntPtr.Zero || theme is null) return;
 
-        const int UseImmersiveDarkMode = 20;
-        var value = dark ? 1 : 0;
-        DwmSetWindowAttribute(hwnd, UseImmersiveDarkMode, ref value, sizeof(int));
+        const int UseImmersiveDarkMode = 20, BorderColor = 34, CaptionColor = 35, TextColor = 36;
+        var dark = theme.IsDark ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, UseImmersiveDarkMode, ref dark, sizeof(int));
+        SetColor(BorderColor, "border");
+        SetColor(CaptionColor, "panel");
+        SetColor(TextColor, "foreground");
+
+        // DWM은 색을 0x00BBGGRR로 받는다.
+        void SetColor(int attribute, string key)
+        {
+            var color = theme.Color(key);
+            var value = color.R | color.G << 8 | color.B << 16;
+            DwmSetWindowAttribute(hwnd, attribute, ref value, sizeof(int));
+        }
     }
 }

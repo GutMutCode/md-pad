@@ -99,7 +99,7 @@ public partial class MainWindow
             Top = Top,
         };
         RestorePreviewWindowBounds(window);
-        window.SourceInitialized += (_, _) => SetDarkTitleBar(window, _theme?.IsDark == true);
+        window.SourceInitialized += (_, _) => SetTitleBar(window, _theme);
         window.Closing += (_, e) =>
         {
             // 미리보기 창을 닫으면 글 옆에 다시 붙인다. 앱을 끝낼 때만 정말 닫는다.

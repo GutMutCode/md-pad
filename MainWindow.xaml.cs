@@ -48,7 +48,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         <style>
           @font-face { font-family: Paperlogy; font-weight: 400; src: local("Paperlogy 4 Regular"); }
           @font-face { font-family: Paperlogy; font-weight: 700; src: local("Paperlogy 7 Bold"); }
-          :root { color-scheme: light; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; background: var(--bg); }
+          :root { color-scheme: light; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; background: var(--bg); scrollbar-color: var(--border) transparent; }
           body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF CN", Paperlogy, "Segoe UI", "Malgun Gothic", sans-serif; color: var(--fg); overflow-wrap: break-word; }
           h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
           a { color: var(--link); }
