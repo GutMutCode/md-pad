@@ -313,13 +313,21 @@ sealed class EditorBuffer
         }, DispatcherPriority.Loaded);
     }
 
+    // AvalonEdit은 그려 보지 않은 줄을 한 줄 높이로 어림한다. 줄바꿈된 긴 문단을 여럿 건너뛰면, 굴린 뒤 화면에 들어온
+    // 문단이 그려지며 높이가 늘어 커서가 다시 화면 밖으로 밀린다. 더 굴러가지 않을 때까지 그려 보고 다시 맞춘다.
     void MakeVisible(int index)
     {
         var view = _area.TextView;
         var position = new TextViewPosition(_document.GetLocation(index + Base));
-        var top = view.GetVisualPosition(position, VisualYPosition.LineTop);
-        var bottom = view.GetVisualPosition(position, VisualYPosition.LineBottom);
-        view.MakeVisible(new Rect(top.X, top.Y, 1, bottom.Y - top.Y));
+        for (var pass = 0; pass < 8; pass++)
+        {
+            var before = view.ScrollOffset;
+            var top = view.GetVisualPosition(position, VisualYPosition.LineTop);
+            var bottom = view.GetVisualPosition(position, VisualYPosition.LineBottom);
+            view.MakeVisible(new Rect(top.X, top.Y, 1, bottom.Y - top.Y));
+            if (view.ScrollOffset == before) return;
+            view.UpdateLayout();
+        }
     }
 
     // 글자 하나가 편집기 안에서 차지하는 자리.

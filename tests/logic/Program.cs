@@ -242,6 +242,7 @@ static class Program
         LargeDocumentFoldsQuickly();
         AutoPairsUndoAndRepeat();
         VimScrollLine();
+        VimLongJumpKeepsCaretInView();
         NotesFolderAvoidsOneDrive();
         LineNumbersCountWhatJMoves();
 
@@ -2553,6 +2554,39 @@ static class Program
     }
 
     // zt zz zb는 커서 줄을 화면의 맨 위·가운데·맨 아래로 굴린다. 숨은 편집기의 실제 화면 위치로 확인한다.
+    // 줄바꿈된 긴 문단을 여럿 건너뛰어도 커서가 화면 안에 남는다. 그려 보지 않은 줄은 한 줄 높이로 어림하므로,
+    // 한 번 굴리고 끝내면 그 사이 문단이 그려지며 커서가 화면 아래로 밀린다.
+    static void VimLongJumpKeepsCaretInView()
+    {
+        var paragraph = string.Join(" ", Enumerable.Repeat("긴 문단이 화면 폭을 넘어 여러 줄로 접힌다", 12));
+        var editor = MakeEditor("|" + string.Join("\n", Enumerable.Range(1, 120).Select(n => n % 2 == 0 ? "" : $"{n} {paragraph}")));
+        var vim = new VimMode(editor, new FakeHost());
+        var view = Hosted!.TextArea.TextView;
+        void Keys(string keys)
+        {
+            foreach (var c in keys) vim.Process(c);
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        string InView()
+        {
+            var line = Hosted.Document.GetLineByOffset(vim.Cursor);
+            var top = view.GetVisualPosition(new TextViewPosition(line.LineNumber, 1), ICSharpCode.AvalonEdit.Rendering.VisualYPosition.LineTop).Y - Hosted.VerticalOffset;
+            var bottom = view.GetVisualPosition(new TextViewPosition(line.LineNumber, 1), ICSharpCode.AvalonEdit.Rendering.VisualYPosition.TextBottom).Y - Hosted.VerticalOffset;
+            return top >= -1 && bottom <= Hosted.ViewportHeight + 1 ? "in view" : $"line {line.LineNumber} at {top:0}..{bottom:0} of {Hosted.ViewportHeight:0}";
+        }
+
+        Keys("40j");
+        Check("a long j jump keeps the caret in view", InView(), "in view");
+        Keys("40j");
+        Check("another long jump too", InView(), "in view");
+        Keys("40k");
+        Check("a long jump up too", InView(), "in view");
+        Keys("G");
+        Check("G too", InView(), "in view");
+        Keys("gg");
+        Check("gg too", InView(), "in view");
+    }
+
     static void VimScrollLine()
     {
         var editor = MakeEditor("|" + string.Join("\n", Enumerable.Range(1, 200).Select(n => $"  line {n}")));
