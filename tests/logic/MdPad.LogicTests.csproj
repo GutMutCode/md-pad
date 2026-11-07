@@ -21,6 +21,7 @@
     <Compile Include="..\..\Folds.cs" Link="Folds.cs" />
     <Compile Include="..\..\NotesFolder.cs" Link="NotesFolder.cs" />
     <Compile Include="..\..\KeyGuide.cs" Link="KeyGuide.cs" />
+    <Compile Include="..\..\LineNumbers.cs" Link="LineNumbers.cs" />
     <Compile Include="..\..\Outline.cs" Link="Outline.cs" />
     <Compile Include="..\..\PreviewHtml.cs" Link="PreviewHtml.cs" />
     <Compile Include="..\..\RangeSet.cs" Link="RangeSet.cs" />

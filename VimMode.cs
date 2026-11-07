@@ -32,6 +32,9 @@ interface IVimHost
 
     // 모든 문서를 닫고 창을 닫는다. 닫지 못한 이유가 있으면 돌려준다.
     string? CloseAll(bool discardChanges);
+
+    // 줄 번호(:set number)와 상대 줄 번호(:set relativenumber)를 켜거나 끈다. null은 그대로 둔다.
+    void SetLineNumbers(bool? number, bool? relative);
 }
 
 // Vim 키와 메뉴가 함께 쓰는 앱 명령.
@@ -57,6 +60,8 @@ enum HostCommand
     KeySearch,
     TogglePreview,
     TogglePreviewFollow,
+    ToggleLineNumbers,
+    ToggleRelativeLineNumbers,
     TogglePreviewWindow,
     PickTheme,
     Quit,
@@ -559,11 +564,35 @@ sealed partial class VimMode
                 {
                     if (_host.OpenPath(command[(command.IndexOf(' ') + 1)..].Trim()) is { } openProblem) Message = openProblem;
                 }
+                else if (command.StartsWith("se ") || command.StartsWith("set "))
+                {
+                    SetOptions(command[(command.IndexOf(' ') + 1)..]);
+                }
                 else if (!TrySubstitute(command, visualLines))
                 {
                     Message = $"지원하지 않는 명령입니다: {command}";
                 }
                 break;
+        }
+    }
+
+    // :set은 줄 번호만 안다. nu는 켜고, nonu는 끄고, nu!와 invnu는 뒤집는다. :set nu rnu처럼 여럿을 한 번에 줄 수 있다.
+    void SetOptions(string options)
+    {
+        foreach (var option in options.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            switch (option)
+            {
+                case "nu" or "number": _host.SetLineNumbers(true, null); break;
+                case "nonu" or "nonumber": _host.SetLineNumbers(false, null); break;
+                case "nu!" or "number!" or "invnu" or "invnumber": _host.Run(HostCommand.ToggleLineNumbers); break;
+                case "rnu" or "relativenumber": _host.SetLineNumbers(null, true); break;
+                case "nornu" or "norelativenumber": _host.SetLineNumbers(null, false); break;
+                case "rnu!" or "relativenumber!" or "invrnu" or "invrelativenumber": _host.Run(HostCommand.ToggleRelativeLineNumbers); break;
+                default:
+                    Message = $"지원하지 않는 설정입니다: {option}";
+                    return;
+            }
         }
     }
 
@@ -1055,6 +1084,8 @@ sealed partial class VimMode
                 else if (c == 's') _host.Run(HostCommand.TogglePreviewFollow);
                 else if (c == 'w') _host.Run(HostCommand.TogglePreviewWindow);
                 else if (c == 'c') _host.Run(HostCommand.PickTheme);
+                else if (c == 'l') _host.Run(HostCommand.ToggleLineNumbers);
+                else if (c == 'r') _host.Run(HostCommand.ToggleRelativeLineNumbers);
                 else Message = $"없는 명령입니다: SPC t {c}";
                 break;
             case InterfacePrefix:

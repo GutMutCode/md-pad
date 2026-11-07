@@ -282,6 +282,8 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Executed="ToggleZen_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreview}" Executed="TogglePreview_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreviewFollow}" Executed="TogglePreviewFollow_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.ToggleLineNumbers}" Executed="ToggleLineNumbers_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" Executed="ToggleRelativeLineNumbers_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.TogglePreviewWindow}" Executed="TogglePreviewWindow_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PickTheme}" Executed="PickTheme_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Documents}" Executed="Documents_Executed" />
@@ -386,6 +388,8 @@
                 <MenuItem Header="기본 크기(_R)" Command="NavigationCommands.Zoom" InputGestureText="Ctrl+0" />
                 <Separator />
                 <MenuItem x:Name="VimMenuItem" Header="Vim 모드(_M)" IsCheckable="True" Click="VimMenuItem_Click" />
+                <MenuItem x:Name="LineNumbersMenuItem" Header="줄 번호(_L)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleLineNumbers}" />
+                <MenuItem x:Name="RelativeLineNumbersMenuItem" Header="상대 줄 번호(_J)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" />
                 <Separator />
                 <MenuItem Header="이 구역 접기·펴기(_F)" Command="{x:Static local:OutlineCommands.ToggleFold}" InputGestureText="Tab" />
                 <MenuItem Header="문서 전체 접기·펴기(_A)" Command="{x:Static local:OutlineCommands.CycleFolds}" InputGestureText="Shift+Tab" />

@@ -215,7 +215,11 @@ static class KeyGuide
         new("미리보기가 커서 따라가기 켜고 끄기", Vim: "Space t s", Words: "미리보기 스크롤 동기화 따라가기 preview sync scroll follow", Command: OutlineCommands.TogglePreviewFollow),
         new("미리보기를 따로 띄우기·글 옆에 붙이기", Vim: "Space t w", Words: "미리보기 창 분리 모니터 preview window detach", Command: OutlineCommands.TogglePreviewWindow),
         new("테마 고르기", Vim: "Space t c", Words: "색 컬러 colorscheme theme tokyonight catppuccin 다크 어두운 밝은 dark light", Command: OutlineCommands.PickTheme),
-        new("Vim 모드 켜고 끄기", Words: "빔 vi vim", Command: OutlineCommands.ToggleVim),
+        new("줄 번호 켜고 끄기", Vim: "Space t l|:set nu!", Words: "줄번호 행 번호 line number nu", Command: OutlineCommands.ToggleLineNumbers),
+        new("상대 줄 번호 켜고 끄기", Vim: "Space t r|:set rnu!", Words: "줄번호 상대 거리 relative number rnu", Command: OutlineCommands.ToggleRelativeLineNumbers),
+        new("줄 번호 켜기·끄기", Vim: ":set nu|:set nonu", Words: "줄번호 number nonumber"),
+        new("상대 줄 번호 켜기·끄기", Vim: ":set rnu|:set nornu", Words: "줄번호 상대 relativenumber norelativenumber"),
+        new("Vim 모드 켜고 끄기",Words: "빔 vi vim", Command: OutlineCommands.ToggleVim),
         new("단축키 찾기", "F1|Ctrl+Shift+P", "Space ?|Space :|:help|:h", "도움말 명령 키 목록 help command palette", OutlineCommands.KeySearch),
 
         // 기본 편집

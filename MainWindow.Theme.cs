@@ -77,6 +77,9 @@ public partial class MainWindow
         Resources["SelectionBrush"] = theme.Brush("selection");
         Resources["AccentBrush"] = theme.Brush("link");
         Resources["CursorBrush"] = theme.Brush("cursor", 0x73);
+        _lineNumbers.LineBrush = theme.Brush("muted");
+        _lineNumbers.CaretLineBrush = theme.Brush("foreground");
+        _lineNumbers.InvalidateVisual();
 
         Editor.Background = theme.Brush("background");
         Editor.Foreground = theme.Brush("foreground");

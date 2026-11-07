@@ -116,6 +116,10 @@ static class Program
             CloseAlls.Add(discardChanges);
             return CloseAllProblem;
         }
+
+        public List<(bool? Number, bool? Relative)> LineNumberSets = [];
+
+        public void SetLineNumbers(bool? number, bool? relative) => LineNumberSets.Add((number, relative));
     }
 
     sealed class FakeSidebarHost : IFileSidebarHost
@@ -239,6 +243,7 @@ static class Program
         AutoPairsUndoAndRepeat();
         VimScrollLine();
         NotesFolderAvoidsOneDrive();
+        LineNumbersCountWhatJMoves();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -268,6 +273,60 @@ static class Program
             Environment.SetEnvironmentVariable("MDPAD_NOTES_DIR", null);
             if (Directory.Exists(custom)) Directory.Delete(custom);
         }
+    }
+
+    // 줄 번호와 상대 줄 번호. 상대 줄 번호는 접혀서 숨은 줄을 세지 않으므로, '5'라고 적힌 줄로 5j가 간다.
+    static void LineNumbersCountWhatJMoves()
+    {
+        Check("number: a line shows its number", LineNumbering.Label(7, 3, 4, number: true, relative: false), "7");
+        Check("number: the caret line too", LineNumbering.Label(3, 3, 0, number: true, relative: false), "3");
+        Check("relative: other lines show the distance", LineNumbering.Label(7, 3, 4, number: false, relative: true), "4");
+        Check("relative: the caret line is 0", LineNumbering.Label(3, 3, 0, number: false, relative: true), "0");
+        Check("both: the caret line shows its number", LineNumbering.Label(3, 3, 0, number: true, relative: true), "3");
+        Check("both: other lines show the distance", LineNumbering.Label(1, 3, 2, number: true, relative: true), "2");
+        Check("neither shows nothing", LineNumbering.Label(7, 3, 4, number: false, relative: false), "");
+
+        var hidden = new RangeSet([(3, 6), (9, 10)]);
+        Check("distance without folds", LineNumbering.Distance(new RangeSet([]), 2, 8), 6);
+        Check("distance skips hidden lines", LineNumbering.Distance(hidden, 2, 8), 3);
+        Check("distance upward is the same", LineNumbering.Distance(hidden, 8, 2), 3);
+        Check("distance past two folds", LineNumbering.Distance(hidden, 1, 11), 6);
+        Check("a caret in hidden lines counts from the fold line", LineNumbering.VisibleLine(hidden, 4), 2);
+        Check("a visible caret stays", LineNumbering.VisibleLine(hidden, 7), 7);
+        Check("at least two digits", LineNumbering.Digits(5), 2);
+        Check("digits grow with the lines", LineNumbering.Digits(1234), 4);
+
+        // 실제로 접은 문서에서 nj가 거리 n인 줄로 가는지 본다.
+        var editor = MakeEditor("|# A\na\nb\n# B\nc\n## C\nd\ne\n# D\nf");
+        editor.Folds.Close(0);
+        editor.Folds.Close(editor.Text.IndexOf("## C"));
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        var lines = LineNumberMargin.HiddenLines(Hosted!.TextArea.TextView, Hosted.Document);
+        Check("folds hide the lines under their headings", string.Join(" ", lines.Ranges.Select(range => $"{range.Start}-{range.End}")), "2-4 7-9");
+        for (var n = 1; n <= 5; n++)
+        {
+            var vim = new VimMode(editor, new FakeHost());
+            foreach (var c in $"gg{n}j") vim.Process(c);
+            var line = Hosted.Document.GetLineByOffset(vim.Cursor).LineNumber;
+            Check($"{n}j lands on the line labeled {n}", LineNumbering.Distance(lines, 1, line), n);
+        }
+
+        string Set(string command)
+        {
+            var (_, vim, host) = Run("|a", "");
+            vim.ExecuteCommandLine(':', command);
+            return string.Join(",", host.LineNumberSets.Select(set => $"{set.Number?.ToString() ?? "-"}/{set.Relative?.ToString() ?? "-"}"))
+                + string.Join(",", host.Commands) + vim.Message;
+        }
+        Check(":set nu", Set("set nu"), "True/-");
+        Check(":set number", Set("set number"), "True/-");
+        Check(":se nonu", Set("se nonu"), "False/-");
+        Check(":set rnu", Set("set rnu"), "-/True");
+        Check(":set norelativenumber", Set("set norelativenumber"), "-/False");
+        Check(":set nu rnu", Set("set nu rnu"), "True/-,-/True");
+        Check(":set nu! flips", Set("set nu!"), "ToggleLineNumbers");
+        Check(":set invrnu flips", Set("set invrnu"), "ToggleRelativeLineNumbers");
+        Check(":set of something else", Set("set list"), "지원하지 않는 설정입니다: list");
     }
 
     // 실행 취소 같은 기능은 편집기가 창에 올라가야 동작한다. 숨은 창이라 화면에 나타나지 않고 포커스도 가져가지 않는다.
@@ -3283,6 +3342,8 @@ static class Program
         Command(" tp", HostCommand.TogglePreview);
         Command(" ts", HostCommand.TogglePreviewFollow);
         Command(" tw", HostCommand.TogglePreviewWindow);
+        Command(" tl", HostCommand.ToggleLineNumbers);
+        Command(" tr", HostCommand.ToggleRelativeLineNumbers);
         Command(" qq", HostCommand.Quit);
         Command(" mp", HostCommand.TogglePreview);
 

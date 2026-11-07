@@ -171,6 +171,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string PreviewFollowFile = Path.Combine(DataFolder, "preview-follow.txt");
 
+    static readonly string LineNumbersFile = Path.Combine(DataFolder, "line-numbers.txt");
+
+    static readonly string RelativeLineNumbersFile = Path.Combine(DataFolder, "relative-line-numbers.txt");
+
     static readonly string SidebarRootFile = Path.Combine(DataFolder, "sidebar-root.txt");
 
     // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
@@ -192,6 +196,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     bool _previewFollows = true;
     int _fontSize;
     readonly EditorBuffer _buffer;
+    readonly LineNumberMargin _lineNumbers;
     readonly ImeComposition _composition;
 
     // 글을 고치는 동안에도 2초마다 복사본을 남긴다. 마지막으로 쓴 내용은 2초 안에 복사본에 들어간다.
@@ -265,6 +270,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         };
         // zt처럼 커서는 그대로 두고 화면만 굴린 명령도 미리보기가 따라간다.
         _buffer.LineScrolled += PostCaret;
+
+        // 줄 번호는 접기 칸이 있던 자리, 글의 왼쪽에 둔다. 구역만 보기 중에는 구역의 첫 줄이 1이다.
+        _lineNumbers = new LineNumberMargin(() => CaretIndex() + _buffer.Base, () => _buffer.Base);
+        Editor.TextArea.LeftMargins.Insert(0, _lineNumbers);
+        ShowLineNumbers(LoadOnOff(LineNumbersFile, missing: false), LoadOnOff(RelativeLineNumbersFile, missing: false));
         Editor.TextArea.Caret.PositionChanged += (_, _) =>
         {
             QueueVimCursorUpdate();
@@ -740,6 +750,32 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void TogglePreview_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreview();
 
+    void ToggleLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(!_lineNumbers.Number, _lineNumbers.Relative);
+
+    void ToggleRelativeLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(_lineNumbers.Number, !_lineNumbers.Relative);
+
+    // 줄 번호(Vim의 number)와 상대 줄 번호(relativenumber). 둘은 따로 켜고 끄며, 다음 실행에도 기억한다.
+    void SetLineNumbers(bool number, bool relative)
+    {
+        ShowLineNumbers(number, relative);
+        SaveSetting(LineNumbersFile, number ? "on" : "off");
+        SaveSetting(RelativeLineNumbersFile, relative ? "on" : "off");
+        _vim?.ShowMessage((number, relative) switch
+        {
+            (true, true) => "줄 번호와 상대 줄 번호를 보여 줍니다.",
+            (true, false) => "줄 번호를 보여 줍니다.",
+            (false, true) => "상대 줄 번호를 보여 줍니다.",
+            _ => "줄 번호를 감춥니다.",
+        });
+    }
+
+    void ShowLineNumbers(bool number, bool relative)
+    {
+        _lineNumbers.Set(number, relative);
+        LineNumbersMenuItem.IsChecked = number;
+        RelativeLineNumbersMenuItem.IsChecked = relative;
+    }
+
     void TogglePreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollow();
 
     // 미리보기가 커서를 따라 스크롤할지. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 다시 켜면 바로 커서로 간다. 다음 실행에도 기억한다.
@@ -857,6 +893,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (Mouse.LeftButton != MouseButtonState.Pressed) _vim?.SyncFromEditor();
 
         if (CaretIndex() != _followedCaret) PostCaret();
+        _lineNumbers.CaretMoved();
 
         var text = _buffer.Text;
         var index = _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, text.Length) : -1;
@@ -1088,6 +1125,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void IVimHost.ToggleSidebar() => ToggleSidebar();
 
+    void IVimHost.SetLineNumbers(bool? number, bool? relative) => SetLineNumbers(number ?? _lineNumbers.Number, relative ?? _lineNumbers.Relative);
+
     bool IVimHost.FocusSidebar()
     {
         if (!IsSidebarOpen) return false;
@@ -1137,6 +1176,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.KeySearch: OpenKeySearch(); break;
             case HostCommand.TogglePreview: TogglePreview(); break;
             case HostCommand.TogglePreviewFollow: TogglePreviewFollow(); break;
+            case HostCommand.ToggleLineNumbers: SetLineNumbers(!_lineNumbers.Number, _lineNumbers.Relative); break;
+            case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_lineNumbers.Number, !_lineNumbers.Relative); break;
             case HostCommand.TogglePreviewWindow: TogglePreviewWindow(); break;
             case HostCommand.PickTheme: PickTheme(); break;
             case HostCommand.Quit: Close(); break;
