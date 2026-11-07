@@ -60,6 +60,7 @@ enum HostCommand
     KeySearch,
     TogglePreview,
     TogglePreviewFollow,
+    TogglePreviewFollowPlace,
     ToggleLineNumbers,
     ToggleRelativeLineNumbers,
     TogglePreviewWindow,
@@ -1082,6 +1083,7 @@ sealed partial class VimMode
                 else if (c == 'Z') _host.Run(HostCommand.ToggleZenFullscreen);
                 else if (c == 'p') _host.Run(HostCommand.TogglePreview);
                 else if (c == 's') _host.Run(HostCommand.TogglePreviewFollow);
+                else if (c == 'S') _host.Run(HostCommand.TogglePreviewFollowPlace);
                 else if (c == 'w') _host.Run(HostCommand.TogglePreviewWindow);
                 else if (c == 'c') _host.Run(HostCommand.PickTheme);
                 else if (c == 'l') _host.Run(HostCommand.ToggleLineNumbers);

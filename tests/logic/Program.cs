@@ -3341,6 +3341,7 @@ static class Program
         Command(" tZ", HostCommand.ToggleZenFullscreen);
         Command(" tp", HostCommand.TogglePreview);
         Command(" ts", HostCommand.TogglePreviewFollow);
+        Command(" tS", HostCommand.TogglePreviewFollowPlace);
         Command(" tw", HostCommand.TogglePreviewWindow);
         Command(" tl", HostCommand.ToggleLineNumbers);
         Command(" tr", HostCommand.ToggleRelativeLineNumbers);

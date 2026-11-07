@@ -171,6 +171,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string PreviewFollowFile = Path.Combine(DataFolder, "preview-follow.txt");
 
+    static readonly string PreviewFollowTopFile = Path.Combine(DataFolder, "preview-follow-top.txt");
+
     static readonly string LineNumbersFile = Path.Combine(DataFolder, "line-numbers.txt");
 
     static readonly string RelativeLineNumbersFile = Path.Combine(DataFolder, "relative-line-numbers.txt");
@@ -194,6 +196,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     readonly RecentFiles _recentFiles = new(RecentFilesFile);
     int _followedCaret = -1;
     bool _previewFollows = true;
+    bool _previewFollowsAtTop;
     int _fontSize;
     readonly EditorBuffer _buffer;
     readonly LineNumberMargin _lineNumbers;
@@ -308,11 +311,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
         if (!LoadOnOff(PreviewFile)) SetPreviewShown(false);
-        if (!LoadOnOff(PreviewFollowFile))
-        {
-            _previewFollows = false;
-            PreviewFollowMenuItem.IsChecked = false;
-        }
+        _previewFollows = LoadOnOff(PreviewFollowFile);
+        _previewFollowsAtTop = LoadOnOff(PreviewFollowTopFile, missing: false);
+        UpdatePreviewFollowMenu();
 
         // 따로 띄운 미리보기 창은 이 창이 뜬 뒤에(Loaded) 띄운다.
         if (LoadOnOff(PreviewWindowFile, missing: false))
@@ -778,18 +779,49 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void TogglePreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollow();
 
-    // 미리보기가 커서를 따라 스크롤할지. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 다시 켜면 바로 커서로 간다. 다음 실행에도 기억한다.
-    void TogglePreviewFollow()
+    void TogglePreviewFollowPlace_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollowPlace();
+
+    void SetPreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        _previewFollows = !_previewFollows;
-        PreviewFollowMenuItem.IsChecked = _previewFollows;
-        SaveSetting(PreviewFollowFile, _previewFollows ? "on" : "off");
-        if (_previewFollows) PostCaret();
+        switch (e.Parameter as string)
+        {
+            case "off": SetPreviewFollow(false, _previewFollowsAtTop); break;
+            case "same": SetPreviewFollow(true, false); break;
+            case "top": SetPreviewFollow(true, true); break;
+        }
+    }
+
+    // Space t s는 따라가기를 켜고 끈다. 다시 켜면 마지막으로 쓰던 방식으로 따라간다.
+    void TogglePreviewFollow() => SetPreviewFollow(!_previewFollows, _previewFollowsAtTop);
+
+    // Space t S는 커서 줄을 편집기와 같은 높이에 둘지 맨 위에 둘지 바꾼다. 꺼져 있었으면 켠다.
+    void TogglePreviewFollowPlace() => SetPreviewFollow(true, !_previewFollowsAtTop);
+
+    // 미리보기가 커서를 따라가는 방식. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 켜면 바로 커서로 간다.
+    // 켰을 때 커서 줄은 편집기에서와 같은 높이나 미리보기 맨 위에 둔다. 다음 실행에도 기억한다.
+    void SetPreviewFollow(bool follows, bool atTop)
+    {
+        var wasFollowing = _previewFollows;
+        _previewFollows = follows;
+        _previewFollowsAtTop = atTop;
+        UpdatePreviewFollowMenu();
+        SaveSetting(PreviewFollowFile, follows ? "on" : "off");
+        SaveSetting(PreviewFollowTopFile, atTop ? "on" : "off");
+        if (follows) PostCaret();
 
         // 페이지가 기억한 커서를 지운다. 그러지 않으면 그림을 불러올 때 그 자리로 굴러간다.
-        else if (ShownPane.Ready) ShownPane.Core!.PostWebMessageAsJson("null");
-        _vim?.ShowMessage(_previewFollows ? "미리보기가 커서를 따라갑니다." : "미리보기가 커서를 따라가지 않습니다.");
+        else if (wasFollowing && ShownPane.Ready) ShownPane.Core!.PostWebMessageAsJson("null");
+        _vim?.ShowMessage(!follows ? "미리보기가 커서를 따라가지 않습니다."
+            : atTop ? "미리보기가 커서 줄을 맨 위에 두고 따라갑니다."
+            : "미리보기가 커서를 편집기와 같은 높이에서 따라갑니다.");
         Editor.Focus();
+    }
+
+    void UpdatePreviewFollowMenu()
+    {
+        PreviewFollowOffMenuItem.IsChecked = !_previewFollows;
+        PreviewFollowSameMenuItem.IsChecked = _previewFollows && !_previewFollowsAtTop;
+        PreviewFollowTopMenuItem.IsChecked = _previewFollows && _previewFollowsAtTop;
     }
 
     // 좁은 화면에서 글 쓰는 칸을 넓힌다. 다음 실행에도 기억한다. 집중 모드 중에는 나갈 때 적용한다.
@@ -1176,6 +1208,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.KeySearch: OpenKeySearch(); break;
             case HostCommand.TogglePreview: TogglePreview(); break;
             case HostCommand.TogglePreviewFollow: TogglePreviewFollow(); break;
+            case HostCommand.TogglePreviewFollowPlace: TogglePreviewFollowPlace(); break;
             case HostCommand.ToggleLineNumbers: SetLineNumbers(!_lineNumbers.Number, _lineNumbers.Relative); break;
             case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_lineNumbers.Number, !_lineNumbers.Relative); break;
             case HostCommand.TogglePreviewWindow: TogglePreviewWindow(); break;
@@ -1779,7 +1812,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (!pane.Ready || !_previewFollows) return;
 
         _followedCaret = CaretIndex();
-        var height = Editor.ActualHeight > 0 ? Math.Clamp(_buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
+        // 맨 위에 두는 방식이면 0, 아니면 편집기에서 커서가 있는 높이다.
+        var height = !_previewFollowsAtTop && Editor.ActualHeight > 0 ? Math.Clamp(_buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
         pane.Core!.PostWebMessageAsJson(JsonSerializer.Serialize(new
         {
             line = _buffer.LinePosition(_followedCaret),

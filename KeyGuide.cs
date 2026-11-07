@@ -213,6 +213,7 @@ static class KeyGuide
         new("집중 모드", Vim: "Space t z|Space u z", Words: "젠 글쓰기 zen"),
         new("미리보기 켜고 끄기", "Ctrl+Shift+V", "Space t p|Space m p","렌더링 프리뷰 오른쪽 화면 preview", OutlineCommands.TogglePreview),
         new("미리보기가 커서 따라가기 켜고 끄기", Vim: "Space t s", Words: "미리보기 스크롤 동기화 따라가기 preview sync scroll follow", Command: OutlineCommands.TogglePreviewFollow),
+        new("미리보기에서 커서 줄을 맨 위에 두기·같은 높이에 두기", Vim: "Space t S", Words: "미리보기 스크롤 따라가기 위치 맨 위 상단 고정 preview follow top", Command: OutlineCommands.TogglePreviewFollowPlace),
         new("미리보기를 따로 띄우기·글 옆에 붙이기", Vim: "Space t w", Words: "미리보기 창 분리 모니터 preview window detach", Command: OutlineCommands.TogglePreviewWindow),
         new("테마 고르기", Vim: "Space t c", Words: "색 컬러 colorscheme theme tokyonight catppuccin 다크 어두운 밝은 dark light", Command: OutlineCommands.PickTheme),
         new("줄 번호 켜고 끄기", Vim: "Space t l|:set nu!", Words: "줄번호 행 번호 line number nu", Command: OutlineCommands.ToggleLineNumbers),
