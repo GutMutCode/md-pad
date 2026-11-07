@@ -55,6 +55,19 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- 탭과 사이드바에 마우스를 올리면 나오는 경로 풍선도 테마 색을 쓴다. -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="8,4" CornerRadius="4">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="Template">
@@ -203,9 +216,11 @@
             </Style.Triggers>
         </Style>
         <!-- 탭을 눌러도 포커스가 편집기에 남도록 포커스를 받지 않는다. -->
+        <!-- 글자색을 정하지 않으면 Windows 기본 단추 글자색(검정)이 쓰여 어두운 테마에서 보이지 않는다. -->
         <Style x:Key="TabButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -439,13 +454,15 @@
                 <DataTemplate>
                     <Border x:Name="Tab" Margin="0,2,1,0" ToolTip="{Binding Tooltip}">
                         <StackPanel Orientation="Horizontal">
-                            <Button Style="{StaticResource TabButton}" Padding="10,3,4,3" Content="{Binding Label}" Click="DocTab_Click" />
-                            <Button Style="{StaticResource TabButton}" Padding="4,3,8,3" Content="×" Click="DocTabClose_Click" />
+                            <Button x:Name="TabName" Style="{StaticResource TabButton}" Padding="10,3,4,3" Content="{Binding Label}" Click="DocTab_Click" />
+                            <Button x:Name="TabClose" Style="{StaticResource TabButton}" Padding="4,3,8,3" Content="×" Click="DocTabClose_Click" />
                         </StackPanel>
                     </Border>
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                             <Setter TargetName="Tab" Property="Background" Value="{DynamicResource BackgroundBrush}" />
+                            <Setter TargetName="TabName" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            <Setter TargetName="TabClose" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
