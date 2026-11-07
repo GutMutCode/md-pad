@@ -50,6 +50,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
           @font-face { font-family: Paperlogy; font-weight: 700; src: local("Paperlogy 7 Bold"); }
           :root { color-scheme: light; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; background: var(--bg); scrollbar-color: var(--border) transparent; }
           body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF CN", Paperlogy, "Segoe UI", "Malgun Gothic", sans-serif; color: var(--fg); overflow-wrap: break-word; }
+          /* 편집기처럼 글 끝 아래에 거의 한 화면만큼 빈 공간을 둔다. 짧은 글이나 글 끝에서도 zt를 누른 줄이 맨 위로 올라간다. */
+          body::after { content: ""; display: block; height: calc(100vh - 32px); }
           h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
           a { color: var(--link); }
           code, pre { font-family: "Maple Mono NF CN", Paperlogy, "Cascadia Mono", Consolas, "Malgun Gothic", monospace; background: var(--code-bg); border-radius: 6px; }
@@ -85,7 +87,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             }
             const top = mark => mark.getBoundingClientRect().top + scrollY;
             const from = before ? top(before) : 0;
-            const to = after ? top(after) : document.documentElement.scrollHeight;
+            // 마지막 표시 뒤는 글 끝 아래의 빈 공간을 빼고 글이 끝나는 곳까지로 나눈다.
+            const end = document.body.lastElementChild;
+            const to = after ? top(after) : end ? end.getBoundingClientRect().bottom + scrollY : 0;
             const first = before ? +before.dataset.line : 0;
             const last = after ? +after.dataset.line : caret.lines;
             const along = last > first ? (caret.line - first) / (last - first) : 0;
