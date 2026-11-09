@@ -55,6 +55,8 @@ final class FakeHost: VimHost {
     func toggleSidebar() { sidebarToggles += 1 }
     func focusSidebar() -> Bool { sidebarFocuses += 1; return sidebarOpen }
     func run(_ command: HostCommand) { commands.append(command) }
+    var lineNumberSets: [(number: Bool?, relative: Bool?)] = []
+    func setLineNumbers(number: Bool?, relative: Bool?) { lineNumberSets.append((number, relative)) }
     func followLink(_ target: String) -> String? { followedLinks.append(target); return linkProblem }
     func openPath(_ path: String) -> String? { openedPaths.append(path); return nil }
     func switchTo(_ document: DocumentState) { switchedTo.append(document); editor?.switchTo(document) }
@@ -353,6 +355,7 @@ runSidebarChecks()
 recovery()
 runKeyGuideChecks()
 runNotesFolderChecks()
+runLineNumberChecks()
 try sessionChecks()
 for file in try jsonFiles("highlight") { try runHighlight(file) }
 themeChecks(spec.appendingPathComponent("themes"))

@@ -44,6 +44,9 @@ extension AppDelegate {
         view.insertionPointColor = color("cursor", .textColor)
         view.selectedTextAttributes = [.backgroundColor: color("selection", .selectedTextBackgroundColor)]
         layout.placeholderColor = color("muted", .secondaryLabelColor)
+        lineNumbers.lineColor = color("muted", .secondaryLabelColor)
+        lineNumbers.caretLineColor = color("foreground", .textColor)
+        lineNumbers.needsDisplay = true
         window.backgroundColor = color("panel", .windowBackgroundColor)
         previewWindow?.backgroundColor = background
         sidebarPane.table.backgroundColor = color("panel", .clear)

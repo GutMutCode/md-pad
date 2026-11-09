@@ -9,6 +9,8 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     // 배치할 때 글자마다 묻는다. 접힌 곳이 수백 개여도 빨리 찾도록 합쳐서 정렬해 둔다.
     private var hiddenSet = RangeSet([])
     var placeholderColor = NSColor.secondaryLabelColor
+    // 글이 바뀔 때마다 는다. 줄 번호 칸이 줄을 다시 셀 때를 안다.
+    private(set) var editVersion = 0
 
     override init() {
         super.init()
@@ -17,6 +19,11 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     required init?(coder: NSCoder) {
         fatalError("코드에서만 만든다")
+    }
+
+    override func processEditing(for textStorage: NSTextStorage, edited editMask: NSTextStorageEditActions, range newCharRange: NSRange, changeInLength delta: Int, invalidatedRange invalidatedCharRange: NSRange) {
+        if editMask.contains(.editedCharacters) { editVersion += 1 }
+        super.processEditing(for: textStorage, edited: editMask, range: newCharRange, changeInLength: delta, invalidatedRange: invalidatedCharRange)
     }
 
     func isHidden(_ index: Int) -> Bool {
@@ -498,11 +505,19 @@ final class EditorDocumentView: NSView {
 
     func fit() {
         guard let clip = superview as? NSClipView else { return }
-        let width = clip.bounds.width
+        // 줄 번호 칸은 클립 뷰 위에 겹쳐 놓이고 그만큼 왼쪽 여백(contentInsets)을 둔다. 글은 그 오른쪽에 둔다.
+        let insets = clip.contentInsets
+        let width = max(0, clip.bounds.width - insets.left - insets.right)
         if editor.frame.origin != .zero { editor.setFrameOrigin(.zero) }
         if editor.frame.width != width { editor.setFrameSize(NSSize(width: width, height: editor.frame.height)) }
         let size = NSSize(width: width, height: max(editor.frame.height + editor.scrollRoomBelow, clip.bounds.height))
         if frame.size != size { setFrameSize(size) }
+        // 여백이 바뀌면 클립 뷰가 왼쪽 여백만큼 앞으로 굴러 있어야 글이 줄 번호 칸 밑에 깔리지 않는다.
+        let origin = clip.constrainBoundsRect(clip.bounds).origin
+        if clip.bounds.origin != origin {
+            clip.setBoundsOrigin(origin)
+            enclosingScrollView?.reflectScrolledClipView(clip)
+        }
     }
 
     // 글 아래 빈 곳을 누르면 마지막 줄에 커서를 둔다.

@@ -65,8 +65,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 - 지운 파일은 macOS 휴지통으로 갑니다.
 - [글 폴더](../README.md#글-폴더)는 `~/Documents/MdPad`이고, 문서 폴더가 OneDrive 안이면 `~/MdPad`입니다. 문서 폴더는 링크를 따라간 실제 위치로 판단합니다. iCloud Drive의 "데스크탑 및 문서 폴더"를 켜 두었다면 `~/Documents`는 iCloud로 동기화됩니다.
 - 자동 복구 복사본은 `~/Library/Application Support/MdPad/recovery`에 씁니다. 창마다 쥔 잠금은 flock입니다.
-- 설정(Vim 모드, 글자 크기, 사이드바의 맨 위 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
-- Vim의 `zt` `zz`는 마지막 줄 아래로 굴리지 않으므로, 문서 끝 가까이에서는 줄이 화면 맨 위나 가운데까지 올라가지 않습니다. Windows는 마지막 줄 아래로도 굴립니다.
+- 설정(Vim 모드, 글자 크기, 줄 번호, 사이드바의 맨 위 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
 - 짝 글자가 고친 글은 실행 취소 한 번에 따로 되돌아갑니다. Windows는 이어서 친 글과 함께 되돌립니다.
 - 한 앱이 창 하나를 씁니다. 이미 떠 있을 때 파일을 열면 새 창이 아니라 탭으로 엽니다.
 - Windows는 화면 오류가 나도 프로그램이 꺼지지 않게 막지만, Swift는 오류로 꺼지는 것을 막을 수 없습니다. 꺼져도 자동 복구가 2초 전까지의 글을 살립니다.
@@ -74,7 +73,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 ## 구성
 
 - `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
-  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `PreviewJump.swift` 미리보기를 두 번 누른 자리, `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표
-- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다.
+  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `PreviewJump.swift` 미리보기를 두 번 누른 자리, `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표, `LineNumbering.swift` 줄 번호와 상대 줄 번호에 쓸 글
+- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다. `LineNumbers.swift`는 편집기 왼쪽의 줄 번호 칸입니다.
 - `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
 - `build.sh`, `install.sh`, `Info.plist`

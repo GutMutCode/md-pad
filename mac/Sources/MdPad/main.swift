@@ -58,6 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var previewMenuItem: NSMenuItem!
     var previewFollows = UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool ?? true
     var previewFollowMenuItem: NSMenuItem!
+    // 편집기 왼쪽의 줄 번호 칸(LineNumbers).
+    var lineNumbers: LineNumberRuler!
+    var lineNumbersMenuItem: NSMenuItem?
+    var relativeLineNumbersMenuItem: NSMenuItem?
     var previewDetached = UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool ?? false
     var previewWindow: NSWindow?
     var previewWindowMenuItem: NSMenuItem!
@@ -165,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         editor.onHighlightChanged = { [unowned self] in applyHighlights() }
         editor.onVisibilityChanged = { [unowned self] in
             layout.refresh()
+            lineNumbers?.refresh()
             // 접기는 제목을 바꾸지 않는다. 제목은 저장 여부를 보려고 글 전체를 비교하므로 큰 문서에서는 이것도 몇 ms 걸린다.
             if editor.isNarrowed != titleShowsNarrow { updateTitle() }
             // 접기는 글을 바꾸지 않으므로 미리보기를 다시 그리지 않는다. 구역만 보기는 미리보기도 그 구역만 보인다.
@@ -199,6 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         scroll.documentView = EditorDocumentView(view)
         scroll.hasVerticalScroller = true
         scroll.contentView.postsBoundsChangedNotifications = true
+        buildLineNumbers(scroll)
         status.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         status.textColor = .secondaryLabelColor
         status.translatesAutoresizingMaskIntoConstraints = false
@@ -328,6 +334,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         previewMenuItem.state = previewShown ? .on : .off
         previewFollowMenuItem = item("미리보기가 커서 따라가기", #selector(togglePreviewFollow), "", [])
         previewFollowMenuItem.state = previewFollows ? .on : .off
+        lineNumbersMenuItem = item("줄 번호", #selector(toggleLineNumbers), "")
+        relativeLineNumbersMenuItem = item("상대 줄 번호", #selector(toggleRelativeLineNumbers), "")
+        showLineNumbers(number: lineNumbers.number, relative: lineNumbers.relative)
         previewWindowMenuItem = item("미리보기를 따로 띄우기", #selector(togglePreviewWindow), "", [])
         previewWindowMenuItem.state = previewDetached ? .on : .off
         add("보기", [
@@ -339,6 +348,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             submenu("테마", themeMenu),
             item("테마 고르기…", #selector(pickTheme), ""),
             item("Vim 모드", #selector(toggleVim), ""),
+            lineNumbersMenuItem!,
+            relativeLineNumbersMenuItem!,
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
             item("문서 전체 접기·펴기 (⇧Tab)", #selector(cycleFoldsCommand), ""),
@@ -456,6 +467,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // 마우스로 옮긴 커서나 고른 글을 Vim이 따라간다.
         if let vim = view.vim, !view.isProcessingKey { vim.syncFromEditor() }
         followCaret()
+        lineNumbers?.caretMoved()
         scheduleSessionSave()
     }
 
@@ -553,6 +565,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             let storage = store(document).storage
             if storage.length > 0 { storage.addAttributes([.font: font, .foregroundColor: foreground, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length)) }
         }
+        lineNumbers?.refresh()
     }
 
     @objc func increaseFontSize() { setFontSize(fontSize + 1) }

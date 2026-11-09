@@ -84,6 +84,7 @@ final class SelfTest {
         // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
         if !app.previewShown { app.setPreviewShown(true) }
         if !app.previewFollows { app.togglePreviewFollow() }
+        if app.lineNumbers.isShown { app.setLineNumbers(number: false, relative: false) }
         if app.previewDetached { app.setPreviewDetached(false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
         hiding()
@@ -100,6 +101,7 @@ final class SelfTest {
         format()
         pairs()
         screenLines()
+        lineNumbers()
         findBar()
         commandLine()
         pickers()
@@ -692,6 +694,7 @@ final class SelfTest {
         check("다시 따라감", waitFor("scrollY > 1000"))
         check("커서가 있는 문단이 보임", js("(() => { const r = document.querySelector('[data-line=\"300\"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()") as? Bool == true)
 
+
         // 글자 크기는 편집기와 미리보기를 함께 바꾼다.
         let before = app.fontSize
         app.setFontSize(before + 2)
@@ -725,6 +728,90 @@ final class SelfTest {
         check("편집기로 돌아옴", window.firstResponder === view)
         check("목록 항목의 글자로", doubleClick("li:last-child", 0) == text.range(of: "둘").location, "\(editor.selectionStart)")
         check("제목의 글자로", doubleClick("h1", 1) == text.range(of: "목").location, "\(editor.selectionStart)")
+    }
+
+    // 줄 번호와 상대 줄 번호. 상대 줄 번호는 접혀서 숨은 줄을 세지 않고, 구역만 보기 중에는 구역의 첫 줄이 1이다.
+    func lineNumbers() {
+        let ruler = app.lineNumbers!
+        let scroll = view.enclosingScrollView!
+        app.load("# A\na\nb\n# B\nc\n## C\nd\ne\n# D\nf")
+        func labels() -> String {
+            ruler.display()
+            return ruler.visibleLabels().map(\.text).joined(separator: " ")
+        }
+        func caretLabel() -> String { ruler.visibleLabels().first { $0.isCaretLine }?.text ?? "" }
+        check("처음에는 줄 번호 칸이 없음", !scroll.rulersVisible && labels().isEmpty)
+
+        app.setLineNumbers(number: true, relative: nil)
+        check("줄 번호", labels() == "1 2 3 4 5 6 7 8 9 10", labels())
+        check("줄 번호 칸이 보임", scroll.rulersVisible && ruler.ruleThickness > 0, "\(ruler.ruleThickness)")
+        // 글은 줄 번호 칸 오른쪽에서 시작하고, 폭도 그만큼 줄어든다.
+        let clip = scroll.contentView
+        let textLeft = view.convert(NSPoint(x: view.textContainerOrigin.x, y: 0), to: scroll).x
+        check("글이 줄 번호 칸에 가리지 않음", textLeft >= ruler.frame.maxX + 4, "\(textLeft) \(ruler.frame)")
+        check("글 폭이 줄 번호 칸만큼 줄어듦", abs(view.frame.width - (clip.bounds.width - ruler.ruleThickness)) < 0.5, "\(view.frame.width) \(clip.bounds)")
+        check("줄 번호를 기억", UserDefaults.standard.bool(forKey: AppDelegate.lineNumbersKey) && app.lineNumbersMenuItem?.state == .on)
+        let lines = ruler.visibleLabels()
+        check("번호는 줄마다 아래로", zip(lines, lines.dropFirst()).allSatisfy { $0.baseline < $1.baseline })
+        // 번호의 기준선이 그 줄 글자의 기준선과 같다.
+        let glyph = layout.glyphIndexForCharacter(at: (editor.text as NSString).range(of: "# B").location)
+        let textBaseline = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + layout.location(forGlyphAt: glyph).y + view.textContainerOrigin.y
+        check("번호가 글과 같은 높이", abs(lines[3].baseline - textBaseline) < 0.5, "\(lines[3].baseline) \(textBaseline)")
+
+        editor.select((editor.text as NSString).range(of: "c").location)
+        view.vim?.syncFromEditor()
+        app.setLineNumbers(number: false, relative: true)
+        check("상대 줄 번호", labels() == "4 3 2 1 0 1 2 3 4 5", labels())
+        check("상대 줄 번호의 커서 줄은 0", caretLabel() == "0")
+        app.setLineNumbers(number: true, relative: true)
+        check("둘 다 켜면 커서 줄만 진짜 번호", labels() == "4 3 2 1 5 1 2 3 4 5", labels())
+
+        // 커서가 움직이면 번호가 바뀐다.
+        editor.select((editor.text as NSString).range(of: "f").location)
+        settle()
+        check("커서를 따라 바뀜", labels() == "9 8 7 6 5 4 3 2 1 10", labels())
+
+        // 접힌 줄은 세지 않는다. 5j가 '5'라고 적힌 줄로 간다.
+        editor.select(0)
+        editor.folds.close(0)
+        editor.folds.close((editor.text as NSString).range(of: "## C").location)
+        settle()
+        check("접힌 줄은 번호가 없고 세지 않음", labels() == "1 1 2 3 4 5", labels())
+        app.setLineNumbers(number: true, relative: false)
+        check("접혀도 줄 번호는 진짜 번호", labels() == "1 4 5 6 9 10", labels())
+        app.setLineNumbers(number: false, relative: true)
+        editor.folds.openAll()
+
+        // 구역만 보기 중에는 구역의 첫 줄이 1이다.
+        app.setLineNumbers(number: true, relative: false)
+        editor.select((editor.text as NSString).range(of: "c").location)
+        app.toggleNarrow()
+        settle()
+        check("구역만 보기는 구역의 첫 줄이 1", labels() == "1 2 3 4 5", labels())
+        app.toggleNarrow()
+
+        // 줄이 늘면 번호도 는다. 자리 수가 바뀌면 칸이 넓어진다.
+        let narrow = ruler.ruleThickness
+        app.load((1...120).map { "줄 \($0)" }.joined(separator: "\n"))
+        settle()
+        check("세 자리면 칸이 넓어짐", ruler.ruleThickness > narrow, "\(narrow) → \(ruler.ruleThickness)")
+        editor.select(editor.text.length)
+        editor.scrollIntoView(editor.text.length)
+        settle()
+        check("굴려도 보이는 줄의 번호", labels().hasSuffix("119 120"), labels())
+        app.load((1...120).map { "줄 \($0)" }.joined(separator: "\n") + "\n")
+        editor.select(editor.text.length)
+        editor.scrollIntoView(editor.text.length)
+        settle()
+        check("글 끝의 빈 줄도 번호", labels().hasSuffix("120 121"), labels())
+
+        // :set으로 켜고 끈다.
+        view.vim?.executeCommandLine(":", "set nonu rnu")
+        check(":set nonu rnu", !ruler.number && ruler.relative && app.relativeLineNumbersMenuItem?.state == .on && app.lineNumbersMenuItem?.state == .off)
+        view.vim?.executeCommandLine(":", "set rnu!")
+        check(":set rnu!는 끔", !ruler.isShown && !scroll.rulersVisible)
+        check("끄면 글 폭이 돌아옴", abs(view.frame.width - clip.bounds.width) < 0.5 && clip.bounds.minX == 0, "\(view.frame.width) \(clip.bounds)")
+        check("끈 것을 기억", !UserDefaults.standard.bool(forKey: AppDelegate.relativeLineNumbersKey))
     }
 
     // 미리보기를 따로 띄워도 그리기, 커서 따라가기, 두 번 눌러 옮기기가 그대로다. 창을 닫으면 글 옆에 다시 붙는다.
@@ -994,6 +1081,17 @@ final class SelfTest {
         editor.select(0)
         let open = moves("open j", kVK_ANSI_J, "j", 200)
         check("펼친 큰 문서에서 j가 키마다 100ms 안에 끝남", open < 100, "\(open) ms")
+
+        // 상대 줄 번호는 j마다 보이는 줄의 번호를 모두 다시 그린다. 접힌 곳이 많아도 느려지지 않는다.
+        app.setLineNumbers(number: true, relative: true)
+        editor.folds.closeAll()
+        editor.folds.showMoreLevels()
+        editor.folds.showMoreLevels()
+        editor.select(0)
+        let numbered = moves("folded j with relative numbers", kVK_ANSI_J, "j", 200)
+        check("상대 줄 번호를 켜도 j가 키마다 100ms 안에 끝남", numbered < 100, "\(numbered) ms")
+        app.setLineNumbers(number: false, relative: false)
+        editor.folds.openAll()
     }
 
     func narrowing() {

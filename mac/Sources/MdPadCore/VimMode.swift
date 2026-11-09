@@ -393,6 +393,8 @@ public final class VimMode {
             } else if command.hasPrefix("e ") || command.hasPrefix("edit ") {
                 let path = command[command.index(after: command.firstIndex(of: " ")!)...].trimmingCharacters(in: .whitespaces)
                 if let problem = host.openPath(path) { message = problem }
+            } else if command.hasPrefix("se ") || command.hasPrefix("set ") {
+                setOptions(String(command[command.index(after: command.firstIndex(of: " ")!)...]))
             } else if !trySubstitute(command, visualLines) {
                 message = "지원하지 않는 명령입니다: \(command)"
             }
@@ -400,6 +402,23 @@ public final class VimMode {
     }
 
     static let substitutePattern = try! NSRegularExpression(pattern: #"^(%|'<|\d+|\.|\$)?(?:,('>|\d+|\.|\$))?s([^\sA-Za-z0-9\\])(.*)$"#)
+
+    // :set은 줄 번호만 안다. nu는 켜고, nonu는 끄고, nu!와 invnu는 뒤집는다. :set nu rnu처럼 여럿을 한 번에 줄 수 있다.
+    func setOptions(_ options: String) {
+        for option in options.split(separator: " ") {
+            switch option {
+            case "nu", "number": host.setLineNumbers(number: true, relative: nil)
+            case "nonu", "nonumber": host.setLineNumbers(number: false, relative: nil)
+            case "nu!", "number!", "invnu", "invnumber": host.run(.toggleLineNumbers)
+            case "rnu", "relativenumber": host.setLineNumbers(number: nil, relative: true)
+            case "nornu", "norelativenumber": host.setLineNumbers(number: nil, relative: false)
+            case "rnu!", "relativenumber!", "invrnu", "invrelativenumber": host.run(.toggleRelativeLineNumbers)
+            default:
+                message = "지원하지 않는 설정입니다: \(option)"
+                return
+            }
+        }
+    }
 
     // Vim의 :s를 글자 그대로 찾아 바꾼다. [범위]s/옛/새/[g][i]. 범위는 % 또는 줄 번호이고, 없으면 지금 줄이나 Visual로 고른 줄이다.
     func trySubstitute(_ command: String, _ visualLines: (first: Int, last: Int)?) -> Bool {
@@ -800,6 +819,8 @@ public final class VimMode {
             else if c == "s" { host.run(.togglePreviewFollow) }
             else if c == "w" { host.run(.togglePreviewWindow) }
             else if c == "c" { host.run(.pickTheme) }
+            else if c == "l" { host.run(.toggleLineNumbers) }
+            else if c == "r" { host.run(.toggleRelativeLineNumbers) }
             else { message = "없는 명령입니다: SPC t \(c)" }
         case VimMode.interfacePrefix:
             if c == "z" { host.run(.toggleZen) } else { message = "없는 명령입니다: SPC u \(c)" }

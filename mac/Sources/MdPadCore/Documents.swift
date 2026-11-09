@@ -141,6 +141,8 @@ public enum HostCommand {
     case keySearch
     case togglePreview
     case togglePreviewFollow
+    case toggleLineNumbers
+    case toggleRelativeLineNumbers
     case togglePreviewWindow
     case pickTheme
     case quit
@@ -172,6 +174,9 @@ public protocol VimHost: AnyObject {
 
     // 모든 문서를 닫고 창을 닫는다. 닫지 못한 이유가 있으면 돌려준다.
     func closeAll(discardChanges: Bool) -> String?
+
+    // 줄 번호(:set number)와 상대 줄 번호(:set relativenumber)를 켜거나 끈다. nil은 그대로 둔다.
+    func setLineNumbers(number: Bool?, relative: Bool?)
 }
 
 // 화면 줄 계산. 앱은 실제 배치로, 확인 프로그램은 글의 줄로 답한다.
