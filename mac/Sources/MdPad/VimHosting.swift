@@ -57,6 +57,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .toggleZenFullscreen: toggleZen(fullscreen: true)
         case .togglePreview: togglePreview()
         case .togglePreviewFollow: togglePreviewFollow()
+        case .togglePreviewFollowPlace: togglePreviewFollowPlace()
         case .toggleLineNumbers: toggleLineNumbers()
         case .toggleRelativeLineNumbers: toggleRelativeLineNumbers()
         case .togglePreviewWindow: togglePreviewWindow()

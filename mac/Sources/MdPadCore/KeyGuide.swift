@@ -196,6 +196,7 @@ public enum KeyGuide {
         KeyEntry("집중 모드", "⌃⌘↩", vim: "Space t z|Space u z", words: "젠 글쓰기 zen", command: "zenMenu"),
         KeyEntry("미리보기 켜고 끄기", "⌥⌘P", vim: "Space t p|Space m p",words: "렌더링 프리뷰 오른쪽 화면 preview", command: "togglePreview"),
         KeyEntry("미리보기가 커서 따라가기 켜고 끄기", vim: "Space t s", words: "미리보기 스크롤 동기화 따라가기 preview sync scroll follow", command: "togglePreviewFollow"),
+        KeyEntry("미리보기에서 커서 줄을 맨 위에 두기·같은 높이에 두기", vim: "Space t S", words: "미리보기 스크롤 따라가기 위치 맨 위 상단 고정 preview follow top", command: "togglePreviewFollowPlace"),
         KeyEntry("미리보기를 따로 띄우기·글 옆에 붙이기", vim: "Space t w", words: "미리보기 창 분리 모니터 preview window detach", command: "togglePreviewWindow"),
         KeyEntry("테마 고르기", vim: "Space t c", words: "색 컬러 colorscheme theme tokyonight catppuccin 다크 어두운 밝은 dark light", command: "pickTheme"),
         KeyEntry("줄 번호 켜고 끄기", vim: "Space t l|:set nu!", words: "줄번호 행 번호 line number nu", command: "toggleLineNumbers"),

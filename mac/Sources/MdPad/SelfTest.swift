@@ -83,7 +83,7 @@ final class SelfTest {
     func run() -> Bool {
         // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
         if !app.previewShown { app.setPreviewShown(true) }
-        if !app.previewFollows { app.togglePreviewFollow() }
+        if !app.previewFollows || app.previewFollowsAtTop { app.setPreviewFollow(true, atTop: false) }
         if app.lineNumbers.isShown { app.setLineNumbers(number: false, relative: false) }
         if app.previewDetached { app.setPreviewDetached(false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
@@ -680,7 +680,7 @@ final class SelfTest {
         check("커서를 따라 내려감", waitFor("scrollY > 1000"), "\(js("scrollY") ?? "nil")")
         // 따라가기를 끄면 커서가 움직이고 다시 그려도 미리보기는 그 자리에 있고, 다시 켜면 바로 커서로 간다.
         app.togglePreviewFollow()
-        check("따라가기를 끔", !app.previewFollows && app.previewFollowMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool == false)
+        check("따라가기를 끔", !app.previewFollows && app.previewFollowOffMenuItem.state == .on && app.previewFollowSameMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool == false)
         // 미리보기를 손으로 굴려 둔 것처럼 커서와 먼 곳에 둔다.
         _ = js("scrollTo(0, 3000), true")
         let stayed = js("scrollY") as? Double ?? -1
@@ -694,6 +694,29 @@ final class SelfTest {
         check("다시 따라감", waitFor("scrollY > 1000"))
         check("커서가 있는 문단이 보임", js("(() => { const r = document.querySelector('[data-line=\"300\"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()") as? Bool == true)
 
+        // Space t S: 커서 줄을 미리보기 맨 위에 두고 따라간다. 다시 누르면 같은 높이로 돌아간다.
+        let caretTop = "document.querySelector('[data-line=\"300\"]').getBoundingClientRect().top"
+        // 편집기에서 커서 줄이 화면 가운데쯤 오게 굴려 두어, 같은 높이일 때와 맨 위일 때가 다르게 한다.
+        editor.scrollLine(editor.selectionStart, to: 0.5)
+        app.followCaret()
+        check("같은 높이는 맨 위가 아님", waitFor("\(caretTop) > 100"), "\(js(caretTop) ?? "nil")")
+        app.togglePreviewFollowPlace()
+        check("맨 위에 두기를 고름", app.previewFollows && app.previewFollowsAtTop && app.previewFollowTopMenuItem.state == .on && app.previewFollowSameMenuItem.state == .off && UserDefaults.standard.bool(forKey: AppDelegate.previewFollowTopKey))
+        // 문단 위 여백(16)만 남기고 맨 위에 둔다.
+        check("커서 줄이 미리보기 맨 위", waitFor("Math.abs(\(caretTop) - 16) < 4"), "\(js(caretTop) ?? "nil")")
+        editor.select((editor.text as NSString).range(of: "줄 120").location)
+        check("맨 위에 두고 따라감", waitFor("Math.abs(document.querySelector('[data-line=\"240\"]').getBoundingClientRect().top - 16) < 4"))
+        // 끄고 다시 켜면 맨 위에 두는 방식 그대로다.
+        app.togglePreviewFollow()
+        app.togglePreviewFollow()
+        check("다시 켜도 맨 위에 두기", app.previewFollowsAtTop && app.previewFollowTopMenuItem.state == .on)
+        app.togglePreviewFollowPlace()
+        check("같은 높이로 돌아옴", !app.previewFollowsAtTop && app.previewFollowSameMenuItem.state == .on)
+        // 꺼져 있을 때 Space t S는 켠다.
+        app.togglePreviewFollow()
+        app.togglePreviewFollowPlace()
+        check("꺼져 있으면 켜며 맨 위에", app.previewFollows && app.previewFollowsAtTop)
+        app.setPreviewFollow(true, atTop: false)
 
         // 글자 크기는 편집기와 미리보기를 함께 바꾼다.
         let before = app.fontSize

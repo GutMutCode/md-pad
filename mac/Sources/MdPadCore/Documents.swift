@@ -141,6 +141,7 @@ public enum HostCommand {
     case keySearch
     case togglePreview
     case togglePreviewFollow
+    case togglePreviewFollowPlace
     case toggleLineNumbers
     case toggleRelativeLineNumbers
     case togglePreviewWindow

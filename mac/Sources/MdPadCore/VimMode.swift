@@ -817,6 +817,7 @@ public final class VimMode {
             else if c == "Z" { host.run(.toggleZenFullscreen) }
             else if c == "p" { host.run(.togglePreview) }
             else if c == "s" { host.run(.togglePreviewFollow) }
+            else if c == "S" { host.run(.togglePreviewFollowPlace) }
             else if c == "w" { host.run(.togglePreviewWindow) }
             else if c == "c" { host.run(.pickTheme) }
             else if c == "l" { host.run(.toggleLineNumbers) }

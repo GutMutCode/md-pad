@@ -449,6 +449,7 @@ func vimHostCommands() {
     command(" tZ", .toggleZenFullscreen)
     command(" tp", .togglePreview)
     command(" ts", .togglePreviewFollow)
+    command(" tS", .togglePreviewFollowPlace)
     command(" tl", .toggleLineNumbers)
     command(" tr", .toggleRelativeLineNumbers)
     command(" tw", .togglePreviewWindow)

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     static let fontSizeKey = "FontSize"
     static let previewKey = "PreviewShown"
     static let previewFollowKey = "PreviewFollowsCaret"
+    static let previewFollowTopKey = "PreviewFollowsAtTop"
     static let defaultFontSize = 15
     static let fontSizes = 8...48
 
@@ -57,7 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var previewWidthBeforeHiding: CGFloat = 0
     var previewMenuItem: NSMenuItem!
     var previewFollows = UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool ?? true
-    var previewFollowMenuItem: NSMenuItem!
+    // 켰을 때 커서 줄을 편집기에서와 같은 높이가 아니라 미리보기 맨 위에 둔다.
+    var previewFollowsAtTop = UserDefaults.standard.bool(forKey: AppDelegate.previewFollowTopKey)
+    var previewFollowOffMenuItem: NSMenuItem!
+    var previewFollowSameMenuItem: NSMenuItem!
+    var previewFollowTopMenuItem: NSMenuItem!
     // 편집기 왼쪽의 줄 번호 칸(LineNumbers).
     var lineNumbers: LineNumberRuler!
     var lineNumbersMenuItem: NSMenuItem?
@@ -332,8 +337,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         ] + finderMenuItems(item))
         previewMenuItem = item("미리보기", #selector(togglePreview), "p", [.command, .option])
         previewMenuItem.state = previewShown ? .on : .off
-        previewFollowMenuItem = item("미리보기가 커서 따라가기", #selector(togglePreviewFollow), "", [])
-        previewFollowMenuItem.state = previewFollows ? .on : .off
+        previewFollowOffMenuItem = item("따라가지 않기", #selector(previewFollowOff), "")
+        previewFollowSameMenuItem = item("편집기와 같은 높이", #selector(previewFollowSame), "")
+        previewFollowTopMenuItem = item("커서 줄을 맨 위에", #selector(previewFollowTop), "")
+        updatePreviewFollowMenu()
+        let previewFollowMenu = NSMenu(title: "미리보기가 커서 따라가기")
+        for entry in [previewFollowOffMenuItem!, previewFollowSameMenuItem!, previewFollowTopMenuItem!] { previewFollowMenu.addItem(entry) }
         lineNumbersMenuItem = item("줄 번호", #selector(toggleLineNumbers), "")
         relativeLineNumbersMenuItem = item("상대 줄 번호", #selector(toggleRelativeLineNumbers), "")
         showLineNumbers(number: lineNumbers.number, relative: lineNumbers.relative)
@@ -343,7 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             previewMenuItem,
-            previewFollowMenuItem,
+            submenu("미리보기가 커서 따라가기", previewFollowMenu),
             previewWindowMenuItem,
             submenu("테마", themeMenu),
             item("테마 고르기…", #selector(pickTheme), ""),
@@ -495,8 +504,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         // 줄 끝도 그 줄 안이다. 1에 닿으면 다음 줄의 시작과 같아져 미리보기가 다음 블록으로 넘어간다.
         let along = Double(column) / Double(spans[line].end - spans[line].start + 1)
 
+        // 맨 위에 두는 방식이면 0, 아니면 편집기에서 커서가 있는 높이다.
         var height = 0.0
-        if let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, layout.numberOfGlyphs > 0 {
+        if !previewFollowsAtTop, let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, layout.numberOfGlyphs > 0 {
             let glyph = layout.glyphIndexForCharacter(at: min(caret + editor.base, max(layout.numberOfGlyphs - 1, 0)))
             let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + view.textContainerOrigin.y
             height = min(max((top - scroll.contentView.bounds.minY) / scroll.contentView.bounds.height, 0), AppDelegate.maxFollowHeight)
