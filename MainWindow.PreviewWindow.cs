@@ -55,7 +55,15 @@ public partial class MainWindow
         _previewDetached = !_previewDetached;
         PreviewWindowMenuItem.IsChecked = _previewDetached;
         SaveSetting(PreviewWindowFile, _previewDetached ? "on" : "off");
-        if (!_previewDetached) SavePreviewWindowBounds();
+        if (!_previewDetached)
+        {
+            SavePreviewWindowBounds();
+            // 다시 붙이면 떼기 전의 비율이 아니라 글과 반씩 나눈다.
+            var half = new GridLength(1, GridUnitType.Star);
+            _previewWidthBeforeHiding = half;
+            if (_isZen) _editorWidthBeforeZen = half;
+            else EditorColumn.Width = half;
+        }
         PlacePreview();
         Activate();
         _vim?.ShowMessage(_previewDetached ? "미리보기를 따로 띄웠습니다." : "미리보기를 글 옆에 붙였습니다.");

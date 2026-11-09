@@ -842,7 +842,9 @@ final class SelfTest {
         let lines = (0..<200).map { "줄 \($0)" }.joined(separator: "\n\n")
         app.load(lines)
         check("옆 칸에서 그려짐", waitFor("document.querySelectorAll('p').length === 200"))
-        let dockedWidth = app.preview.frame.width
+        // 글과 미리보기를 반씩이 아니게 나눠 둔다. 다시 붙이면 반씩으로 돌아가야 한다.
+        app.mainSplit.setPosition(app.mainSplit.bounds.width - 300 - app.mainSplit.dividerThickness, ofDividerAt: 1)
+        check("떼기 전에는 반씩이 아님", abs(app.preview.frame.width - 300) < 2, "\(app.preview.frame.width)")
 
         app.togglePreviewWindow()
         guard let holder = app.previewWindow else {
@@ -886,7 +888,8 @@ final class SelfTest {
 
         holder.performClose(nil)
         check("미리보기 창을 닫으면 글 옆에 붙음", !app.previewDetached && !holder.isVisible && app.mainSplit.arrangedSubviews.contains(app.preview) && !app.preview.isHidden && app.previewWindowMenuItem.state == .off)
-        check("앞서 쓰던 폭으로 붙음", abs(app.preview.frame.width - dockedWidth) < 2, "\(dockedWidth) → \(app.preview.frame.width)")
+        let editorWidth = view.enclosingScrollView!.frame.width
+        check("글과 반씩 나눠 붙음", abs(app.preview.frame.width - editorWidth) < 2, "\(editorWidth) : \(app.preview.frame.width)")
         app.load("# 다시 옆")
         check("붙인 뒤에도 그려짐", waitFor("document.querySelector('h1')?.textContent === '다시 옆'"))
     }

@@ -46,8 +46,9 @@ extension AppDelegate {
         if let holder = previewWindow, preview.window === holder {
             holder.orderOut(nil)
             holder.contentView = NSView()
-            // 숨긴 채로 붙여서 showPreviewPane이 앞서 쓰던 폭으로 연다.
+            // 숨긴 채로 붙인다. 떼어 둔 동안 창 크기가 바뀌었을 수 있으므로 앞서 쓰던 폭이 아니라 글과 반씩 나눈다.
             preview.isHidden = true
+            previewWidthBeforeHiding = 0
             mainSplit.addArrangedSubview(preview)
         }
         showPreviewPane(visible)
