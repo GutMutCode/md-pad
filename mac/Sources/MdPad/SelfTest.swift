@@ -707,6 +707,8 @@ final class SelfTest {
             _ = js("""
                 (() => {
                   const node = document.querySelector('\(selector)').firstChild;
+                  // 글 끝 아래 빈 공간 때문에 미리보기가 커서를 따라 내려가 있을 수 있으니 누를 곳을 보이게 한다.
+                  node.parentElement.scrollIntoView();
                   const range = document.createRange();
                   range.setStart(node, \(offset));
                   range.setEnd(node, \(offset + 1));
