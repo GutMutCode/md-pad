@@ -504,7 +504,7 @@
                                                    Selected="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
                                                    ToolTip="{Binding FullPath}">
                                 <TextBlock Text="…" Foreground="{DynamicResource MutedBrush}" />
-                                <TextBlock Text="{Binding Arrow}" Width="14" />
+                                <TextBlock Text="{Binding Arrow}" Width="14" Tag="arrow" Background="Transparent" MouseLeftButtonDown="SidebarArrow_MouseLeftButtonDown" />
                                 <TextBlock x:Name="ItemName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                             </local:SidebarRowPanel>
                             <DataTemplate.Triggers>

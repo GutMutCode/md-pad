@@ -219,6 +219,18 @@ public final class FileSidebar {
         onChanged?()
     }
 
+    // 마우스. 폴더를 두 번 누르면 펴고 접고, 파일을 두 번 누르면 연다.
+    public func doubleClick(_ index: Int) {
+        tree.select(index)
+        process(tree.selectedItem?.isDirectory == true ? FileSidebar.tab : FileSidebar.enter)
+    }
+
+    // 폴더 이름 앞의 ▸ ▾를 누르면 펴고 접는다.
+    public func clickArrow(_ index: Int) {
+        tree.select(index)
+        process(FileSidebar.tab)
+    }
+
     public func process(_ c: Character) {
         message = ""
         if let confirm {

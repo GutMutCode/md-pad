@@ -1326,6 +1326,19 @@ static class Program
             Check("H closes the parent", Rows(tree), "docs a.md b.txt");
             Check("H selects the parent", tree.SelectedItem?.Name ?? "", "docs");
 
+            // 마우스. 폴더를 두 번 누르거나 ▸ ▾를 누르면 펴고 접는다. 맨 위 폴더는 접히지 않는다.
+            sidebar.ClickArrow(0);
+            Check("the root arrow does nothing", Rows(tree), "docs a.md b.txt");
+            sidebar.DoubleClick(1);
+            Check("double-click opens a folder", Rows(tree), "docs -sub -one.md a.md b.txt");
+            sidebar.DoubleClick(1);
+            Check("double-click closes it", Rows(tree), "docs a.md b.txt");
+            sidebar.ClickArrow(1);
+            Check("the arrow opens a folder", Rows(tree), "docs -sub -one.md a.md b.txt");
+            sidebar.ClickArrow(1);
+            Check("the arrow closes it", Rows(tree), "docs a.md b.txt");
+            Check("the clicked folder is selected", tree.SelectedItem?.Name ?? "", "docs");
+
             // 파일 열기.
             Keys(sidebar, "jl");
             Check("l opens a file", host.Opened ?? "", Path.Combine(FileTree.Normalize(root), "a.md"));
@@ -1333,6 +1346,9 @@ static class Program
             Keys(sidebar, "l");
             Check("the reason a file did not open is shown", sidebar.Message, "cannot open");
             host.OpenProblem = null;
+            host.Opened = null;
+            sidebar.DoubleClick(2);
+            Check("double-click opens a file", host.Opened ?? "", Path.Combine(FileTree.Normalize(root), "a.md"));
 
             // 닫기와 포커스.
             Keys(sidebar, "q");

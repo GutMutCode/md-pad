@@ -494,6 +494,11 @@ final class SelfTest {
             check("줄인 들여쓰기 자리에 …", !row.marker.isHidden && row.label.frame.minX < full, "\(row.label.frame.minX) < \(full)")
             check("다른 줄은 들여쓰기를 지킴", parent.label.frame.minX == Double(parent.depth) * SidebarRowView.step && parent.marker.isHidden)
             check("한 단계는 14", row.depth == 13 && SidebarRowView.step == 14, "\(row.depth)")
+            // 폴더 이름 앞의 ▸ ▾를 누르면 펴고 접는다. 이름이나 파일 줄을 누른 것은 아니다.
+            let y = parent.label.frame.midY
+            check("폴더의 화살표를 누름", parent.arrowContains(NSPoint(x: parent.label.frame.minX + 3, y: y)))
+            check("폴더 이름은 화살표가 아님", !parent.arrowContains(NSPoint(x: parent.label.frame.minX + parent.label.intrinsicContentSize.width - 3, y: y)))
+            check("파일 줄에는 화살표가 없음", !row.arrowContains(NSPoint(x: row.label.frame.minX + 3, y: y)))
             pane.sidebar.tree.select(selectedRow - 1)
             pane.sync()
             let moved = rowOf(selectedRow)!

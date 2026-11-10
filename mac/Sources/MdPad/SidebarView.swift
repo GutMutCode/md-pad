@@ -71,6 +71,7 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
         table.dataSource = self
         table.delegate = self
         table.target = self
+        table.action = #selector(clicked)
         table.doubleAction = #selector(doubleClicked)
         table.menu = contextMenu()
         let scroll = NSScrollView()
@@ -132,11 +133,18 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
         window?.makeFirstResponder(table)
     }
 
+    // 폴더 이름 앞의 ▸ ▾를 누르면 펴고 접는다.
+    @objc func clicked() {
+        let row = table.clickedRow
+        guard row >= 0, let event = NSApp.currentEvent,
+              let view = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarRowView,
+              view.arrowContains(view.convert(event.locationInWindow, from: nil)) else { return }
+        sidebar.clickArrow(row)
+    }
+
+    // 폴더는 펴고 접고, 파일은 연다.
     @objc func doubleClicked() {
-        if table.clickedRow >= 0 {
-            sidebar.tree.select(table.clickedRow)
-            sidebar.process(FileSidebar.enter)
-        }
+        if table.clickedRow >= 0 { sidebar.doubleClick(table.clickedRow) }
     }
 
     // 폴더를 펴고 접어도 스크롤이 튀지 않도록 선택한 줄만 보이게 한다.
@@ -222,10 +230,12 @@ final class SidebarRowView: NSView {
     let label: NSTextField
     let marker = NSTextField(labelWithString: "…")
     let depth: Int
+    let hasArrow: Bool
     var selected: Bool { didSet { if selected != oldValue { needsLayout = true } } }
 
     init(_ item: FileTreeItem, selected: Bool) {
         depth = item.depth
+        hasArrow = item.isDirectory && item.depth > 0
         self.selected = selected
         label = NSTextField(labelWithString: "\(item.arrow.isEmpty ? " " : item.arrow) \(item.name)")
         super.init(frame: .zero)
@@ -253,6 +263,13 @@ final class SidebarRowView: NSView {
         marker.frame = NSRect(x: fit.indent - markerWidth, y: y, width: markerWidth, height: size.height)
         label.lineBreakMode = selected ? .byTruncatingMiddle : .byTruncatingTail
         label.frame = NSRect(x: fit.indent, y: y, width: max(0, bounds.width - fit.indent), height: size.height)
+    }
+
+    // 누른 곳이 폴더의 ▸ ▾ 위인가. 화살표가 작으므로 앞뒤로 조금 넉넉히 본다.
+    func arrowContains(_ point: NSPoint) -> Bool {
+        guard hasArrow, let font = label.font else { return false }
+        let width = ("▸ " as NSString).size(withAttributes: [.font: font]).width
+        return point.x >= label.frame.minX - 4 && point.x < label.frame.minX + width + 2
     }
 }
 

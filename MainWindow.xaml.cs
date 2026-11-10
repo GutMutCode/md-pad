@@ -1065,12 +1065,25 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (!_syncingSidebar && SidebarList.SelectedIndex >= 0) _sidebar.Tree.Select(SidebarList.SelectedIndex);
     }
 
+    // 폴더는 펴고 접고, 파일은 연다. ▸ ▾를 두 번 누른 것은 한 번씩 따로 받았으므로 넘긴다.
     void SidebarList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(SidebarList, source) is ListBoxItem)
+        if (e.OriginalSource is TextBlock { Tag: "arrow" }) return;
+        if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(SidebarList, source) is ListBoxItem item)
         {
-            _sidebar.Process(FileSidebar.EnterKey);
+            _sidebar.DoubleClick(SidebarList.ItemContainerGenerator.IndexFromContainer(item));
         }
+    }
+
+    // 폴더 이름 앞의 ▸ ▾를 누르면 펴고 접는다.
+    void SidebarArrow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: FileTreeItem { IsDirectory: true, Depth: > 0 } item }) return;
+        var index = _sidebar.Tree.Items.IndexOf(item);
+        if (index < 0) return;
+        _sidebar.ClickArrow(index);
+        SidebarList.Focus();
+        e.Handled = true;
     }
 
     void SidebarMenu_Click(object sender, RoutedEventArgs e)

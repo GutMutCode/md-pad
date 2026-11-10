@@ -112,6 +112,19 @@ func sidebarTree() {
         check("H closes the parent", rows(tree), "docs a.md b.txt")
         check("H selects the parent", tree.selectedItem?.name ?? "", "docs")
 
+        // 마우스. 폴더를 두 번 누르거나 ▸ ▾를 누르면 펴고 접는다. 맨 위 폴더는 접히지 않는다.
+        sidebar.clickArrow(0)
+        check("the root arrow does nothing", rows(tree), "docs a.md b.txt")
+        sidebar.doubleClick(1)
+        check("double-click opens a folder", rows(tree), "docs -sub -one.md a.md b.txt")
+        sidebar.doubleClick(1)
+        check("double-click closes it", rows(tree), "docs a.md b.txt")
+        sidebar.clickArrow(1)
+        check("the arrow opens a folder", rows(tree), "docs -sub -one.md a.md b.txt")
+        sidebar.clickArrow(1)
+        check("the arrow closes it", rows(tree), "docs a.md b.txt")
+        check("the clicked folder is selected", tree.selectedItem?.name ?? "", "docs")
+
         // 파일 열기.
         keys(sidebar, "jl")
         check("l opens a file", host.opened ?? "", root + "/a.md")
@@ -119,6 +132,9 @@ func sidebarTree() {
         keys(sidebar, "l")
         check("the reason a file did not open is shown", sidebar.message, "cannot open")
         host.openProblem = nil
+        host.opened = nil
+        sidebar.doubleClick(2)
+        check("double-click opens a file", host.opened ?? "", root + "/a.md")
 
         // 닫기와 포커스.
         keys(sidebar, "q")

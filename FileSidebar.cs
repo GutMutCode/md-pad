@@ -85,6 +85,20 @@ sealed class FileSidebar(IFileSidebarHost host)
         return true;
     }
 
+    // 마우스. 폴더를 두 번 누르면 펴고 접고, 파일을 두 번 누르면 연다.
+    public void DoubleClick(int index)
+    {
+        Tree.Select(index);
+        Process(Tree.SelectedItem is { IsDirectory: true } ? TabKey : EnterKey);
+    }
+
+    // 폴더 이름 앞의 ▸ ▾를 누르면 펴고 접는다.
+    public void ClickArrow(int index)
+    {
+        Tree.Select(index);
+        Process(TabKey);
+    }
+
     public void Process(char c)
     {
         Message = "";
