@@ -74,16 +74,8 @@ sealed class EditorBuffer
     {
         if (next == Current) return;
 
-        Current.Caret = _area.Caret.Offset;
-        Current.ScrollOffset = _editor.VerticalOffset;
-        Current.ClosedFolds = Folds.Snapshot();
-        Current.NarrowRange = _narrow is { } narrow ? (narrow.Start, narrow.End) : null;
-        _narrow?.Dispose();
-        _narrow = null;
-        _narrowedText = null;
-        FoldingManager.Uninstall(_foldingManager);
-        _document.UpdateFinished -= OnUpdateFinished;
-        _document.Changed -= OnDocumentChanged;
+        Remember();
+        Release();
 
         Current = next;
         _document = next.Document;
@@ -101,6 +93,33 @@ sealed class EditorBuffer
         _highlighter.Current = -1;
         UpdateHighlightLimit();
         NarrowChanged?.Invoke();
+    }
+
+    // 커서, 스크롤, 접힘, 구역만 보기를 문서에 적어 둔다. 다른 칸이 이 문서를 같은 모습으로 열 수 있다.
+    public void Remember()
+    {
+        Current.Caret = _area.Caret.Offset;
+        Current.ScrollOffset = _editor.VerticalOffset;
+        Current.ClosedFolds = Folds.Snapshot();
+        Current.NarrowRange = _narrow is { } narrow ? (narrow.Start, narrow.End) : null;
+    }
+
+    // 칸을 닫을 때. 문서는 다른 칸이나 문서 목록에 그대로 남으므로 이 편집기가 문서에 건 것만 뗀다.
+    public void Detach()
+    {
+        Remember();
+        Release();
+        _editor.Document = new TextDocument();
+    }
+
+    void Release()
+    {
+        _narrow?.Dispose();
+        _narrow = null;
+        _narrowedText = null;
+        FoldingManager.Uninstall(_foldingManager);
+        _document.UpdateFinished -= OnUpdateFinished;
+        _document.Changed -= OnDocumentChanged;
     }
 
     FoldingManager InstallFolding()

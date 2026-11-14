@@ -43,6 +43,16 @@ sealed class ImeComposition : VisualLineElementGenerator
         HwndSource.FromHwnd(hwnd).AddHook(WndProc);
     }
 
+    // 편집 칸을 닫을 때. 조합 중인 글자는 먼저 넣는다.
+    public void Detach()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+
+        Commit();
+        HwndSource.FromHwnd(_hwnd)?.RemoveHook(WndProc);
+        _hwnd = IntPtr.Zero;
+    }
+
     // 입력기가 먼저 처리한 키는 WPF가 진짜 키를 알려 주지 않으므로 입력기에 묻는다.
     public Key PhysicalKey() => KeyInterop.KeyFromVirtualKey((int)ImmGetVirtualKey(_hwnd));
 

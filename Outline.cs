@@ -40,6 +40,11 @@ static class OutlineCommands
     public static readonly RoutedCommand CloseDocument = new();
     public static readonly RoutedCommand CloseOtherDocuments = new();
     public static readonly RoutedCommand CloseAllDocuments = new();
+    public static readonly RoutedCommand SplitPaneRight = new();
+    public static readonly RoutedCommand SplitPaneDown = new();
+    public static readonly RoutedCommand ClosePane = new();
+    public static readonly RoutedCommand OnlyPane = new();
+    public static readonly RoutedCommand EqualizePanes = new();
     public static readonly RoutedCommand ToggleVim = new();
     public static readonly RoutedCommand KeySearch = new();
     public static readonly RoutedCommand TogglePreview = new();

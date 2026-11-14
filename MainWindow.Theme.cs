@@ -18,7 +18,6 @@ public partial class MainWindow
     List<Theme> _themes = [];
     string _themeId = Theme.DefaultId;
     Theme? _theme;
-    readonly MarkdownColorizer _colorizer = new();
 
     // 테마 고르기 창이 고른 줄이 바뀔 때와 닫힐 때.
     Action<PickerItem?>? _pickerSelect;
@@ -35,8 +34,6 @@ public partial class MainWindow
         {
         }
 
-        Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
-        Editor.DocumentChanged += (_, _) => RecolorSyntax();
         SourceInitialized += (_, _) => SetTitleBar(this, _theme);
 
         // 시스템 따라가기 중에 Windows의 밝음·어두움이 바뀌면 따라 바꾼다.
@@ -79,18 +76,7 @@ public partial class MainWindow
         Resources["CursorBrush"] = theme.Brush("cursor", 0x73);
         foreach (var name in theme.Palette.Keys) Resources["Theme." + name] = theme.Brush(name);
         foreach (var (name, hue) in Theme.Hues) Resources["Theme." + name] = theme.AccentBrush(hue);
-        _lineNumbers.LineBrush = theme.Brush("muted");
-        _lineNumbers.CaretLineBrush = theme.Brush("foreground");
-        _lineNumbers.InvalidateVisual();
-
-        Editor.Background = theme.Brush("background");
-        Editor.Foreground = theme.Brush("foreground");
-        Editor.TextArea.SelectionBrush = theme.Brush("selection");
-        Editor.TextArea.SelectionForeground = null;
-        Editor.TextArea.SelectionBorder = null;
-        _buffer.SetSearchColors(theme.Brush("search"), theme.Brush("searchCurrent"));
-        _colorizer.SetTheme(theme);
-        RecolorSyntax();
+        foreach (var pane in _editorPanes) pane.ApplyTheme(theme);
 
         SetTitleBar(this, theme);
         if (_previewWindow is not null) SetTitleBar(_previewWindow, theme);
@@ -117,14 +103,6 @@ public partial class MainWindow
         if (_theme is not { } theme || pane.AppliedTheme == theme.Id) return;
         pane.Core!.PostWebMessageAsJson(JsonSerializer.Serialize(new { theme = PreviewColors(theme) }));
         pane.AppliedTheme = theme.Id;
-    }
-
-    void RecolorSyntax()
-    {
-        var text = Editor.Document.Text;
-        var spans = _colorizer.Update(text);
-        _markupHider?.Update(text, spans);
-        Editor.TextArea.TextView.Redraw();
     }
 
     void SetTheme(string id)

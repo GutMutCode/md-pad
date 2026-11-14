@@ -35,6 +35,25 @@ interface IVimHost
 
     // 줄 번호(:set number)와 상대 줄 번호(:set relativenumber)를 켜거나 끈다. null은 그대로 둔다.
     void SetLineNumbers(bool? number, bool? relative);
+
+    // 편집 칸(Vim의 창). 칸이 둘 이상이면 :q는 문서 대신 지금 칸을 닫는다(CloseWindow).
+    bool IsSplit { get; }
+
+    // 지금 칸을 좌우(sideBySide)나 위아래로 나누고 새 칸으로 간다. path가 있으면 새 칸에 그 파일을 연다.
+    // 열지 못한 이유가 있으면 돌려준다.
+    string? SplitPane(bool sideBySide, string? path);
+
+    // h j k l은 그쪽 칸으로, w W는 다음·이전 칸으로, p는 바로 전 칸으로 간다. 갈 칸이 없으면 false.
+    bool FocusPane(char direction);
+
+    // 지금 칸을 닫는다. 마지막 칸이면 닫지 않고 false.
+    bool ClosePane();
+
+    // 지금 칸만 남긴다. 이미 하나뿐이면 false.
+    bool OnlyPane();
+
+    // 칸들의 크기를 똑같이 맞춘다.
+    void EqualizePanes();
 }
 
 // Vim 키와 메뉴가 함께 쓰는 앱 명령.
@@ -99,6 +118,9 @@ sealed partial class VimMode
     const char InterfacePrefix = '\x1f';
     const char QuitPrefix = '\x05';
 
+    // Doom Emacs의 SPC w. Ctrl+W와 같은 칸 명령을 받는다.
+    const char WindowPrefix = '\x1c';
+
     // 감싸기(vim-surround): ys는 연산자처럼 범위를 받고, cs와 ds는 바꾸거나 지울 글자를 받는다.
     const char SurroundOperator = '\x0e';
     const char SurroundCharKey = '\x0f';
@@ -112,7 +134,8 @@ sealed partial class VimMode
 
     readonly record struct SurroundTarget(int Start, int End, bool Linewise);
 
-    readonly EditorBuffer _editor;
+    // 지금 칸의 편집기. 칸을 옮기면 바뀐다(UseEditor). 레지스터와 찾기, 점프 기록, . 은 모든 칸이 함께 쓴다.
+    EditorBuffer _editor;
     readonly IVimHost _host;
 
     // 커서와 Visual 선택의 시작점. 줄을 옮겨도 가로 위치를 지키도록 _column을 기억한다.
@@ -189,6 +212,7 @@ sealed partial class VimMode
         InterfacePrefix => "Space u",
         QuitPrefix => "Space q",
         OpenPrefix => "Space o",
+        WindowPrefix => "Space w",
         CtrlW => "Ctrl+W",
         SurroundCharKey => "ys 글자",
         SurroundDeleteKey => "ds",
@@ -244,14 +268,19 @@ sealed partial class VimMode
         if (modifiers.HasFlag(ModifierKeys.Alt)) return false;
         if (ctrl)
         {
+            // Vim처럼 Ctrl+W 뒤의 키는 Ctrl을 누른 채여도 같다(Ctrl+W Ctrl+V, Ctrl+W Ctrl+W).
+            if (_pending == CtrlW && key is >= Key.A and <= Key.Z)
+            {
+                Process(ToChar(key, modifiers.HasFlag(ModifierKeys.Shift)));
+                return true;
+            }
+
             var command = key switch
             {
                 Key.R => CtrlR,
                 Key.W => CtrlW,
                 Key.O when !IsVisual && modifiers == ModifierKeys.Control => CtrlO,
                 Key.I when !IsVisual && modifiers == ModifierKeys.Control => CtrlI,
-                Key.H when _pending == CtrlW => 'h',
-                Key.L when _pending == CtrlW => 'l',
                 Key.D => CtrlD,
                 Key.U => CtrlU,
                 Key.OemOpenBrackets => EscapeKey,
@@ -393,6 +422,20 @@ sealed partial class VimMode
         Changed?.Invoke();
     }
 
+    // 다른 칸으로 옮겨 갔을 때. 입력 모드와 Visual은 떠난 칸에서 끝내고, 새 칸에서는 그 칸의 커서에서 Normal로 시작한다.
+    // 찾은 글 표시는 새 칸으로 옮긴다.
+    public void UseEditor(EditorBuffer editor)
+    {
+        if (editor == _editor) return;
+
+        if (State == VimState.Insert) LeaveInsert();
+        else if (IsVisual) LeaveVisual();
+        if (_searchShown) _editor.Highlight(null);
+        _editor = editor;
+        if (_searchShown) ShowSearchHighlight();
+        AfterDocumentSwitch();
+    }
+
     // 찾기 창이나 링크로 멀리 가기 전에 부른다. Ctrl+O로 돌아올 수 있다.
     public void RecordJump() => _jumps.Push(_editor.Current, _editor.Base + Math.Min(_cursor, Text.Length));
 
@@ -516,8 +559,9 @@ sealed partial class VimMode
             case "x":
                 if (!_host.IsDirty || _host.Save()) _host.CloseWindow(discardChanges: false);
                 break;
-            case "q":
-                if (_host.IsDirty) Message = "저장하지 않은 변경이 있습니다. 저장은 :w, 버리고 닫기는 :q!";
+            case "q" or "quit":
+                // 칸을 나누었으면 칸만 닫고 문서는 그대로 남으므로 저장할지 묻지 않는다.
+                if (_host.IsDirty && !_host.IsSplit) Message = "저장하지 않은 변경이 있습니다. 저장은 :w, 버리고 닫기는 :q!";
                 else _host.CloseWindow(discardChanges: false);
                 break;
             case "q!":
@@ -559,6 +603,15 @@ sealed partial class VimMode
             case "h" or "help":
                 _host.Run(HostCommand.KeySearch);
                 break;
+            case "clo" or "close":
+                RunWindowCommand('c', "");
+                break;
+            case "on" or "only":
+                RunWindowCommand('o', "");
+                break;
+            case "new" or "vnew":
+                if (_host.SplitPane(command == "vnew", null) is null) _host.Run(HostCommand.NewDocument);
+                break;
             default:
                 if (int.TryParse(command, out var line))
                 {
@@ -568,6 +621,12 @@ sealed partial class VimMode
                 else if (command.StartsWith("e ") || command.StartsWith("edit "))
                 {
                     if (_host.OpenPath(command[(command.IndexOf(' ') + 1)..].Trim()) is { } openProblem) Message = openProblem;
+                }
+                else if (SplitPattern().Match(command) is { Success: true } split)
+                {
+                    var path = split.Groups["path"].Value.Trim();
+                    var sideBySide = split.Groups["name"].Value.StartsWith('v');
+                    if (_host.SplitPane(sideBySide, path.Length > 0 ? path : null) is { } splitProblem) Message = splitProblem;
                 }
                 else if (command.StartsWith("se ") || command.StartsWith("set "))
                 {
@@ -662,6 +721,38 @@ sealed partial class VimMode
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(?<from>%|'<|\d+|\.|\$)?(?:,(?<to>'>|\d+|\.|\$))?s(?<delimiter>[^\sA-Za-z0-9\\])(?<rest>.*)$")]
     private static partial System.Text.RegularExpressions.Regex SubstitutePattern();
+
+    // :vs [파일]과 :sp [파일]. :vsplit, :vsp, :split도 같다.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<name>vs|vsp|vsplit|sp|split)(?:\s+(?<path>.*))?$")]
+    private static partial System.Text.RegularExpressions.Regex SplitPattern();
+
+    // 칸(Vim의 창) 명령. Ctrl+W와 Space w 뒤에 누르는 키다. prefix는 없는 키를 알릴 때 쓴다.
+    void RunWindowCommand(char c, string prefix)
+    {
+        switch (c)
+        {
+            case 'v': _host.SplitPane(sideBySide: true, null); break;
+            case 's': _host.SplitPane(sideBySide: false, null); break;
+            case 'h':
+                // 맨 왼쪽 칸에서는 사이드바로 간다.
+                if (!_host.FocusPane('h') && !_host.FocusSidebar()) Message = "파일 사이드바가 닫혀 있습니다. Space e로 엽니다.";
+                break;
+            case 'j' or 'k' or 'l' or 'w' or 'W' or 'p':
+                _host.FocusPane(c);
+                break;
+            case 'q': ExecuteEx("q"); break;
+            // Doom Emacs는 SPC w d로도 닫는다. Vim의 Ctrl+W d는 다른 명령이라 받지 않는다.
+            case 'c':
+            case 'd' when prefix == "SPC w":
+                if (!_host.ClosePane()) Message = "마지막 칸은 닫지 않습니다. 창을 닫으려면 :q";
+                break;
+            case 'o':
+                if (!_host.OnlyPane()) Message = "칸이 하나뿐입니다.";
+                break;
+            case '=': _host.EqualizePanes(); break;
+            default: Message = $"없는 명령입니다: {prefix} {c}"; break;
+        }
+    }
 
     static (int First, int Last) SubstituteRange(System.Text.RegularExpressions.Match match, (int First, int Last)? visualLines, int current, int lineCount)
     {
@@ -1028,8 +1119,10 @@ sealed partial class VimMode
                 else RunFoldCommand(c);
                 break;
             case CtrlW:
-                if (c != 'h') Message = $"없는 명령입니다: Ctrl+W {c}";
-                else if (!_host.FocusSidebar()) Message = "파일 사이드바가 닫혀 있습니다. Space e로 엽니다.";
+                RunWindowCommand(c, "Ctrl+W");
+                break;
+            case WindowPrefix:
+                RunWindowCommand(c, "SPC w");
                 break;
             case OpenPrefix:
                 if (c == 'p') _host.ToggleSidebar();
@@ -1119,6 +1212,7 @@ sealed partial class VimMode
         't' => TogglePrefix,
         'u' => InterfacePrefix,
         'q' => QuitPrefix,
+        'w' => WindowPrefix,
         _ => null,
     };
 

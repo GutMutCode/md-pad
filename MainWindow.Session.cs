@@ -20,14 +20,14 @@ public partial class MainWindow
     Session CurrentSession()
     {
         var saved = _documents.Items.Where(document => document.Path is not null).ToList();
-        var index = saved.IndexOf(_current);
+        var index = saved.IndexOf(CurrentDocument);
 
         // 전체 화면 집중 모드는 창을 최대화하므로 들어가기 전의 창을 기억한다. 최대화한 창은 최대화를 풀었을 때의 자리를 기억한다.
         var state = _isZen && _isZenFullscreen ? _windowStateBeforeZen : WindowState;
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
         return new Session
         {
-            Documents = saved.Select(document => new SessionDocument(document.Path!, document == _current ? Editor.CaretOffset : document.State.Caret)).ToList(),
+            Documents = saved.Select(document => new SessionDocument(document.Path!, document == CurrentDocument ? Editor.CaretOffset : document.State.Caret)).ToList(),
             Current = index >= 0 ? index : null,
             // 집중 모드는 사이드바를 닫으므로, 나갈 때 다시 열 사이드바를 기억한다.
             SidebarOpen = _isZen ? _sidebarBeforeZen : IsSidebarOpen,
@@ -83,7 +83,7 @@ public partial class MainWindow
         _restoringSession = true;
         foreach (var document in session.Documents)
         {
-            if (OpenPath(document.Path) is null) GoTo(Math.Min(document.Caret, _buffer.Text.Length), record: false);
+            if (OpenPath(document.Path) is null) GoTo(Math.Min(document.Caret, Buffer.Text.Length), record: false);
             else missing++;
         }
         if (session.Current is { } current && FindDocument(session.Documents[current].Path) is { } shown) ShowDocument(shown);

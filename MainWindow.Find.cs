@@ -36,9 +36,9 @@ public partial class MainWindow
             return;
         }
 
-        _buffer.Folds.Reveal(index);
-        _buffer.Select(index, 0);
-        _buffer.ScrollIntoView(index);
+        Buffer.Folds.Reveal(index);
+        Buffer.Select(index, 0);
+        Buffer.ScrollIntoView(index);
     }
 
     bool GoToFile(string path)
@@ -53,8 +53,8 @@ public partial class MainWindow
     // 찾아 바꾸기 막대. 글을 고른 채로 열면 그 글을 찾는다.
     void OpenFind(bool replace)
     {
-        var selected = _buffer.SelectedText;
-        _findOrigin = _buffer.SelectionStart;
+        var selected = Buffer.SelectedText;
+        _findOrigin = Buffer.SelectionStart;
         _findCurrent = -1;
         ReplaceRow.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
         FindPanel.Visibility = Visibility.Visible;
@@ -68,7 +68,7 @@ public partial class MainWindow
     {
         FindPanel.Visibility = Visibility.Collapsed;
         _findCurrent = -1;
-        _buffer.Highlight(null);
+        Buffer.Highlight(null);
         _vim?.UseSearch(FindInput.Text, show: false);
         Editor.Focus();
     }
@@ -76,16 +76,16 @@ public partial class MainWindow
     void GoToMatch(int index)
     {
         _findCurrent = index;
-        _buffer.Folds.Reveal(index);
-        _buffer.Select(index, 0);
-        _buffer.ScrollIntoView(index);
+        Buffer.Folds.Reveal(index);
+        Buffer.Select(index, 0);
+        Buffer.ScrollIntoView(index);
         _vim?.AfterExternalEdit(enterInsert: false);
     }
 
     void UpdateFindResults(bool jumpFromOrigin)
     {
         var query = FindInput.Text;
-        var matches = TextSearch.FindAll(_buffer.Text, query);
+        var matches = TextSearch.FindAll(Buffer.Text, query);
         if (jumpFromOrigin)
         {
             var target = matches.FindIndex(match => match >= _findOrigin);
@@ -93,7 +93,7 @@ public partial class MainWindow
             else _findCurrent = -1;
         }
 
-        _buffer.Highlight(query.Length > 0 ? query : null, current: _findCurrent);
+        Buffer.Highlight(query.Length > 0 ? query : null, current: _findCurrent);
         var position = matches.IndexOf(_findCurrent);
         FindCount.Text = query.Length == 0 ? ""
             : matches.Count == 0 ? "없음"
@@ -103,8 +103,8 @@ public partial class MainWindow
 
     void FindStep(bool forward)
     {
-        var from = _findCurrent >= 0 ? _findCurrent : _buffer.SelectionStart;
-        var found = TextSearch.Next(_buffer.Text, FindInput.Text, from, forward, wholeWord: false, out _);
+        var from = _findCurrent >= 0 ? _findCurrent : Buffer.SelectionStart;
+        var found = TextSearch.Next(Buffer.Text, FindInput.Text, from, forward, wholeWord: false, out _);
         if (found >= 0) GoToMatch(found);
         UpdateFindResults(jumpFromOrigin: false);
     }
@@ -114,7 +114,7 @@ public partial class MainWindow
         var query = FindInput.Text;
         if (query.Length == 0) return;
 
-        if (!TextSearch.FindAll(_buffer.Text, query).Contains(_findCurrent))
+        if (!TextSearch.FindAll(Buffer.Text, query).Contains(_findCurrent))
         {
             FindStep(forward: true);
             return;
@@ -122,10 +122,10 @@ public partial class MainWindow
 
         var at = _findCurrent;
         var replacement = ReplaceInput.Text;
-        _buffer.Replace(at, query.Length, replacement);
+        Buffer.Replace(at, query.Length, replacement);
 
         // 바꾼 글 뒤에서 다음 곳을 찾는다.
-        var found = TextSearch.Next(_buffer.Text, query, at + replacement.Length - 1, forward: true, wholeWord: false, out _);
+        var found = TextSearch.Next(Buffer.Text, query, at + replacement.Length - 1, forward: true, wholeWord: false, out _);
         _findCurrent = found;
         if (found >= 0) GoToMatch(found);
         UpdateFindResults(jumpFromOrigin: false);
@@ -134,14 +134,14 @@ public partial class MainWindow
     void ReplaceEverything()
     {
         var query = FindInput.Text;
-        var matches = TextSearch.FindAll(_buffer.Text, query);
+        var matches = TextSearch.FindAll(Buffer.Text, query);
         if (matches.Count == 0) return;
 
         // 실행 취소 한 번으로 되돌아오도록 한 묶음으로 바꾼다.
         var replacement = ReplaceInput.Text;
-        _buffer.BeginChange();
-        for (var i = matches.Count - 1; i >= 0; i--) _buffer.Replace(matches[i], query.Length, replacement);
-        _buffer.EndChange();
+        Buffer.BeginChange();
+        for (var i = matches.Count - 1; i >= 0; i--) Buffer.Replace(matches[i], query.Length, replacement);
+        Buffer.EndChange();
 
         _findCurrent = -1;
         _vim?.AfterExternalEdit(enterInsert: false);
@@ -343,7 +343,7 @@ public partial class MainWindow
     }
 
     // 파일을 찾을 폴더: 작업 폴더. 지금 문서가 작업 폴더 밖에 있으면 그 문서를 기준으로 고른다(ScopeFor).
-    string SearchRoot() => _current.Path is { } path ? ScopeFor(Path.GetDirectoryName(path)!) : WorkFolder();
+    string SearchRoot() => CurrentDocument.Path is { } path ? ScopeFor(Path.GetDirectoryName(path)!) : WorkFolder();
 
     // 폴더를 읽는 동안에도 창을 먼저 띄운다. 그 사이 입력한 글은 목록이 오면 바로 적용된다.
     async void OpenFilePicker(string title, string root, Action<PickerItem?, string> accept)
@@ -387,7 +387,7 @@ public partial class MainWindow
     void PickRecentFile()
     {
         var items = _recentFiles.Existing()
-            .Where(file => _current.Path is null || !FileTree.SamePath(file, _current.Path))
+            .Where(file => CurrentDocument.Path is null || !FileTree.SamePath(file, CurrentDocument.Path))
             .Select(file => new PickerItem(Path.GetFileName(file), Path.GetDirectoryName(file) ?? "", file))
             .ToList();
         Pick("최근 파일", items, item => GoToFile((string)item.Value!));
@@ -400,8 +400,8 @@ public partial class MainWindow
         {
             if (item?.Value is not SearchHit hit || !GoToFile(hit.Path)) return;
 
-            _buffer.Widen();
-            var spans = Outline.LineSpans(_buffer.Text);
+            Buffer.Widen();
+            var spans = Outline.LineSpans(Buffer.Text);
             GoTo(spans[Math.Min(hit.Line, spans.Count - 1)].Start + hit.Column, record: false);
             _vim?.UseSearch(typed, show: true);
         }, search: (query, token) => ProjectFiles.Search(root, query, MaxFolderSearchHits, token)
@@ -413,9 +413,9 @@ public partial class MainWindow
 
     void PickHeading()
     {
-        var text = _buffer.Text;
+        var text = Buffer.Text;
         var spans = Outline.LineSpans(text);
-        var caretLine = Outline.Locate(text, _buffer.SelectionStart).Line;
+        var caretLine = Outline.Locate(text, Buffer.SelectionStart).Line;
         var items = new List<PickerItem>();
         var nearest = 0;
         foreach (var (line, level) in Outline.Headings(text))
@@ -434,7 +434,7 @@ public partial class MainWindow
 
     void PickLine()
     {
-        var text = _buffer.Text;
+        var text = Buffer.Text;
         var spans = Outline.LineSpans(text);
         var items = new List<PickerItem>();
         for (var line = 0; line < spans.Count; line++)
@@ -466,20 +466,20 @@ public partial class MainWindow
     // 링크를 넣는다. 고른 글이 링크의 글이 되고, 주소는 웹 주소를 입력하거나 파일을 고른다.
     void InsertLink()
     {
-        var label = _buffer.SelectedText;
-        var (start, length) = (_buffer.SelectionStart, _buffer.SelectionLength);
+        var label = Buffer.SelectedText;
+        var (start, length) = (Buffer.SelectionStart, Buffer.SelectionLength);
         var root = SearchRoot();
-        var folder = _current.Path is { } path ? Path.GetDirectoryName(path)! : root;
+        var folder = CurrentDocument.Path is { } path ? Path.GetDirectoryName(path)! : root;
         OpenFilePicker("링크 넣기(웹 주소를 입력하거나 파일을 고르세요)", root, (item, typed) =>
         {
             var address = LinkAddress(item, typed.Trim(), folder);
             if (address.Length == 0) return;
 
             var link = $"[{label}]({address})";
-            _buffer.Replace(start, length, link);
+            Buffer.Replace(start, length, link);
 
             // 링크의 글이 비어 있으면 바로 쓸 수 있게 대괄호 안에 커서를 둔다.
-            _buffer.Select(label.Length > 0 ? start + link.Length : start + 1, 0);
+            Buffer.Select(label.Length > 0 ? start + link.Length : start + 1, 0);
             _vim?.AfterExternalEdit(enterInsert: label.Length == 0);
         });
     }
@@ -503,7 +503,7 @@ public partial class MainWindow
         var (path, anchor) = MarkdownLinks.SplitTarget(target);
         if (path.Length > 0)
         {
-            if (_current.Path is not { } current) return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다.";
+            if (CurrentDocument.Path is not { } current) return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다.";
 
             var folder = Path.GetDirectoryName(current)!;
             string? file;
@@ -523,7 +523,7 @@ public partial class MainWindow
 
     string? GoToAnchor(string anchor)
     {
-        var text = _buffer.Text;
+        var text = Buffer.Text;
         var spans = Outline.LineSpans(text);
         var wanted = MarkdownLinks.Slug(anchor);
         foreach (var (line, _) in Outline.Headings(text))
@@ -542,7 +542,7 @@ public partial class MainWindow
     {
         using var message = System.Text.Json.JsonDocument.Parse(json);
         var jump = message.RootElement;
-        var index = PreviewJump.Caret(_buffer.Text, jump.GetProperty("line").GetInt32(), jump.GetProperty("end").GetInt32(),
+        var index = PreviewJump.Caret(Buffer.Text, jump.GetProperty("line").GetInt32(), jump.GetProperty("end").GetInt32(),
             jump.GetProperty("before").GetString() ?? "", jump.GetProperty("after").GetString() ?? "");
 
         // 따로 띄운 미리보기에서 눌렀으면 글 작성 창을 앞으로 가져온다.

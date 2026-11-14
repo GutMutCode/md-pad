@@ -5,7 +5,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -196,9 +195,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string HideMarkupFile = Path.Combine(DataFolder, "editor-hide-markup.txt");
 
-    // 커서가 없는 줄의 꾸밈 기호를 숨긴다. 테마보다 늦게 만들어지므로 그 전의 색 칠하기는 건너뛴다.
-    MarkupHider? _markupHider;
-
     // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
     static readonly string? TestTrashFolder = Environment.GetEnvironmentVariable("MDPAD_TRASH_DIR");
 
@@ -211,16 +207,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     readonly DispatcherTimer _renderTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     readonly DocumentList<OpenDocument> _documents = new();
-    OpenDocument _current;
     List<DocumentTab> _tabs = [];
     readonly RecentFiles _recentFiles = new(RecentFilesFile);
     int _followedCaret = -1;
     bool _previewFollows = true;
     bool _previewFollowsAtTop;
     int _fontSize;
-    readonly EditorBuffer _buffer;
-    readonly LineNumberMargin _lineNumbers;
-    readonly ImeComposition _composition;
 
     // 글을 고치는 동안에도 2초마다 복사본을 남긴다. 마지막으로 쓴 내용은 2초 안에 복사본에 들어간다.
     readonly DispatcherTimer _recoveryTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -246,10 +238,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     public MainWindow()
     {
         InitializeComponent();
-        _buffer = new EditorBuffer(Editor);
-        _current = AddDocument(_buffer.Current);
-        _documents.Use(_current);
-        _composition = new ImeComposition(Editor.TextArea);
+        _focused = CreatePane();
+        PaneHost.Child = _focused.View;
+        CurrentDocument = AddDocument(Buffer.Current);
+        _documents.Use(CurrentDocument);
         _recoveryTimer.Tick += (_, _) =>
         {
             _recoveryTimer.Stop();
@@ -276,8 +268,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             _sidebar.Tree.Refresh();
             SyncSidebar();
         };
-        SourceInitialized += (_, _) => _composition.Attach(new WindowInteropHelper(this).Handle);
-        AutomationProperties.SetAutomationId(Editor.TextArea, "EditorText");
+        SourceInitialized += (_, _) =>
+        {
+            _windowHandle = new WindowInteropHelper(this).Handle;
+            foreach (var pane in _editorPanes) pane.Composition.Attach(_windowHandle);
+        };
         _fontSize = LoadFontSize();
         ApplyFontSize();
         _renderTimer.Tick += (_, _) =>
@@ -285,40 +280,14 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             _renderTimer.Stop();
             RenderPreview();
         };
-        _buffer.NarrowChanged += () =>
-        {
-            UpdateTitle();
-            ScheduleRender();
-            QueueVimCursorUpdate();
-        };
-        // zt처럼 커서는 그대로 두고 화면만 굴린 명령도 미리보기가 따라간다.
-        _buffer.LineScrolled += PostCaret;
-
-        // 줄 번호는 접기 칸이 있던 자리, 글의 왼쪽에 둔다. 구역만 보기 중에는 구역의 첫 줄이 1이다.
-        _lineNumbers = new LineNumberMargin(() => CaretIndex() + _buffer.Base, () => _buffer.Base);
-        Editor.TextArea.LeftMargins.Insert(0, _lineNumbers);
         ShowLineNumbers(LoadOnOff(LineNumbersFile, missing: false), LoadOnOff(RelativeLineNumbersFile, missing: false));
 
         // Doom처럼 편집기에서도 글 모양을 본다: 제목은 크게, 커서가 없는 줄의 꾸밈 기호는 숨긴다. 처음에는 둘 다 켜져 있다.
-        _markupHider = new MarkupHider(Editor.TextArea);
         ShowEditorLook(LoadOnOff(HeadingSizeFile), LoadOnOff(HideMarkupFile));
-        Editor.TextArea.Caret.PositionChanged += (_, _) =>
-        {
-            QueueVimCursorUpdate();
-            ScheduleSessionSave();
-        };
         _sessionTimer.Tick += (_, _) => SaveSession();
         LocationChanged += (_, _) => ScheduleSessionSave();
         SizeChanged += (_, _) => ScheduleSessionSave();
         StateChanged += (_, _) => ScheduleSessionSave();
-        Editor.TextArea.SelectionChanged += (_, _) => QueueVimCursorUpdate();
-        Editor.TextArea.TextView.VisualLinesChanged += (_, _) => QueueVimCursorUpdate();
-        Editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => QueueVimCursorUpdate()));
-        Editor.SizeChanged += (_, _) =>
-        {
-            ApplyZenLayout();
-            QueueVimCursorUpdate();
-        };
         InitTheme();
         Loaded += async (_, _) =>
         {
@@ -348,20 +317,21 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
     }
 
-    bool IsDirty => _current.IsDirty;
+    bool IsDirty => CurrentDocument.IsDirty;
 
     void UpdateTitle()
     {
         var recoveryFailed = _documents.Items.Any(document => document.Recovery.LastError is not null);
-        Title = $"{(IsDirty ? "*" : "")}{_current.Name}{(_buffer.IsNarrowed ? " [구역만 보기]" : "")}{(recoveryFailed ? " [자동 복구 저장 실패]" : "")} - {AppName}";
-        if (_previewWindow is not null) _previewWindow.Title = $"미리보기 — {_current.Name} - {AppName}";
+        Title = $"{(IsDirty ? "*" : "")}{CurrentDocument.Name}{(Buffer.IsNarrowed ? " [구역만 보기]" : "")}{(recoveryFailed ? " [자동 복구 저장 실패]" : "")} - {AppName}";
+        if (_previewWindow is not null) _previewWindow.Title = $"미리보기 — {CurrentDocument.Name} - {AppName}";
         UpdateTabs();
+        UpdatePaneLabels();
     }
 
     // 문서가 둘 이상일 때만 탭을 보여 준다. 글을 칠 때마다 불리므로 내용이 같으면 다시 만들지 않는다.
     void UpdateTabs()
     {
-        var tabs = _documents.Items.Select(document => new DocumentTab(document, (document.IsDirty ? "*" : "") + document.Name, document == _current)).ToList();
+        var tabs = _documents.Items.Select(document => new DocumentTab(document, (document.IsDirty ? "*" : "") + document.Name, document == CurrentDocument)).ToList();
         if (!tabs.SequenceEqual(_tabs))
         {
             _tabs = tabs;
@@ -407,7 +377,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (!_recoveryTimer.IsEnabled) _recoveryTimer.Start();
     }
 
-    void SaveRecoveryCopy() => SaveRecoveryCopy(_current);
+    void SaveRecoveryCopy() => SaveRecoveryCopy(CurrentDocument);
 
     static void SaveRecoveryCopy(OpenDocument document)
     {
@@ -462,20 +432,23 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         ShowDocument(open ?? BlankOrNewDocument());
         SetDocument(path, orphan.Text);
-        _current.Newline = orphan.Info.Newline;
-        _current.SavedText = original ?? "";
-        _current.BaseHash = original is null ? null : RecoveryStore.Hash(original);
+        CurrentDocument.Newline = orphan.Info.Newline;
+        CurrentDocument.SavedText = original ?? "";
+        CurrentDocument.BaseHash = original is null ? null : RecoveryStore.Hash(original);
         UpdateTitle();
 
         // 새 복사본을 다 쓴 뒤에 옛 복사본을 지운다. 글이 어느 쪽에도 없는 순간을 만들지 않는다.
         SaveRecoveryCopy();
-        _current.Recovery.Flush();
-        if (_current.Recovery.LastError is null) orphan.Discard();
+        CurrentDocument.Recovery.Flush();
+        if (CurrentDocument.Recovery.LastError is null) orphan.Discard();
         else orphan.Release();
     }
 
     // 화면을 그리다 오류가 나면 숨긴 줄부터 없앤다. 문서는 그대로다.
-    public void ShowEverything() => _buffer.ShowEverything();
+    public void ShowEverything()
+    {
+        foreach (var pane in _editorPanes) pane.Buffer.ShowEverything();
+    }
 
     OpenDocument AddDocument(DocumentState state)
     {
@@ -486,7 +459,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     }
 
     // 파일이 들어갈 자리. 지금 문서가 손대지 않은 빈 문서면 그 자리를 쓴다.
-    OpenDocument BlankOrNewDocument() => _current.IsBlank ? _current : AddDocument(new DocumentState(new TextDocument()));
+    // 다른 칸에도 띄운 빈 문서는 그 칸에 남겨 둔다(Vim에서 :vs 파일이 빈 창을 그대로 두듯이).
+    OpenDocument BlankOrNewDocument() =>
+        CurrentDocument.IsBlank && _editorPanes.Count(pane => pane.Document == CurrentDocument) == 1
+            ? CurrentDocument
+            : AddDocument(new DocumentState(new TextDocument()));
 
     OpenDocument? FindDocument(string path) =>
         _documents.Items.FirstOrDefault(document => document.Path is { } open && FileTree.SamePath(open, path));
@@ -494,18 +471,18 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 편집기에 문서를 올린다. 내린 문서의 커서, 접힘, 구역만 보기, 실행 취소 기록은 그대로 남는다.
     void ShowDocument(OpenDocument document)
     {
-        if (document == _current) return;
+        if (document == CurrentDocument) return;
 
         // 찾기 창의 후보는 지금 문서의 것이므로 다른 문서로 가면 닫는다.
         if (IsPickerOpen) ClosePicker();
 
         // 조합 중인 글자가 다른 문서로 들어가지 않게 지금 문서에 넣는다.
-        _composition.Commit();
+        _focused.Composition.Commit();
         SaveRecoveryCopy();
         _recoveryTimer.Stop();
-        _current = document;
+        CurrentDocument = document;
         _documents.Use(document);
-        _buffer.Switch(document.State);
+        Buffer.Switch(document.State);
         _vim?.AfterDocumentSwitch();
         AfterDocumentShown();
     }
@@ -513,7 +490,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 사용자가 다른 문서로 갈 때. Ctrl+O로 돌아올 수 있다.
     void GoToDocument(OpenDocument document)
     {
-        if (document == _current) return;
+        if (document == CurrentDocument) return;
 
         _vim?.RecordJump();
         ShowDocument(document);
@@ -534,12 +511,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void SetDocument(string? path, string text)
     {
-        _current.Path = path;
-        _current.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
-        _buffer.Load(text);
+        CurrentDocument.Path = path;
+        CurrentDocument.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        Buffer.Load(text);
 
-        _current.SavedText = Editor.Text;
-        _current.BaseHash = path is null ? null : RecoveryStore.Hash(text);
+        CurrentDocument.SavedText = Editor.Text;
+        CurrentDocument.BaseHash = path is null ? null : RecoveryStore.Hash(text);
         ScheduleRecoveryCopy();
         _vim?.Reset();
         AfterDocumentShown();
@@ -547,7 +524,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void OpenNewDocument()
     {
-        if (_current.IsBlank) return;
+        if (CurrentDocument.IsBlank) return;
 
         _vim?.RecordJump();
         ShowDocument(AddDocument(new DocumentState(new TextDocument())));
@@ -606,11 +583,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         return null;
     }
 
-    bool Save() => Save(_current);
+    bool Save() => Save(CurrentDocument);
 
     bool Save(OpenDocument document) => document.Path is null ? SaveAs(document) : WriteFile(document, document.Path);
 
-    bool SaveAs() => SaveAs(_current);
+    bool SaveAs() => SaveAs(CurrentDocument);
 
     bool SaveAs(OpenDocument document)
     {
@@ -659,7 +636,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         {
             document.Path = path;
             _recentFiles.Add(path);
-            if (document == _current)
+            if (document == CurrentDocument)
             {
                 MapDocFolder();
                 ScheduleRender();
@@ -669,7 +646,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         document.SavedText = text;
         document.BaseHash = RecoveryStore.Hash(text);
         document.Recovery.Clear();
-        if (document == _current) MapDocFolder();
+        if (document == CurrentDocument) MapDocFolder();
         UpdateTitle();
         return true;
     }
@@ -699,9 +676,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 지금 문서 말고 모두 닫는다(Doom의 SPC b O). 저장하지 않은 문서는 하나씩 묻고, 취소하면 거기서 멈춘다.
     void CloseOtherDocuments()
     {
-        var keep = _current;
+        var keep = CurrentDocument;
         var closed = CloseDocuments(_documents.Items.Where(document => document != keep).ToList());
-        if (!keep.State.IsClosed && _current != keep) ShowDocument(keep);
+        if (!keep.State.IsClosed && CurrentDocument != keep) ShowDocument(keep);
         _vim?.ShowMessage(closed.Count == 0 ? "닫을 다른 문서가 없습니다." : $"다른 문서 {closed.Count}개를 닫았습니다.");
     }
 
@@ -728,7 +705,13 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
     void RemoveDocument(OpenDocument document)
     {
-        if (document == _current) ShowDocument(_documents.Other ?? AddDocument(new DocumentState(new TextDocument())));
+        if (document == CurrentDocument) ShowDocument(_documents.Other ?? AddDocument(new DocumentState(new TextDocument())));
+
+        // 다른 칸에 띄운 문서도 내리고 바로 전에 보던 문서를 띄운다. 칸은 닫지 않는다.
+        foreach (var pane in _editorPanes.Where(pane => pane.Document == document))
+        {
+            ShowInPane(pane, _documents.ByRecentUse().First(other => other != document));
+        }
 
         document.State.IsClosed = true;
         document.Recovery.Clear();
@@ -785,10 +768,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void ApplyFontSize()
     {
-        Editor.FontSize = _fontSize;
-
-        // AvalonEdit은 글자 크기를 UI Automation으로 알려 주지 않아서 UI 테스트가 여기서 읽는다.
-        AutomationProperties.SetItemStatus(Editor, _fontSize.ToString());
+        foreach (var pane in _editorPanes) pane.SetFontSize(_fontSize);
     }
 
     static void SaveSetting(string file, string value)
@@ -824,9 +804,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void TogglePreview_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreview();
 
-    void ToggleLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(!_lineNumbers.Number, _lineNumbers.Relative);
+    void ToggleLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(!_showLineNumbers, _showRelativeLineNumbers);
 
-    void ToggleRelativeLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(_lineNumbers.Number, !_lineNumbers.Relative);
+    void ToggleRelativeLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(_showLineNumbers, !_showRelativeLineNumbers);
 
     // 줄 번호(Vim의 number)와 상대 줄 번호(relativenumber). 둘은 따로 켜고 끄며, 다음 실행에도 기억한다.
     void SetLineNumbers(bool number, bool relative)
@@ -845,7 +825,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void ShowLineNumbers(bool number, bool relative)
     {
-        _lineNumbers.Set(number, relative);
+        (_showLineNumbers, _showRelativeLineNumbers) = (number, relative);
+        foreach (var pane in _editorPanes) pane.LineNumbers.Set(number, relative);
         LineNumbersMenuItem.IsChecked = number;
         RelativeLineNumbersMenuItem.IsChecked = relative;
     }
@@ -856,16 +837,16 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void ToggleHeadingSize()
     {
-        var on = !_colorizer.ScaleHeadings;
-        ShowEditorLook(on, _markupHider!.Enabled);
+        var on = !_scaleHeadings;
+        ShowEditorLook(on, _hideMarkup);
         SaveSetting(HeadingSizeFile, on ? "on" : "off");
         _vim?.ShowMessage(on ? "제목을 크게 보여 줍니다." : "제목을 본문 크기로 보여 줍니다.");
     }
 
     void ToggleHideMarkup()
     {
-        var on = !_markupHider!.Enabled;
-        ShowEditorLook(_colorizer.ScaleHeadings, on);
+        var on = !_hideMarkup;
+        ShowEditorLook(_scaleHeadings, on);
         SaveSetting(HideMarkupFile, on ? "on" : "off");
         _vim?.ShowMessage(on ? "커서가 없는 줄의 꾸밈 기호를 숨깁니다." : "꾸밈 기호를 모두 보여 줍니다.");
     }
@@ -873,11 +854,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 제목 크기와 꾸밈 기호 숨기기. 화면에만 그리므로 파일은 그대로다.
     void ShowEditorLook(bool scaleHeadings, bool hideMarkup)
     {
-        _colorizer.ScaleHeadings = scaleHeadings;
-        _markupHider!.Enabled = hideMarkup;
+        (_scaleHeadings, _hideMarkup) = (scaleHeadings, hideMarkup);
+        foreach (var pane in _editorPanes) pane.SetLook(scaleHeadings, hideMarkup);
         HeadingSizeMenuItem.IsChecked = scaleHeadings;
         HideMarkupMenuItem.IsChecked = hideMarkup;
-        RecolorSyntax();
     }
 
     void TogglePreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollow();
@@ -980,15 +960,18 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         VimBar.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         if (enabled)
         {
-            _vim = new VimMode(_buffer, this);
+            _vim = new VimMode(Buffer, this);
             _vim.Changed += UpdateVimStatus;
         }
         else
         {
             _vim = null;
             CloseCommandLine();
-            _buffer.Highlight(null);
-            Editor.TextArea.Caret.CaretBrush = null;
+            foreach (var pane in _editorPanes)
+            {
+                pane.Buffer.Highlight(null);
+                pane.Editor.TextArea.Caret.CaretBrush = null;
+            }
         }
         UpdateVimStatus();
     }
@@ -1020,24 +1003,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         Dispatcher.BeginInvoke(UpdateVimCursor, DispatcherPriority.Loaded);
     }
 
-    // Vim 입력 모드에서는 커서 줄을 완전히 원래 글자로 보여 준다. 꾸밈 기호는 커서 줄이면 이미 보이고(MarkupHider),
-    // 여기서는 제목 크기까지 본문 크기로 되돌린다. 일반 모드로 돌아오면 다시 키운다.
-    void UpdateRawLine()
-    {
-        var raw = _vim is { State: VimState.Insert } ? Editor.TextArea.Caret.Line : 0;
-        if (raw == _colorizer.RawLine) return;
-
-        var previous = _colorizer.RawLine;
-        _colorizer.RawLine = raw;
-        var document = Editor.Document;
-        foreach (var number in new[] { previous, raw })
-        {
-            if (number >= 1 && number <= document.LineCount) Editor.TextArea.TextView.Redraw(document.GetLineByNumber(number));
-        }
-        // 줄 높이가 바뀌므로 Vim 커서 자리를 재기 전에 다시 놓는다.
-        Editor.TextArea.TextView.UpdateLayout();
-    }
-
     void UpdateVimCursor()
     {
         _vimCursorQueued = false;
@@ -1046,29 +1011,33 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (Mouse.LeftButton != MouseButtonState.Pressed) _vim?.SyncFromEditor();
 
         if (CaretIndex() != _followedCaret) PostCaret();
-        _lineNumbers.CaretMoved();
-        UpdateRawLine();
+        foreach (var pane in _editorPanes) pane.LineNumbers.CaretMoved();
 
-        var text = _buffer.Text;
+        // Vim 입력 모드에서는 커서 줄의 제목도 본문 크기로 보여 준다. 일반 모드로 돌아오면 다시 키운다.
+        _focused.ShowRawLine(_vim is { State: VimState.Insert } ? Editor.TextArea.Caret.Line : 0);
+
+        // 네모 커서는 지금 칸에만 그린다.
+        var cursor = _focused.VimCursor;
+        var text = Buffer.Text;
         var index = _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, text.Length) : -1;
-        var rect = index >= 0 ? _buffer.CharacterRect(index) : Rect.Empty;
+        var rect = index >= 0 ? Buffer.CharacterRect(index) : Rect.Empty;
         if (rect.IsEmpty || rect.Bottom <= 0 || rect.Top >= Editor.ActualHeight)
         {
-            VimCursor.Visibility = Visibility.Collapsed;
+            cursor.Visibility = Visibility.Collapsed;
             return;
         }
 
         var width = Editor.FontSize * 0.6;
         if (index < text.Length && text[index] is not ('\r' or '\n'))
         {
-            var next = _buffer.CharacterRect(index + 1);
+            var next = Buffer.CharacterRect(index + 1);
             if (Math.Abs(next.Top - rect.Top) < 1 && next.Left > rect.Left) width = next.Left - rect.Left;
         }
 
-        VimCursor.Margin = new Thickness(rect.Left, rect.Top, 0, 0);
-        VimCursor.Width = width;
-        VimCursor.Height = rect.Height;
-        VimCursor.Visibility = Visibility.Visible;
+        cursor.Margin = new Thickness(rect.Left, rect.Top, 0, 0);
+        cursor.Width = width;
+        cursor.Height = rect.Height;
+        cursor.Visibility = Visibility.Visible;
     }
 
     bool IsSidebarOpen => SidebarPanel.Visibility == Visibility.Visible;
@@ -1082,7 +1051,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     void OpenSidebar()
     {
         var tree = _sidebar.Tree;
-        var path = _current.Path;
+        var path = CurrentDocument.Path;
         tree.Current = path;
 
         // 켠 뒤 처음 열 때는 작업 폴더(마지막으로 보던 맨 위 폴더)에서 시작한다. 보는 파일이 작업 폴더 밖에
@@ -1152,7 +1121,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void RefreshSidebarDocument()
     {
-        _sidebar.Tree.Current = _current.Path;
+        _sidebar.Tree.Current = CurrentDocument.Path;
         if (!IsSidebarOpen) return;
 
         _sidebar.Tree.Refresh();
@@ -1290,7 +1259,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             // 복구 정보에 경로가 들어 있다.
             SaveRecoveryCopy(document);
         }
-        _sidebar.Tree.Current = _current.Path;
+        _sidebar.Tree.Current = CurrentDocument.Path;
         UpdateTitle();
         MapDocFolder();
         ScheduleRender();
@@ -1313,7 +1282,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void IVimHost.ToggleSidebar() => ToggleSidebar();
 
-    void IVimHost.SetLineNumbers(bool? number, bool? relative) => SetLineNumbers(number ?? _lineNumbers.Number, relative ?? _lineNumbers.Relative);
+    void IVimHost.SetLineNumbers(bool? number, bool? relative) => SetLineNumbers(number ?? _showLineNumbers, relative ?? _showRelativeLineNumbers);
 
     bool IVimHost.FocusSidebar()
     {
@@ -1330,13 +1299,16 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // :q는 지금 문서를 닫고, 마지막 문서면 창을 닫는다.
     void IVimHost.CloseWindow(bool discardChanges)
     {
+        // 칸을 나누었으면 지금 칸만 닫는다. 문서는 문서 목록에 남는다.
+        if (ClosePane()) return;
+
         if (_documents.Items.Count > 1)
         {
-            RemoveDocument(_current);
+            RemoveDocument(CurrentDocument);
             return;
         }
 
-        if (discardChanges) _current.SavedText = Editor.Text;
+        if (discardChanges) CurrentDocument.SavedText = Editor.Text;
         Close();
     }
 
@@ -1353,10 +1325,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.OtherDocument: GoToOtherDocument(); break;
             case HostCommand.NextDocument: CycleDocument(1); break;
             case HostCommand.PreviousDocument: CycleDocument(-1); break;
-            case HostCommand.CloseDocument: CloseDocument(_current); break;
+            case HostCommand.CloseDocument: CloseDocument(CurrentDocument); break;
             case HostCommand.CloseOtherDocuments: CloseOtherDocuments(); break;
             case HostCommand.CloseAllDocuments: CloseAllDocuments(); break;
-            case HostCommand.DiscardDocument: RemoveDocument(_current); break;
+            case HostCommand.DiscardDocument: RemoveDocument(CurrentDocument); break;
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;
             case HostCommand.FindReplace: OpenFind(replace: true); break;
@@ -1367,8 +1339,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.TogglePreview: TogglePreview(); break;
             case HostCommand.TogglePreviewFollow: TogglePreviewFollow(); break;
             case HostCommand.TogglePreviewFollowPlace: TogglePreviewFollowPlace(); break;
-            case HostCommand.ToggleLineNumbers: SetLineNumbers(!_lineNumbers.Number, _lineNumbers.Relative); break;
-            case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_lineNumbers.Number, !_lineNumbers.Relative); break;
+            case HostCommand.ToggleLineNumbers: SetLineNumbers(!_showLineNumbers, _showRelativeLineNumbers); break;
+            case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_showLineNumbers, !_showRelativeLineNumbers); break;
             case HostCommand.ToggleHeadingSize: ToggleHeadingSize(); break;
             case HostCommand.ToggleHideMarkup: ToggleHideMarkup(); break;
             case HostCommand.TogglePreviewWindow: TogglePreviewWindow(); break;
@@ -1383,7 +1355,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     {
         _vim?.RecordJump();
         // 제목 없는 글에서 :e로 연 상대 경로는 글 폴더 기준이다.
-        var folder = _current.Path is { } current ? Path.GetDirectoryName(current)! : NotesFolder.Ensure();
+        var folder = CurrentDocument.Path is { } current ? Path.GetDirectoryName(current)! : NotesFolder.Ensure();
         return OpenOrCreate(Path.Combine(folder, path));
     }
 
@@ -1396,7 +1368,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     bool IVimHost.SaveAll()
     {
-        var shown = _current;
+        var shown = CurrentDocument;
         foreach (var document in _documents.Items.Where(document => document.IsDirty).ToList())
         {
             if (!Save(document)) return false;
@@ -1505,7 +1477,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     Key RealKey(KeyEventArgs e) => e.Key switch
     {
-        Key.ImeProcessed => e.ImeProcessedKey != Key.ImeProcessed ? e.ImeProcessedKey : _composition.PhysicalKey(),
+        Key.ImeProcessed => e.ImeProcessedKey != Key.ImeProcessed ? e.ImeProcessedKey : _focused.Composition.PhysicalKey(),
         Key.System => e.SystemKey,
         Key.DeadCharProcessed => e.DeadCharProcessedKey,
         _ => e.Key,
@@ -1537,7 +1509,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
         else if (key == Key.W && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            CloseDocument(_current);
+            CloseDocument(CurrentDocument);
             e.Handled = true;
         }
         else if (key == Key.Escape && _isZen)
@@ -1554,18 +1526,18 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     bool ToggleFoldOnHeading()
     {
-        var text = _buffer.Text;
-        var line = Outline.Locate(text, _buffer.SelectionStart).Line;
+        var text = Buffer.Text;
+        var line = Outline.Locate(text, Buffer.SelectionStart).Line;
         var isHeading = Outline.Headings(text).Any(heading => heading.Line == line);
-        if (!isHeading || !_buffer.Folds.Toggle(_buffer.SelectionStart)) return false;
+        if (!isHeading || !Buffer.Folds.Toggle(Buffer.SelectionStart)) return false;
 
-        _buffer.Folds.MoveCaretOutOfFold();
+        Buffer.Folds.MoveCaretOutOfFold();
         return true;
     }
 
     void ToggleFold_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        _buffer.Folds.Toggle(_buffer.SelectionStart);
+        Buffer.Folds.Toggle(Buffer.SelectionStart);
         AfterFolding();
     }
 
@@ -1573,34 +1545,34 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void CycleFolds()
     {
-        _buffer.Folds.CycleAll();
+        Buffer.Folds.CycleAll();
         AfterFolding();
     }
 
     void AfterFolding()
     {
-        _buffer.Folds.MoveCaretOutOfFold();
+        Buffer.Folds.MoveCaretOutOfFold();
         _vim?.AfterExternalEdit(enterInsert: false);
         Editor.Focus();
     }
 
     void ToggleNarrow_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (_buffer.IsNarrowed)
+        if (Buffer.IsNarrowed)
         {
-            _buffer.Widen();
+            Buffer.Widen();
         }
         else
         {
-            var text = _buffer.Text;
-            var line = Outline.Locate(text, _buffer.SelectionStart).Line;
+            var text = Buffer.Text;
+            var line = Outline.Locate(text, Buffer.SelectionStart).Line;
             if (Outline.SectionLines(text, line, includeTrailingBlanks: false) is { } section)
             {
                 var spans = Outline.LineSpans(text);
-                _buffer.Narrow(spans[section.First].Start, spans[section.Last].End);
+                Buffer.Narrow(spans[section.First].Start, spans[section.Last].End);
             }
         }
-        _buffer.ScrollIntoView(_buffer.SelectionStart);
+        Buffer.ScrollIntoView(Buffer.SelectionStart);
         _vim?.AfterExternalEdit(enterInsert: false);
         Editor.Focus();
     }
@@ -1634,61 +1606,61 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void ToggleEmphasis(int stars)
     {
-        var hadSelection = _buffer.SelectionLength > 0;
-        EmphasisToggle.Apply(_buffer, stars);
+        var hadSelection = Buffer.SelectionLength > 0;
+        EmphasisToggle.Apply(Buffer, stars);
         _vim?.AfterExternalEdit(enterInsert: !hadSelection);
         Editor.Focus();
     }
 
     void AddHeading_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        Outline.AddHeading(_buffer);
+        Outline.AddHeading(Buffer);
         _vim?.AfterExternalEdit(enterInsert: true);
         Editor.Focus();
     }
 
     void AddSibling_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        Outline.AddSibling(_buffer);
+        Outline.AddSibling(Buffer);
         _vim?.AfterExternalEdit(enterInsert: true);
         Editor.Focus();
     }
 
     void AddAbove_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        Outline.AddAbove(_buffer);
+        Outline.AddAbove(Buffer);
         _vim?.AfterExternalEdit(enterInsert: true);
         Editor.Focus();
     }
 
     void AddSubheading_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        Outline.AddSubheading(_buffer);
+        Outline.AddSubheading(Buffer);
         _vim?.AfterExternalEdit(enterInsert: true);
         Editor.Focus();
     }
 
     void AddCheckboxItem_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        Outline.AddCheckboxItem(_buffer);
+        Outline.AddCheckboxItem(Buffer);
         _vim?.AfterExternalEdit(enterInsert: true);
         Editor.Focus();
     }
 
     void ToggleCheckbox_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        var newEmptyItem = Outline.ToggleCheckbox(_buffer);
+        var newEmptyItem = Outline.ToggleCheckbox(Buffer);
         _vim?.AfterExternalEdit(enterInsert: newEmptyItem);
         Editor.Focus();
     }
 
-    void MoveUp_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.Move(_buffer, -1));
+    void MoveUp_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.Move(Buffer, -1));
 
-    void MoveDown_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.Move(_buffer, 1));
+    void MoveDown_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.Move(Buffer, 1));
 
-    void MoveLineUp_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.MoveLines(_buffer, -1));
+    void MoveLineUp_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.MoveLines(Buffer, -1));
 
-    void MoveLineDown_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.MoveLines(_buffer, 1));
+    void MoveLineDown_Executed(object sender, ExecutedRoutedEventArgs e) => MoveBlock(() => Outline.MoveLines(Buffer, 1));
 
     void MoveBlock(Func<bool> move)
     {
@@ -1699,14 +1671,14 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void ToggleListItem_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        var newEmptyItem = Outline.ToggleListItem(_buffer);
+        var newEmptyItem = Outline.ToggleListItem(Buffer);
         _vim?.AfterExternalEdit(enterInsert: newEmptyItem);
         Editor.Focus();
     }
 
     void ToggleHeading_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        var newEmptyHeading = Outline.ToggleHeading(_buffer);
+        var newEmptyHeading = Outline.ToggleHeading(Buffer);
         _vim?.AfterExternalEdit(enterInsert: newEmptyHeading);
         Editor.Focus();
     }
@@ -1721,7 +1693,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void ChangeLevel(int delta, bool withChildren)
     {
-        Outline.ChangeLevel(_buffer, delta, withChildren);
+        Outline.ChangeLevel(Buffer, delta, withChildren);
         _vim?.AfterExternalEdit(enterInsert: false);
         Editor.Focus();
     }
@@ -1750,7 +1722,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void CloseDocument_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        CloseDocument(_current);
+        CloseDocument(CurrentDocument);
         Editor.Focus();
     }
 
@@ -1821,17 +1793,22 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         ScheduleSessionSave();
     }
 
+    // 집중 모드에서는 칸마다 글을 그 칸의 가운데에 둔다.
     void ApplyZenLayout()
     {
-        var side = _isZen ? Math.Max(12, (Editor.ActualWidth - Editor.FontSize * ZenTextWidth) / 2) : 12;
-        var ends = _isZen ? 32 : 12;
-        Editor.Padding = new Thickness(side, ends, side, ends);
+        foreach (var pane in _editorPanes)
+        {
+            var editor = pane.Editor;
+            var side = _isZen ? Math.Max(12, (editor.ActualWidth - editor.FontSize * ZenTextWidth) / 2) : 12;
+            var ends = _isZen ? 32 : 12;
+            editor.Padding = new Thickness(side, ends, side, ends);
+        }
     }
 
     protected override void OnClosing(CancelEventArgs e)
     {
         // 지금 문서부터 묻는다. 하나라도 취소하면 창을 닫지 않고, 그때까지 고친 글도 모두 남는다.
-        var documents = _documents.Items.Where(document => document != _current).Prepend(_current).ToList();
+        var documents = _documents.Items.Where(document => document != CurrentDocument).Prepend(CurrentDocument).ToList();
         if (documents.All(ConfirmDiscard)) _closeConfirmed = true;
         else e.Cancel = true;
         base.OnClosing(e);
@@ -1852,9 +1829,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         base.OnClosed(e);
     }
 
-    void Editor_TextChanged(object? sender, EventArgs e)
+    // 지금 칸의 글이 바뀌었을 때. 색 칠하기는 칸마다 스스로 한다(EditorPane).
+    void Editor_TextChanged()
     {
-        RecolorSyntax();
         UpdateTitle();
         ScheduleRender();
         ScheduleRecoveryCopy();
@@ -1934,7 +1911,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     void MapDocFolder(PreviewPane pane)
     {
         var core = pane.Core;
-        var folder = _current.Path is null ? null : Path.GetDirectoryName(_current.Path);
+        var folder = CurrentDocument.Path is null ? null : Path.GetDirectoryName(CurrentDocument.Path);
 
         // 새 폴더의 새 문서는 저장하기 전까지 폴더가 없고, 다른 프로그램이 폴더를 지웠을 수도 있다.
         if (folder is not null && !Directory.Exists(folder)) folder = null;
@@ -1961,11 +1938,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         // 미리보기 글자는 편집기보다 1 크게 둔다.
         var fontSizeStyle = $"<style>body {{ font-size: {_fontSize + 1}px; }}</style>";
-        pane.Core!.PostWebMessageAsString(fontSizeStyle + PreviewHtml.Render(_buffer.Text));
+        pane.Core!.PostWebMessageAsString(fontSizeStyle + PreviewHtml.Render(Buffer.Text));
         PostCaret();
     }
 
-    int CaretIndex() => _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, _buffer.Text.Length) : _buffer.CaretIndex;
+    int CaretIndex() => _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, Buffer.Text.Length) : Buffer.CaretIndex;
 
     // 미리보기를 커서가 있는 자리로 스크롤한다. 커서가 움직이거나 글이 다시 그려질 때만 보내므로, 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
     void PostCaret()
@@ -1975,11 +1952,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         _followedCaret = CaretIndex();
         // 맨 위에 두는 방식이면 0, 아니면 편집기에서 커서가 있는 높이다.
-        var height = !_previewFollowsAtTop && Editor.ActualHeight > 0 ? Math.Clamp(_buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
+        var height = !_previewFollowsAtTop && Editor.ActualHeight > 0 ? Math.Clamp(Buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
         pane.Core!.PostWebMessageAsJson(JsonSerializer.Serialize(new
         {
-            line = _buffer.LinePosition(_followedCaret),
-            lines = _buffer.LinePosition(_buffer.Text.Length),
+            line = Buffer.LinePosition(_followedCaret),
+            lines = Buffer.LinePosition(Buffer.Text.Length),
             height,
         }));
     }

@@ -940,7 +940,7 @@ try {
   Key $app @(0x11, 0x10, 0x50)
   Check 'Ctrl+Shift+P opens the key search' (Exists $app 'PickerInput') ''
   Key $app @(0x1B)
-  Invoke-MenuItem $app 5 0
+  Invoke-MenuItem $app 6 0
   Check 'the Help menu opens the key search' (Exists $app 'PickerInput') ''
   Check 'the Help menu gives the focus to the search' ((Get-FocusedId) -ceq 'PickerInput') (Get-FocusedId)
   Key $app @(0x1B)

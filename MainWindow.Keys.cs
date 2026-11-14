@@ -102,7 +102,7 @@ public partial class MainWindow
         KeyHintList.ItemsSource = KeyGuide.Next(group);
 
         // 커서가 아래쪽에 있으면 위에 띄워서 고치려는 줄을 가리지 않는다.
-        var caret = _buffer.CharacterRect(Math.Min(_vim.Cursor, _buffer.Text.Length));
+        var caret = Buffer.CharacterRect(Math.Min(_vim.Cursor, Buffer.Text.Length));
         KeyHintPanel.VerticalAlignment = !caret.IsEmpty && caret.Top > Editor.ActualHeight / 2 ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         KeyHintPanel.Visibility = Visibility.Visible;
     }

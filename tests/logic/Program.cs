@@ -120,6 +120,43 @@ static class Program
         public List<(bool? Number, bool? Relative)> LineNumberSets = [];
 
         public void SetLineNumbers(bool? number, bool? relative) => LineNumberSets.Add((number, relative));
+
+        // 칸 명령은 차례대로 적어 둔다. Panes는 지금 칸의 수다.
+        public int Panes = 1;
+        public List<string> PaneCalls = [];
+
+        public bool IsSplit => Panes > 1;
+
+        public string? SplitPane(bool sideBySide, string? path)
+        {
+            PaneCalls.Add((sideBySide ? "vsplit" : "split") + (path is null ? "" : " " + path));
+            Panes++;
+            return null;
+        }
+
+        public bool FocusPane(char direction)
+        {
+            PaneCalls.Add("focus " + direction);
+            return Panes > 1;
+        }
+
+        public bool ClosePane()
+        {
+            PaneCalls.Add("close");
+            if (Panes < 2) return false;
+            Panes--;
+            return true;
+        }
+
+        public bool OnlyPane()
+        {
+            PaneCalls.Add("only");
+            var closed = Panes > 1;
+            Panes = 1;
+            return closed;
+        }
+
+        public void EqualizePanes() => PaneCalls.Add("equalize");
     }
 
     sealed class FakeSidebarHost : IFileSidebarHost
@@ -213,6 +250,7 @@ static class Program
         SidebarTree();
         SidebarFileManagement();
         SidebarVimKeys();
+        PaneVimKeys();
         SidebarIcons();
         MarkupMarks();
         TextFileReading();
@@ -1587,6 +1625,54 @@ static class Program
         var openHost = new FakeHost { SidebarOpen = true };
         (_, vim, _) = Run("|a", VimMode.CtrlW + "h", openHost);
         Check("Ctrl+W h with an open sidebar says nothing", vim.Message, "");
+    }
+
+    static void PaneVimKeys()
+    {
+        string Calls(string keys, FakeHost? given = null)
+        {
+            var (_, _, host) = Run("|a", keys, given);
+            return string.Join(",", host.PaneCalls);
+        }
+
+        Check("Ctrl+W v splits side by side", Calls(VimMode.CtrlW + "v"), "vsplit");
+        Check("Ctrl+W s splits top and bottom", Calls(VimMode.CtrlW + "s"), "split");
+        Check("Space w v is Doom's split", Calls(" wv"), "vsplit");
+        Check("Ctrl+W l moves to the pane on the right", Calls(VimMode.CtrlW + "l"), "focus l");
+        Check("Ctrl+W w moves to the next pane", Calls(VimMode.CtrlW + "w"), "focus w");
+        Check("Ctrl+W = evens the panes", Calls(VimMode.CtrlW + "="), "equalize");
+
+        // 맨 왼쪽 칸에서 Ctrl+W h는 사이드바로 간다.
+        var (_, _, host) = Run("|a", VimMode.CtrlW + "h", new FakeHost { Panes = 2 });
+        Check("Ctrl+W h tries a pane first", string.Join(",", host.PaneCalls), "focus h");
+        Check("Ctrl+W h with a pane on the left stays out of the sidebar", host.SidebarFocuses, 0);
+        (_, _, host) = Run("|a", VimMode.CtrlW + "h");
+        Check("Ctrl+W h from the leftmost pane tries the sidebar", host.SidebarFocuses, 1);
+
+        // 칸을 나누었으면 :q와 Ctrl+W q는 저장하지 않은 문서가 있어도 칸만 닫는다(CloseWindow가 칸을 닫는다).
+        var split = new FakeHost { Panes = 2, Dirty = true };
+        Run("|a", VimMode.CtrlW + "q", split);
+        Check("Ctrl+W q in a split closes it", split.Closed);
+        var single = new FakeHost { Dirty = true };
+        var (_, vim, _) = Run("|a", VimMode.CtrlW + "q", single);
+        Check("Ctrl+W q on the last pane keeps unsaved text", !single.Closed);
+        Check("Ctrl+W q on the last pane says why", vim.Message.Contains(":q!"), vim.Message);
+
+        (_, vim, _) = Run("|a", VimMode.CtrlW + "c");
+        Check("Ctrl+W c keeps the last pane", vim.Message.Length > 0, vim.Message);
+        (_, vim, host) = Run("|a", VimMode.CtrlW + "o", new FakeHost { Panes = 3 });
+        Check("Ctrl+W o keeps only this pane", host.Panes, 1);
+        Check("Ctrl+W o says nothing when it worked", vim.Message, "");
+
+        foreach (var (command, expected) in new[] { ("vs", "vsplit"), ("vsplit notes.md", "vsplit notes.md"), ("sp", "split"), ("split  a b.md ", "split a b.md"), ("close", "close"), ("only", "only") })
+        {
+            var commandHost = new FakeHost();
+            new VimMode(MakeEditor("|a"), commandHost).ExecuteCommandLine(':', command);
+            Check($":{command} runs the pane command", string.Join(",", commandHost.PaneCalls), expected);
+        }
+        var newHost = new FakeHost();
+        new VimMode(MakeEditor("|a"), newHost).ExecuteCommandLine(':', "vnew");
+        Check(":vnew splits and opens a new document", string.Join(",", newHost.PaneCalls) + "|" + string.Join(",", newHost.Commands), "vsplit|NewDocument");
     }
 
     static void TextFileReading()
@@ -3267,7 +3353,7 @@ static class Program
             }
         }
 
-        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "q", "Ctrl+W q"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q") })
+        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "x", "Ctrl+W x"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q") })
         {
             var (_, vim, _) = Run(doc, keys);
             Check($"an unknown {unknown} is told", vim.Message, $"없는 명령입니다: {unknown}");
