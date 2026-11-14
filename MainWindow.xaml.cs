@@ -1,9 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,7 +9,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit.Document;
-using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
 namespace MdPad;
@@ -24,14 +21,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     const int MinFontSize = 8;
     const int MaxFontSize = 48;
 
-    // 문서와 같은 폴더의 상대 경로 이미지를 미리보기에서 이 가상 호스트로 불러온다.
-    const string DocHost = "mdpad.local";
-
     // 앱과 함께 배포하는 글꼴(Maple Mono NF KR)이 있는 폴더. 설치하지 않고 여기서 바로 읽는다.
     static readonly string FontFolder = Path.Combine(AppContext.BaseDirectory, "fonts");
-
-    // 미리보기가 FontFolder의 글꼴을 이 가상 호스트로 불러온다.
-    const string FontHost = "mdpad-fonts.local";
 
     // 글 쓰는 곳의 글꼴. 글자마다 앞에서부터 그 글자가 있는 글꼴을 쓰고, 없는 글꼴은 건너뛴다.
     // "./#"은 FontFolder 안의 글꼴이다. 영문, 한글, 아이콘은 Maple Mono NF KR로 나온다.
@@ -39,135 +30,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     public static readonly FontFamily WritingFont = new(
         new Uri(FontFolder + Path.DirectorySeparatorChar),
         "./#Maple Mono NF KR, Maple Mono NF CN, Paperlogy 4, Cascadia Mono, Consolas, Malgun Gothic");
-
-    // 마크다운 속 HTML이 스크립트를 실행하지 못하게 CSP로 막고, 본문은 앱이 보내는 메시지로만 바꾼다.
-    // 페이지를 다시 불러오지 않으므로 입력할 때마다 미리보기 스크롤이 맨 위로 튀지 않는다.
-    // 미리보기의 글꼴은 WritingFont와 같다. Maple Mono NF KR은 앱의 fonts 폴더에서 네 모양을 불러오고,
-    // 굵은 글자가 진짜 굵은 Paperlogy를 쓰도록 Paperlogy의 두 굵기도 한 이름으로 묶는다.
-    // 커서가 있는 줄을 그린 자리를, 편집기에서 커서가 있는 높이에 맞춘다. 이미지를 늦게 불러오면 자리가 바뀌므로 다시 맞춘다.
-    // 커서가 편집기 맨 위에 있어도 지금 쓰는 블록이 화면 위로 밀려나지 않게, 화면에 들어가는 블록은 그 위쪽까지 보이게 둔다.
-    const string PreviewShell = """
-        <!doctype html>
-        <html>
-        <head>
-        <meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; font-src https://mdpad-fonts.local; style-src 'unsafe-inline'; script-src 'nonce-mdpad'">
-        <base href="https://mdpad.local/">
-        <style>
-          @font-face { font-family: "Maple Mono NF KR"; font-weight: 400; font-style: normal; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-Regular.ttf"); }
-          @font-face { font-family: "Maple Mono NF KR"; font-weight: 700; font-style: normal; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-Bold.ttf"); }
-          @font-face { font-family: "Maple Mono NF KR"; font-weight: 400; font-style: italic; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-Italic.ttf"); }
-          @font-face { font-family: "Maple Mono NF KR"; font-weight: 700; font-style: italic; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-BoldItalic.ttf"); }
-          @font-face { font-family: Paperlogy; font-weight: 400; src: local("Paperlogy 4 Regular"); }
-          @font-face { font-family: Paperlogy; font-weight: 700; src: local("Paperlogy 7 Bold"); }
-          :root { color-scheme: light; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; background: var(--bg); scrollbar-color: var(--border) transparent; }
-          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF KR", "Maple Mono NF CN", Paperlogy, "Segoe UI", "Malgun Gothic", sans-serif; color: var(--fg); overflow-wrap: break-word; }
-          /* 편집기처럼 글 끝 아래에 거의 한 화면만큼 빈 공간을 둔다. 짧은 글이나 글 끝에서도 zt를 누른 줄이 맨 위로 올라간다. */
-          body::after { content: ""; display: block; height: calc(100vh - 32px); }
-          h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
-          a { color: var(--link); }
-          code, pre { font-family: "Maple Mono NF KR", "Maple Mono NF CN", Paperlogy, "Cascadia Mono", Consolas, "Malgun Gothic", monospace; background: var(--code-bg); border-radius: 6px; }
-          code { padding: .2em .4em; font-size: 85%; }
-          pre { padding: 16px; overflow: auto; }
-          pre code { padding: 0; font-size: 100%; }
-          blockquote { margin: 0; padding: 0 1em; color: var(--muted); border-left: .25em solid var(--border); }
-          table { border-collapse: collapse; }
-          th, td { padding: 6px 13px; border: 1px solid var(--border); }
-          img { max-width: 100%; }
-          hr { border: 0; border-top: 1px solid var(--border); }
-          .task-list-item { list-style: none; }
-          .footnotes { font-size: 90%; color: var(--muted); }
-          .markdown-alert { margin: 0 0 16px; padding: 8px 16px; border-left: .25em solid var(--border); }
-          .markdown-alert > :first-child { margin-top: 0; }
-          .markdown-alert > :last-child { margin-bottom: 0; }
-          .markdown-alert-title { display: flex; align-items: center; font-weight: 500; line-height: 1; }
-          .markdown-alert-title svg { margin-right: 8px; fill: currentColor; }
-          .markdown-alert-note { border-color: #0969da; } .markdown-alert-note .markdown-alert-title { color: #0969da; }
-          .markdown-alert-tip { border-color: #1a7f37; } .markdown-alert-tip .markdown-alert-title { color: #1a7f37; }
-          .markdown-alert-important { border-color: #8250df; } .markdown-alert-important .markdown-alert-title { color: #8250df; }
-          .markdown-alert-warning { border-color: #9a6700; } .markdown-alert-warning .markdown-alert-title { color: #9a6700; }
-          .markdown-alert-caution { border-color: #d1242f; } .markdown-alert-caution .markdown-alert-title { color: #d1242f; }
-        </style>
-        <script nonce="mdpad">
-          let caret = null;
-          function followCaret() {
-            if (!caret) return;
-            let before = null, after = null;
-            for (const mark of document.querySelectorAll('[data-line]')) {
-              if (+mark.dataset.line > caret.line) { after = mark; break; }
-              before = mark;
-            }
-            const top = mark => mark.getBoundingClientRect().top + scrollY;
-            const from = before ? top(before) : 0;
-            // 마지막 표시 뒤는 글 끝 아래의 빈 공간을 빼고 글이 끝나는 곳까지로 나눈다.
-            const end = document.body.lastElementChild;
-            const to = after ? top(after) : end ? end.getBoundingClientRect().bottom + scrollY : 0;
-            const first = before ? +before.dataset.line : 0;
-            const last = after ? +after.dataset.line : caret.lines;
-            const along = last > first ? (caret.line - first) / (last - first) : 0;
-            const aim = from + (to - from) * along - caret.height * innerHeight;
-            const fits = before && before.getBoundingClientRect().height < innerHeight;
-            scrollTo(0, fits ? Math.min(aim, from - 16) : aim);
-          }
-          chrome.webview.addEventListener('message', e => {
-            if (typeof e.data === 'string') { document.body.innerHTML = e.data; return; }
-            // 테마의 색. scheme은 light나 dark이고 나머지는 CSS 변수(--bg 등)다.
-            if (e.data && e.data.theme) {
-              const root = document.documentElement.style;
-              for (const [name, value] of Object.entries(e.data.theme)) {
-                if (name === 'scheme') root.colorScheme = value;
-                else root.setProperty('--' + name, value);
-              }
-              return;
-            }
-            caret = e.data;
-            followCaret();
-          });
-          document.addEventListener('load', followCaret, true);
-          document.addEventListener('click', e => {
-            const link = e.target.closest('a[href]');
-            if (!link) return;
-            e.preventDefault();
-            const href = link.getAttribute('href');
-            // 각주처럼 미리보기 안의 자리는 미리보기에서 옮겨 간다.
-            const inside = href.startsWith('#') && document.getElementById(decodeURIComponent(href.slice(1)));
-            if (inside) inside.scrollIntoView();
-            else chrome.webview.postMessage(href);
-          });
-          // 두 번 누른 자리의 블록과 앞뒤 글을 알려 주면 앱이 편집기 커서를 그곳으로 옮긴다(PreviewJump). 링크는 한 번 누르면 따라간다.
-          document.addEventListener('dblclick', e => {
-            if (e.target.closest('a[href]')) return;
-            const point = document.caretRangeFromPoint(e.clientX, e.clientY);
-            const node = point ? point.startContainer : e.target;
-            const mark = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement).closest('[data-line]');
-            if (!mark) return;
-            const line = +mark.dataset.line;
-            let end = -1;
-            for (const next of document.querySelectorAll('[data-line]')) {
-              if (+next.dataset.line > line) { end = +next.dataset.line; break; }
-            }
-            let before = '', after = '';
-            if (point && mark.contains(point.startContainer)) {
-              const head = document.createRange();
-              head.selectNodeContents(mark);
-              head.setEnd(point.startContainer, point.startOffset);
-              const tail = document.createRange();
-              tail.selectNodeContents(mark);
-              tail.setStart(point.startContainer, point.startOffset);
-              before = head.toString().slice(-40);
-              after = tail.toString().slice(0, 40);
-            }
-            getSelection().removeAllRanges();
-            chrome.webview.postMessage({ line, end, before, after });
-          });
-        </script>
-        </head>
-        <body></body>
-        </html>
-        """;
-
-    // 미리보기의 줄은 편집기보다 높으므로, 커서가 편집기 맨 아래에 있어도 그 줄이 화면 밖으로 밀리지 않게 이 높이까지만 맞춘다.
-    const double MaxFollowHeight = 0.85;
 
     // 테스트가 사용자의 설정을 건드리지 않도록 MDPAD_DATA_DIR로 폴더를 바꿀 수 있다.
     // 다른 partial 파일의 static 필드도 이 폴더로 경로를 만든다. 파일마다의 초기화 순서는 컴파일 순서를 따르므로,
@@ -178,12 +40,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     static readonly string FontSizeFile = Path.Combine(DataFolder, "font-size.txt");
 
     static readonly string VimModeFile = Path.Combine(DataFolder, "vim-mode.txt");
-
-    static readonly string PreviewFile = Path.Combine(DataFolder, "preview.txt");
-
-    static readonly string PreviewFollowFile = Path.Combine(DataFolder, "preview-follow.txt");
-
-    static readonly string PreviewFollowTopFile = Path.Combine(DataFolder, "preview-follow-top.txt");
 
     static readonly string LineNumbersFile = Path.Combine(DataFolder, "line-numbers.txt");
 
@@ -205,13 +61,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 집중 모드에서 글이 차지하는 폭. 글자 크기의 배수다.
     const double ZenTextWidth = 48;
 
-    readonly DispatcherTimer _renderTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     readonly DocumentList<OpenDocument> _documents = new();
     List<DocumentTab> _tabs = [];
     readonly RecentFiles _recentFiles = new(RecentFilesFile);
-    int _followedCaret = -1;
-    bool _previewFollows = true;
-    bool _previewFollowsAtTop;
     int _fontSize;
 
     // 글을 고치는 동안에도 2초마다 복사본을 남긴다. 마지막으로 쓴 내용은 2초 안에 복사본에 들어간다.
@@ -228,10 +80,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     bool _isZen;
     bool _isZenFullscreen;
     bool _sidebarBeforeZen;
-    GridLength _editorWidthBeforeZen;
-    GridLength _previewWidthBeforeZen;
-    bool _previewShown = true;
-    GridLength _previewWidthBeforeHiding = new(1, GridUnitType.Star);
     WindowState _windowStateBeforeZen;
     WindowStyle _windowStyleBeforeZen;
 
@@ -275,11 +123,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         };
         _fontSize = LoadFontSize();
         ApplyFontSize();
-        _renderTimer.Tick += (_, _) =>
-        {
-            _renderTimer.Stop();
-            RenderPreview();
-        };
         ShowLineNumbers(LoadOnOff(LineNumbersFile, missing: false), LoadOnOff(RelativeLineNumbersFile, missing: false));
 
         // Doom처럼 편집기에서도 글 모양을 본다: 제목은 크게, 커서가 없는 줄의 꾸밈 기호는 숨긴다. 처음에는 둘 다 켜져 있다.
@@ -289,13 +132,11 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SizeChanged += (_, _) => ScheduleSessionSave();
         StateChanged += (_, _) => ScheduleSessionSave();
         InitTheme();
-        Loaded += async (_, _) =>
+        Loaded += (_, _) =>
         {
             Editor.Focus();
             _ = Dispatcher.BeginInvoke(CheckRecovery, DispatcherPriority.ApplicationIdle);
             RestoreSessionLayout();
-            if (_previewDetached) PlacePreview();
-            await InitPreviewAsync(DockedPane);
         };
 
         // 지난번 상태를 연 다음, 파일을 두 번 눌러 켰으면 그 파일을 열어 앞에 둔다.
@@ -303,18 +144,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
-        if (!LoadOnOff(PreviewFile)) SetPreviewShown(false);
-        _previewFollows = LoadOnOff(PreviewFollowFile);
-        _previewFollowsAtTop = LoadOnOff(PreviewFollowTopFile, missing: false);
-        UpdatePreviewFollowMenu();
-
-        // 따로 띄운 미리보기 창은 이 창이 뜬 뒤에(Loaded) 띄운다.
-        if (LoadOnOff(PreviewWindowFile, missing: false))
-        {
-            _previewDetached = true;
-            PreviewWindowMenuItem.IsChecked = true;
-            ShowPreviewColumn(false);
-        }
     }
 
     bool IsDirty => CurrentDocument.IsDirty;
@@ -323,7 +152,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     {
         var recoveryFailed = _documents.Items.Any(document => document.Recovery.LastError is not null);
         Title = $"{(IsDirty ? "*" : "")}{CurrentDocument.Name}{(Buffer.IsNarrowed ? " [구역만 보기]" : "")}{(recoveryFailed ? " [자동 복구 저장 실패]" : "")} - {AppName}";
-        if (_previewWindow is not null) _previewWindow.Title = $"미리보기 — {CurrentDocument.Name} - {AppName}";
         UpdateTabs();
         UpdatePaneLabels();
     }
@@ -500,8 +328,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     {
         ScheduleSessionSave();
         UpdateTitle();
-        MapDocFolder();
-        ScheduleRender();
         RefreshSidebarDocument();
         if (!IsFindOpen) return;
 
@@ -638,15 +464,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             _recentFiles.Add(path);
             if (document == CurrentDocument)
             {
-                MapDocFolder();
-                ScheduleRender();
                 RefreshSidebarDocument();
             }
         }
         document.SavedText = text;
         document.BaseHash = RecoveryStore.Hash(text);
         document.Recovery.Clear();
-        if (document == CurrentDocument) MapDocFolder();
         UpdateTitle();
         return true;
     }
@@ -761,7 +584,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         _fontSize = Math.Clamp(size, MinFontSize, MaxFontSize);
         ApplyFontSize();
         ApplyZenLayout();
-        RenderPreview();
         QueueVimCursorUpdate();
         SaveSetting(FontSizeFile, _fontSize.ToString());
     }
@@ -801,8 +623,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             return missing;
         }
     }
-
-    void TogglePreview_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreview();
 
     void ToggleLineNumbers_Executed(object sender, ExecutedRoutedEventArgs e) => SetLineNumbers(!_showLineNumbers, _showRelativeLineNumbers);
 
@@ -858,88 +678,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         foreach (var pane in _editorPanes) pane.SetLook(scaleHeadings, hideMarkup);
         HeadingSizeMenuItem.IsChecked = scaleHeadings;
         HideMarkupMenuItem.IsChecked = hideMarkup;
-    }
-
-    void TogglePreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollow();
-
-    void TogglePreviewFollowPlace_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollowPlace();
-
-    void SetPreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e)
-    {
-        switch (e.Parameter as string)
-        {
-            case "off": SetPreviewFollow(false, _previewFollowsAtTop); break;
-            case "same": SetPreviewFollow(true, false); break;
-            case "top": SetPreviewFollow(true, true); break;
-        }
-    }
-
-    // Space t s는 따라가기를 켜고 끈다. 다시 켜면 마지막으로 쓰던 방식으로 따라간다.
-    void TogglePreviewFollow() => SetPreviewFollow(!_previewFollows, _previewFollowsAtTop);
-
-    // Space t S는 커서 줄을 편집기와 같은 높이에 둘지 맨 위에 둘지 바꾼다. 꺼져 있었으면 켠다.
-    void TogglePreviewFollowPlace() => SetPreviewFollow(true, !_previewFollowsAtTop);
-
-    // 미리보기가 커서를 따라가는 방식. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 켜면 바로 커서로 간다.
-    // 켰을 때 커서 줄은 편집기에서와 같은 높이나 미리보기 맨 위에 둔다. 다음 실행에도 기억한다.
-    void SetPreviewFollow(bool follows, bool atTop)
-    {
-        var wasFollowing = _previewFollows;
-        _previewFollows = follows;
-        _previewFollowsAtTop = atTop;
-        UpdatePreviewFollowMenu();
-        SaveSetting(PreviewFollowFile, follows ? "on" : "off");
-        SaveSetting(PreviewFollowTopFile, atTop ? "on" : "off");
-        if (follows) PostCaret();
-
-        // 페이지가 기억한 커서를 지운다. 그러지 않으면 그림을 불러올 때 그 자리로 굴러간다.
-        else if (wasFollowing && ShownPane.Ready) ShownPane.Core!.PostWebMessageAsJson("null");
-        _vim?.ShowMessage(!follows ? "미리보기가 커서를 따라가지 않습니다."
-            : atTop ? "미리보기가 커서 줄을 맨 위에 두고 따라갑니다."
-            : "미리보기가 커서를 편집기와 같은 높이에서 따라갑니다.");
-        Editor.Focus();
-    }
-
-    void UpdatePreviewFollowMenu()
-    {
-        PreviewFollowOffMenuItem.IsChecked = !_previewFollows;
-        PreviewFollowSameMenuItem.IsChecked = _previewFollows && !_previewFollowsAtTop;
-        PreviewFollowTopMenuItem.IsChecked = _previewFollows && _previewFollowsAtTop;
-    }
-
-    // 좁은 화면에서 글 쓰는 칸을 넓힌다. 다음 실행에도 기억한다. 집중 모드 중에는 나갈 때 적용한다.
-    void TogglePreview()
-    {
-        SetPreviewShown(!_previewShown);
-        SaveSetting(PreviewFile, _previewShown ? "on" : "off");
-        _vim?.ShowMessage(_previewShown ? "미리보기를 켰습니다." : "미리보기를 껐습니다.");
-        Editor.Focus();
-    }
-
-    void SetPreviewShown(bool shown)
-    {
-        _previewShown = shown;
-        PreviewMenuItem.IsChecked = shown;
-        if (_isZen) return;
-
-        PlacePreview();
-    }
-
-    void ShowPreviewColumn(bool shown)
-    {
-        if (shown)
-        {
-            PreviewColumn.MinWidth = 200;
-            PreviewColumn.Width = _previewWidthBeforeHiding;
-        }
-        else
-        {
-            if (PreviewColumn.Width.Value > 0) _previewWidthBeforeHiding = PreviewColumn.Width;
-            PreviewColumn.MinWidth = 0;
-            PreviewColumn.Width = new GridLength(0);
-        }
-        PreviewSplitter.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        Preview.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
     }
 
     static bool LoadVimMode()
@@ -1010,7 +748,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         // Ctrl+Z처럼 Vim 밖에서 글이 바뀌었으면 커서부터 맞춘다. 마우스로 고르는 중에는 건드리지 않는다.
         if (Mouse.LeftButton != MouseButtonState.Pressed) _vim?.SyncFromEditor();
 
-        if (CaretIndex() != _followedCaret) PostCaret();
         foreach (var pane in _editorPanes) pane.LineNumbers.CaretMoved();
 
         // Vim 입력 모드에서는 커서 줄의 제목도 본문 크기로 보여 준다. 일반 모드로 돌아오면 다시 키운다.
@@ -1261,8 +998,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
         _sidebar.Tree.Current = CurrentDocument.Path;
         UpdateTitle();
-        MapDocFolder();
-        ScheduleRender();
     }
 
     bool IFileSidebarHost.SendToTrash(string path)
@@ -1336,14 +1071,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;
             case HostCommand.SaveAs: SaveAs(); break;
             case HostCommand.KeySearch: OpenKeySearch(); break;
-            case HostCommand.TogglePreview: TogglePreview(); break;
-            case HostCommand.TogglePreviewFollow: TogglePreviewFollow(); break;
-            case HostCommand.TogglePreviewFollowPlace: TogglePreviewFollowPlace(); break;
             case HostCommand.ToggleLineNumbers: SetLineNumbers(!_showLineNumbers, _showRelativeLineNumbers); break;
             case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_showLineNumbers, !_showRelativeLineNumbers); break;
             case HostCommand.ToggleHeadingSize: ToggleHeadingSize(); break;
             case HostCommand.ToggleHideMarkup: ToggleHideMarkup(); break;
-            case HostCommand.TogglePreviewWindow: TogglePreviewWindow(); break;
             case HostCommand.PickTheme: PickTheme(); break;
             case HostCommand.Quit: Close(); break;
         }
@@ -1726,7 +1457,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         Editor.Focus();
     }
 
-    // Doom Emacs의 집중 모드: 메뉴와 탭, 사이드바, 미리보기를 치우고 글만 가운데에 남긴다.
+    // Doom Emacs의 집중 모드: 메뉴와 탭, 사이드바를 치우고 글만 가운데에 남긴다.
     void ToggleZen(bool fullscreen)
     {
         if (_isZen) ExitZen();
@@ -1741,14 +1472,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         _sidebarBeforeZen = IsSidebarOpen;
         if (IsSidebarOpen) CloseSidebar();
 
-        _editorWidthBeforeZen = EditorColumn.Width;
-        _previewWidthBeforeZen = PreviewColumn.Width;
-        EditorColumn.Width = new GridLength(1, GridUnitType.Star);
-        PreviewColumn.MinWidth = 0;
-        PreviewColumn.Width = new GridLength(0);
-        PreviewSplitter.Visibility = Visibility.Collapsed;
-        Preview.Visibility = Visibility.Collapsed;
-        _previewWindow?.Hide();
         MainMenu.Visibility = Visibility.Collapsed;
         UpdateTabs();
 
@@ -1776,17 +1499,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             WindowState = _windowStateBeforeZen;
         }
 
-        EditorColumn.Width = _editorWidthBeforeZen;
-        PreviewColumn.MinWidth = 200;
-        PreviewColumn.Width = _previewWidthBeforeZen;
-        PreviewSplitter.Visibility = Visibility.Visible;
-        Preview.Visibility = Visibility.Visible;
         MainMenu.Visibility = Visibility.Visible;
 
-        // 집중 모드 전에 미리보기를 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다. 집중 모드 중에 켰으면 켜고 돌아온다.
-        // 따로 띄워 두었으면 글 옆 칸은 닫고 미리보기 창을 다시 보인다.
-        if (!_previewDetached && (!_previewShown || PreviewColumn.Width.Value == 0)) ShowPreviewColumn(_previewShown);
-        PlacePreview();
         UpdateTabs();
         ApplyZenLayout();
         if (_sidebarBeforeZen) OpenSidebar();
@@ -1817,7 +1531,6 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     protected override void OnClosed(EventArgs e)
     {
         SaveSession();
-        ClosePreviewWindow();
         _recoveryTimer.Stop();
         foreach (var document in _documents.Items)
         {
@@ -1833,131 +1546,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     void Editor_TextChanged()
     {
         UpdateTitle();
-        ScheduleRender();
         ScheduleRecoveryCopy();
         if (IsFindOpen) UpdateFindResults(jumpFromOrigin: false);
     }
 
-    // 글 옆 칸과 따로 띄운 창의 미리보기는 같은 준비를 거친다. 두 미리보기는 같은 WebView2 환경을 함께 쓴다.
-    async Task InitPreviewAsync(PreviewPane pane)
-    {
-        try
-        {
-            _webEnvironment ??= CoreWebView2Environment.CreateAsync(userDataFolder: DataFolder);
-            await pane.View.EnsureCoreWebView2Async(await _webEnvironment);
-        }
-        catch (Exception ex)
-        {
-            ShowError("미리보기를 시작할 수 없습니다.", ex);
-            return;
-        }
-
-        var core = pane.Core!;
-        core.Settings.AreDevToolsEnabled = false;
-        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        core.NavigationStarting += (_, e) => Preview_NavigationStarting(pane, e);
-        core.WebMessageReceived += (_, e) =>
-        {
-            // 링크는 글로, 두 번 누른 자리는 객체로 온다.
-            if (e.WebMessageAsJson.StartsWith('{')) JumpFromPreview(e.WebMessageAsJson);
-            else FollowPreviewLink(e.TryGetWebMessageAsString());
-        };
-        core.NewWindowRequested += (_, e) =>
-        {
-            e.Handled = true;
-            OpenInBrowser(e.Uri);
-        };
-        core.NavigationCompleted += (_, e) =>
-        {
-            if (!e.IsSuccess) return;
-            pane.Ready = true;
-            if (pane == ShownPane) RenderPreview();
-        };
-
-        // 글꼴은 다른 출처(mdpad.local 문서)에서 불러가므로 CORS를 허용한다. 이 호스트에는 글꼴만 있다.
-        if (Directory.Exists(FontFolder)) core.SetVirtualHostNameToFolderMapping(FontHost, FontFolder, CoreWebView2HostResourceAccessKind.Allow);
-        MapDocFolder(pane);
-        pane.ShellLoading = true;
-        core.NavigateToString(PreviewShell);
-    }
-
-    // 미리보기 셸 말고 다른 페이지로 이동하는 것은 막고, 사용자가 누른 웹 링크는 기본 브라우저로 연다.
-    static void Preview_NavigationStarting(PreviewPane pane, CoreWebView2NavigationStartingEventArgs e)
-    {
-        if (pane.ShellLoading)
-        {
-            pane.ShellLoading = false;
-            return;
-        }
-        e.Cancel = true;
-        if (e.IsUserInitiated) OpenInBrowser(e.Uri);
-    }
-
-    static void OpenInBrowser(string uri)
-    {
-        if (Uri.TryCreate(uri, UriKind.Absolute, out var target)
-            && target.Host != DocHost
-            && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps))
-        {
-            Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
-        }
-    }
-
-    void MapDocFolder()
-    {
-        foreach (var pane in Panes) MapDocFolder(pane);
-    }
-
-    void MapDocFolder(PreviewPane pane)
-    {
-        var core = pane.Core;
-        var folder = CurrentDocument.Path is null ? null : Path.GetDirectoryName(CurrentDocument.Path);
-
-        // 새 폴더의 새 문서는 저장하기 전까지 폴더가 없고, 다른 프로그램이 폴더를 지웠을 수도 있다.
-        if (folder is not null && !Directory.Exists(folder)) folder = null;
-        if (core is null || folder == pane.MappedFolder) return;
-
-        if (pane.MappedFolder is not null) core.ClearVirtualHostNameToFolderMapping(DocHost);
-        if (folder is not null) core.SetVirtualHostNameToFolderMapping(DocHost, folder, CoreWebView2HostResourceAccessKind.DenyCors);
-        pane.MappedFolder = folder;
-    }
-
-    void ScheduleRender()
-    {
-        _renderTimer.Stop();
-        _renderTimer.Start();
-    }
-
-    void RenderPreview()
-    {
-        // 꺼 둔 미리보기는 그리지 않는다. 켤 때 다시 그린다.
-        var pane = ShownPane;
-        if (!pane.Ready || !_previewShown) return;
-
-        PostPreviewTheme(pane);
-
-        // 미리보기 글자는 편집기보다 1 크게 둔다.
-        var fontSizeStyle = $"<style>body {{ font-size: {_fontSize + 1}px; }}</style>";
-        pane.Core!.PostWebMessageAsString(fontSizeStyle + PreviewHtml.Render(Buffer.Text));
-        PostCaret();
-    }
-
     int CaretIndex() => _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, Buffer.Text.Length) : Buffer.CaretIndex;
-
-    // 미리보기를 커서가 있는 자리로 스크롤한다. 커서가 움직이거나 글이 다시 그려질 때만 보내므로, 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
-    void PostCaret()
-    {
-        var pane = ShownPane;
-        if (!pane.Ready || !_previewFollows) return;
-
-        _followedCaret = CaretIndex();
-        // 맨 위에 두는 방식이면 0, 아니면 편집기에서 커서가 있는 높이다.
-        var height = !_previewFollowsAtTop && Editor.ActualHeight > 0 ? Math.Clamp(Buffer.CharacterRect(_followedCaret).Top / Editor.ActualHeight, 0, MaxFollowHeight) : 0;
-        pane.Core!.PostWebMessageAsJson(JsonSerializer.Serialize(new
-        {
-            line = Buffer.LinePosition(_followedCaret),
-            lines = Buffer.LinePosition(Buffer.Text.Length),
-            height,
-        }));
-    }
 }

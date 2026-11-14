@@ -1,4 +1,4 @@
-# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, the preview following the caret, turning the preview off and footnote links.
+# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, closing pairs and zt zz zb.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>]
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
@@ -29,7 +29,7 @@ $deep = Join-Path $proj 'sub\deep.md'
 $notesText = @"
 # Top heading
 apple one
-PREVIEWLINK [goother](other.md)
+otherlink [goother](other.md)
 filelink [x](sub/deep.md#deep-heading)
 sectionlink [y](#second-heading)
 missinglink [z](nope.md)
@@ -147,9 +147,9 @@ $wordMove = -join [char[]](0xC774, 0xB3D9)
 $wordOpenFile = -join [char[]](0xD30C, 0xC77C, 0x20, 0xC5F4, 0xAE30)
 
 try {
-  # ---- 2. Find and replace without vim mode ----
+  # ---- 1. Find and replace without vim mode ----
   $app = Start-App $Exe @("`"$notes`"")
-  [void](Wait-Until { Find-ByName $app.Win 'goother' } 15)
+  [void](Wait-EditorText $app 'goother')
   Check 'the find bar starts closed' (-not (Exists $app 'FindInput')) ''
   Send-Keys $app @(0x11, 0x46)
   Check 'Ctrl+F opens the find bar' (Exists $app 'FindInput') ''
@@ -453,28 +453,6 @@ try {
   Key $app @(0x0D)
   Check 'Enter elsewhere moves down' ((Get-NText $app) -ceq $notesText) ''
 
-  # The preview follows the same links.
-  Start-Sleep -Milliseconds 600
-  $previewLink = Wait-Until { Find-ByName $app.Win 'goother' } 5
-  Check 'the preview shows the link' ($previewLink -ne $null) ''
-  if ($previewLink) {
-    Click-Element $app $previewLink
-    [void](Wait-Until { (Get-Title $app) -ceq 'other.md - MdPad' } 5)
-    Check 'a preview click opens a linked file here' ((Get-Title $app) -ceq 'other.md - MdPad') (Get-Title $app)
-    Check 'a preview click returns to the editor' ((Get-FocusedId) -ceq 'EditorText') (Get-FocusedId)
-    Key $app @(0x11, 0x4F)
-    Check 'Ctrl+O comes back from a preview click' ((Get-Title $app) -ceq 'notes.md - MdPad') (Get-Title $app)
-  }
-  Start-Sleep -Milliseconds 600
-  $previewHeading = Wait-Until { Find-ByName $app.Win 'y' } 5
-  if ($previewHeading) {
-    Type-Keys $app 'gg'
-    Click-Element $app $previewHeading
-    Start-Sleep -Milliseconds 300
-    Check-Caret $app 'a preview #heading link moves the editor' '## Second'
-  }
-  else { $results.Add('SKIP  preview #heading link  the link was not found in the preview') }
-
   # Inserting links.
   Set-Text $app "plain word here`n"
   Start-Sleep -Milliseconds 300
@@ -546,9 +524,8 @@ try {
   $before = (Get-Editor $app).Current.BoundingRectangle
   Type-Keys $app ' tz'
   Check 'Space t z hides the menu' (-not (Exists $app 'MainMenu')) ''
-  Check 'Space t z hides the preview' (-not (Exists $app 'Preview')) ''
   $during = (Get-Editor $app).Current.BoundingRectangle
-  Check 'the editor takes the width' ($during.Width -gt $before.Width * 1.5) "$($before.Width) -> $($during.Width)"
+  Check 'the editor takes the room of the menu' ($during.Height -gt $before.Height -and $during.Width -ge $before.Width - 1) "$($before.Height) -> $($during.Height)"
   Check 'zen keeps the focus in the editor' ((Get-FocusedId) -ceq 'EditorText') (Get-FocusedId)
   Start-Sleep -Milliseconds 300
   Shot $app (Join-Path $shots '38-zen.png')
@@ -557,10 +534,8 @@ try {
   Type-Keys $app 'u'
   Type-Keys $app ' tz'
   Check 'Space t z brings the menu back' (Exists $app 'MainMenu') ''
-  Check 'Space t z brings the preview back' (Exists $app 'Preview') ''
   $after = (Get-Editor $app).Current.BoundingRectangle
-  Check 'the layout comes back' ([Math]::Abs($after.Width - $before.Width) -lt 2) "$($before.Width) -> $($after.Width)"
-  Check 'the preview still works after zen' ((Wait-Until { Find-ByName $app.Win 'goother' } 5) -ne $null) ''
+  Check 'the layout comes back' ([Math]::Abs($after.Width - $before.Width) -lt 2 -and [Math]::Abs($after.Height - $before.Height) -lt 2) "$($before.Width)x$($before.Height) -> $($after.Width)x$($after.Height)"
   Type-Keys $app ' uz'
   Check 'Space u z works too' (-not (Exists $app 'MainMenu')) ''
   Type-Keys $app ' uz'
@@ -601,10 +576,10 @@ try {
 
   # Without vim mode: the menu item, F11 and Esc.
   $app = Start-App $Exe @("`"$notes`"")
-  [void](Wait-Until { Find-ByName $app.Win 'goother' } 15)
+  [void](Wait-EditorText $app 'goother')
   $pattern = $app.Win.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
   Set-Vim $app $false
-  Invoke-MenuItem $app 2 9
+  Invoke-MenuItem $app 2 14
   Start-Sleep -Milliseconds 600
   Check 'the View menu turns zen on' (-not (Exists $app 'MainMenu')) ''
   Send-Keys $app @(0x11, 0x46)
@@ -689,7 +664,7 @@ try {
   Type-Keys $app 'H'
   Check 'unsaved text is still there' ((Get-NText $app) -ceq $notesEdited) ''
   Check 'the title is marked' ((Get-Title $app) -ceq '*notes.md - MdPad') (Get-Title $app)
-  Check-Caret $app 'the caret is where it was' 'PREVIEWLINK'
+  Check-Caret $app 'the caret is where it was' 'otherlink'
   Type-Keys $app 'u'
   Check 'undo still works after coming back' ((Get-NText $app) -ceq $notesText) (Get-NText $app)
   Check 'undoing makes it clean' ((Get-Title $app) -ceq 'notes.md - MdPad') (Get-Title $app)
@@ -899,7 +874,7 @@ try {
   # ---- 10. Finding keys without vim mode ----
   Reset-Files
   $app = Start-App $Exe @("`"$notes`"")
-  [void](Wait-Until { Find-ByName $app.Win 'goother' } 15)
+  [void](Wait-EditorText $app 'goother')
   Set-Vim $app $false
   Check 'the key search starts closed' (-not (Exists $app 'PickerInput')) ''
   Send-Keys $app @(0x70)
@@ -981,14 +956,6 @@ try {
   $items = @(Picker-Items $app)
   Check 'the file picker lists files' ($items -contains 'other.md') ($items -join '|')
   Key $app @(0x1B)
-
-  # From the preview.
-  Click-Element $app (Find-ById $app.Win 'Preview')
-  [Ui]::Keys(@(0x70))
-  $opened = Wait-Until { Exists $app 'PickerInput' } 3
-  Check 'F1 works with the focus in the preview' ($opened -eq $true) ''
-  if ($opened) { Key $app @(0x1B) }
-  Send-Keys $app @(0x1B)
 
   # From the sidebar, and back to it.
   Send-Keys $app @(0x11, 0x10, 0x45)
@@ -1218,148 +1185,7 @@ try {
   Key $app @(0x1B)
   Close-Saying $app '7'
 
-  # 12. The preview follows the caret, and leaves alone what only scrolled.
-  function In-Preview($app, $name) {
-    $found = Find-ByName $app.Win $name
-    if (-not $found) { return $false }
-    $box = $found.Current.BoundingRectangle
-    $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
-    ($box.Top -ge $pane.Top) -and ($box.Bottom -le $pane.Bottom)
-  }
-  function Wait-InPreview($app, $name) { [bool](Wait-Until { In-Preview $app $name } 3) }
-  $filler = ((1..40) | ForEach-Object { "paragraph $_" }) -join "`n`n"
-  $story = Join-Path $proj 'story.md'
-  [IO.File]::WriteAllText($story, "FIRSTMARK`n`n$filler`n`nMIDDLEMARK`n`n$filler`n`nLASTMARK`n")
-  $app = Start-App $Exe @("`"$story`"")
-  [void](Wait-Until { Find-ByName $app.Win 'FIRSTMARK' } 15)
-  Set-Vim $app $false
-  Start-Sleep -Milliseconds 500
-  Check 'the preview starts at the first line' (In-Preview $app 'FIRSTMARK') ''
-  Check 'the end is out of sight at first' (-not (In-Preview $app 'LASTMARK')) ''
-  Send-Keys $app @(0x11, 0x23)
-  Check 'the preview follows the caret to the end' (Wait-InPreview $app 'LASTMARK') ''
-  Check 'the first line has gone out of sight' (-not (In-Preview $app 'FIRSTMARK')) ''
-  Send-Keys $app @(0x11, 0x24)
-  Check 'the preview follows the caret back to the top' (Wait-InPreview $app 'FIRSTMARK') ''
-  Send-Keys $app @(0x11, 0x46)
-  Set-Input $app 'FindInput' 'MIDDLEMARK'
-  Check 'finding text takes the preview along' (Wait-InPreview $app 'MIDDLEMARK') ''
-  Key $app @(0x1B)
-  Check 'closing the find bar leaves the preview there' (Wait-InPreview $app 'MIDDLEMARK') ''
-
-  Send-Keys $app @(0x11, 0x24)
-  Send-KeysRepeatedly $app @(0x28) 20
-  $box = (Find-ByName $app.Win 'paragraph 10').Current.BoundingRectangle
-  $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
-  $where = ($box.Top - $pane.Top) / $pane.Height
-  Check 'the line sits about as high as the caret' ($where -gt 0.4 -and $where -lt 0.85) "$where"
-  Shot $app (Join-Path $shots '57-preview-follows.png')
-
-  Send-Keys $app @(0x11, 0x24)
-  [void](Wait-InPreview $app 'FIRSTMARK')
-  (Get-Editor $app).GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, 100)
-  Start-Sleep -Milliseconds 800
-  Check 'the editor did scroll' ((Get-ScrollPercent $app) -gt 90) "$(Get-ScrollPercent $app)"
-  Check 'scrolling the editor alone leaves the preview where it is' (In-Preview $app 'FIRSTMARK') ''
-
-  Send-Keys $app @(0x11, 0x23)
-  Send-KeysToFocus $app @(0x0D)
-  Type-Keys $app 'TYPEDMARK'
-  Check 'text typed at the end stays in sight' (Wait-InPreview $app 'TYPEDMARK') ''
-  Close-Saying $app '7'
-
-  $app = Open-Vim $story
-  Type-Keys $app 'G'
-  Check 'vim G takes the preview along' (Wait-InPreview $app 'LASTMARK') ''
-  Type-Keys $app 'gg'
-  Check 'vim gg takes the preview along' (Wait-InPreview $app 'FIRSTMARK') ''
-  Type-Keys $app 'VG'
-  Check 'selecting in vim follows the moving end' (Wait-InPreview $app 'LASTMARK') ''
-  Key $app @(0x1B)
-  Close-Saying $app '7'
-
-  # The line being written stays in sight even at its end, right above the next heading, with the caret at the top of the editor.
-  $titled = Join-Path $proj 'titled.md'
-  [IO.File]::WriteAllText($titled, "TOPLINE`n## SECONDMARK`n`n$filler`n")
-  $app = Start-App $Exe @("`"$titled`"")
-  [void](Wait-Until { Find-ByName $app.Win 'TOPLINE' } 15)
-  Set-Vim $app $false
-  Start-Sleep -Milliseconds 500
-  Send-Keys $app @(0x23)
-  Start-Sleep -Milliseconds 400
-  Check 'the end of the first line keeps it in the preview' (In-Preview $app 'TOPLINE') ''
-  Set-Vim $app $true
-  Send-Keys $app @(0x1B)
-  Type-Keys $app ' h'
-  Start-Sleep -Milliseconds 500
-  Check 'a heading made there stays in the preview' (In-Preview $app 'TOPLINE') "$((Get-NText $app).Split("`n")[0])"
-  Close-Saying $app '7'
-
-  # Lines count from the top of a narrowed section, as the preview shows only that.
-  $parts = Join-Path $proj 'parts.md'
-  [IO.File]::WriteAllText($parts, "# PARTONE`n`n$filler`n`n# PARTTWO`n`n$filler`n`nPARTEND`n")
-  $app = Open-Vim $parts
-  Type-Keys $app 'G'
-  [void](Wait-InPreview $app 'PARTEND')
-  Type-Keys $app ' sn'
-  [void](Wait-Until { -not (Find-ByName $app.Win 'PARTONE') } 3)
-  Check 'a narrowed preview shows only the section' ((Find-ByName $app.Win 'PARTONE') -eq $null) ''
-  Check 'the narrowed preview stays at the caret' (Wait-InPreview $app 'PARTEND') ''
-  Type-Keys $app 'gg'
-  Check 'the top of a narrowed section is the top of the preview' (Wait-InPreview $app 'PARTTWO') ''
-  Close-Saying $app '7'
-
-  # 13. The preview turns off to widen the writing pane, stays off through zen mode and the next start, and catches up when it comes back.
-  function Preview-Shown($app) {
-    $pane = Find-ById $app.Win 'Preview'
-    [bool]($pane -and -not $pane.Current.IsOffscreen -and $pane.Current.BoundingRectangle.Width -gt 0)
-  }
-  function Editor-Width($app) { (Get-Editor $app).Current.BoundingRectangle.Width }
-  $app = Open-Vim $story
-  Check 'the preview is on at first' (Preview-Shown $app) ''
-  $wide = Editor-Width $app
-  Type-Keys $app ' mp'
-  Check 'Space m p turns the preview off' ([bool](Wait-Until { -not (Preview-Shown $app) } 3)) ''
-  Check 'the writing pane takes its room' ((Editor-Width $app) -gt $wide * 1.5) "$wide -> $(Editor-Width $app)"
-  Type-Keys $app 'GoHIDDENMARK'
-  Key $app @(0x1B)
-  Type-Keys $app ' tp'
-  Check 'Space t p turns it back on' ([bool](Wait-Until { Preview-Shown $app } 3)) ''
-  Check 'text written while it was off shows up' (Wait-InPreview $app 'HIDDENMARK') ''
-  Check 'the writing pane goes back to its width' ([Math]::Abs((Editor-Width $app) - $wide) -lt 2) "$wide -> $(Editor-Width $app)"
-
-  Send-Keys $app @(0x11, 0x10, 0x56)
-  Check 'Ctrl+Shift+V turns it off' ([bool](Wait-Until { -not (Preview-Shown $app) } 3)) ''
-  Type-Keys $app ' tz'
-  Start-Sleep -Milliseconds 500
-  Type-Keys $app ' tz'
-  Start-Sleep -Milliseconds 500
-  Check 'leaving zen mode keeps it off' (-not (Preview-Shown $app)) ''
-  Close-Saying $app '7'
-
-  $app = Open-Vim $story
-  Check 'it is still off on the next start' (-not (Preview-Shown $app)) ''
-  Send-Keys $app @(0x11, 0x10, 0x56)
-  Check 'Ctrl+Shift+V turns it on again' ([bool](Wait-Until { Preview-Shown $app } 3)) ''
-  Check 'it draws the document it skipped at start' (Wait-InPreview $app 'FIRSTMARK') ''
-  Close-Saying $app '7'
-
-  # 14. A footnote link moves within the preview, as on macOS, instead of looking for a heading of that name.
-  $footnoted = Join-Path $proj 'footnoted.md'
-  [IO.File]::WriteAllText($footnoted, "FOOTREF[^1]`n`n$filler`n`n[^1]: FOOTNOTETEXT`n")
-  $app = Start-App $Exe @("`"$footnoted`"")
-  [void](Wait-Until { Find-ByName $app.Win 'FOOTREF' } 15)
-  Set-Vim $app $false
-  Start-Sleep -Milliseconds 500
-  Check 'the footnote starts out of sight' (-not (In-Preview $app 'FOOTNOTETEXT')) ''
-  Click-Element $app (Find-ByName $app.Win '1')
-  Check 'a footnote link scrolls the preview to the footnote' (Wait-InPreview $app 'FOOTNOTETEXT') ''
-  Check 'a footnote link raises no warning' ((Find-Dialog $app 1) -eq $null) ''
-  Click-Element $app (Find-ByName $app.Win ([string][char]0x21A9))
-  Check 'the back link returns to the reference' (Wait-InPreview $app 'FOOTREF') ''
-  Close-Saying $app '7'
-
-  # 15. Pairs close as you type, as in Doom Emacs, also through the Korean input method and in vim insert mode.
+  # ---- 12. Pairs close as you type, as in Doom Emacs, also through the Korean input method and in vim insert mode. ----
   $paired = Join-Path $proj 'paired.md'
   [IO.File]::WriteAllText($paired, '')
   $app = Start-App $Exe @("`"$paired`"")
@@ -1408,28 +1234,25 @@ try {
   Check 'vim . repeats the closing bracket too' ((Get-NText $app) -ceq "one (x)`ntwo (x)`n") (Get-NText $app)
   Close-Saying $app '7'
 
-  # 16. zt zz zb scroll the cursor line to the top, middle and bottom without moving the caret, and the preview follows.
-  function Preview-Place($app, $name) {
-    $box = (Find-ByName $app.Win $name).Current.BoundingRectangle
-    $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
-    ($box.Top - $pane.Top) / $pane.Height
-  }
+  # ---- 13. zt zz zb scroll the cursor line to the top, middle and bottom without moving the caret. ----
+  $filler = ((1..40) | ForEach-Object { "paragraph $_" }) -join "`n`n"
+  $story = Join-Path $proj 'story.md'
+  [IO.File]::WriteAllText($story, "FIRSTMARK`n`n$filler`n`nMIDDLEMARK`n`n$filler`n`nLASTMARK`n")
   $app = Open-Vim $story
   Type-Keys $app '/MIDDLEMARK'
   Key $app @(0x0D)
-  [void](Wait-InPreview $app 'MIDDLEMARK')
   Type-Keys $app 'zt'
   Start-Sleep -Milliseconds 600
-  $place = Preview-Place $app 'MIDDLEMARK'
-  Check 'zt brings the line to the top, and the preview follows' ($place -lt 0.15) "$place"
+  $atTop = Get-ScrollPercent $app
+  Check 'zt brings the line to the top' ($atTop -gt 0) "$atTop"
   Type-Keys $app 'zb'
   Start-Sleep -Milliseconds 600
-  $place = Preview-Place $app 'MIDDLEMARK'
-  Check 'zb takes the line to the bottom' ($place -gt 0.7) "$place"
+  $atBottom = Get-ScrollPercent $app
+  Check 'zb takes the line to the bottom, so less is scrolled than after zt' ($atBottom -lt $atTop) "$atTop -> $atBottom"
   Type-Keys $app 'zz'
   Start-Sleep -Milliseconds 600
-  $place = Preview-Place $app 'MIDDLEMARK'
-  Check 'zz takes the line to the middle' ($place -gt 0.35 -and $place -lt 0.65) "$place"
+  $atMiddle = Get-ScrollPercent $app
+  Check 'zz takes the line to the middle' ($atMiddle -gt $atBottom -and $atMiddle -lt $atTop) "$atBottom < $atMiddle < $atTop"
   Check-Caret $app 'zt zb zz leave the caret on its line' 'MIDDLEMARK'
   Close-Saying $app '7'
 }

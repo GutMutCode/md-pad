@@ -536,29 +536,12 @@ public partial class MainWindow
         return $"제목을 찾을 수 없습니다: {anchor}";
     }
 
-    // 미리보기에서 누른 링크.
-    // 미리보기에서 두 번 누른 글자 앞으로 커서를 옮기고 편집기로 돌아온다.
-    void JumpFromPreview(string json)
+    // 웹 주소는 기본 브라우저로 연다.
+    static void OpenInBrowser(string uri)
     {
-        using var message = System.Text.Json.JsonDocument.Parse(json);
-        var jump = message.RootElement;
-        var index = PreviewJump.Caret(Buffer.Text, jump.GetProperty("line").GetInt32(), jump.GetProperty("end").GetInt32(),
-            jump.GetProperty("before").GetString() ?? "", jump.GetProperty("after").GetString() ?? "");
-
-        // 따로 띄운 미리보기에서 눌렀으면 글 작성 창을 앞으로 가져온다.
-        Activate();
-        Editor.Focus();
-        GoTo(index);
-    }
-
-    void FollowPreviewLink(string target)
-    {
-        _vim?.RecordJump();
-        if (FollowLink(target) is { } problem) ShowNotice(problem);
-        else if (!MarkdownLinks.IsWebAddress(target))
+        if (Uri.TryCreate(uri, UriKind.Absolute, out var target) && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps))
         {
-            Activate();
-            Editor.Focus();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
         }
     }
 }

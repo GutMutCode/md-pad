@@ -1,4 +1,5 @@
-# MdPad UI smoke test: drives a real window through open, edit, save, save-as, prompts and preview.
+# MdPad UI smoke test: drives a real window through open, edit, save, save-as, prompts, text size, emphasis,
+# outline and vim keys, folding and narrowing, the file sidebar and automatic recovery.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-smoke.ps1 [-Exe <path to MdPad.exe>]
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
@@ -43,25 +44,22 @@ function Check($name, [bool]$ok, $detail = '') {
 try {
   # 1. Open a file given on the command line.
   $app = Start-App $Exe @("`"$sample`"")
-  $marker = Wait-Until { Find-ByName $app.Win 'PREVIEW-OK' } 15
+  [void](Wait-EditorText $app '# MdPad')
   Shot $app (Join-Path $shots '01-open.png')
   $title = Get-Title $app
   Check 'title after open' ($title -eq 'sample.md - MdPad') $title
   $text = Get-Text $app
   Check 'editor shows file text' ($text.Replace("`r`n", "`n") -eq $src.Replace("`r`n", "`n")) "len=$($text.Length)"
-  Check 'preview rendered' ($marker -ne $null) ''
-  Check 'raw HTML script blocked' ((Find-ByName $app.Win 'SCRIPT RAN') -eq $null) ''
 
   # 2. Undo right after opening must not wipe the document.
   Send-Keys $app @(0x11, 0x5A)
   Check 'undo after open keeps text' ((Get-Text $app) -eq $text) (Get-Title $app)
 
-  # 3. Editing marks the document dirty and updates the preview.
+  # 3. Editing marks the document dirty.
   Set-Text $app ($text + "`nappended line")
-  $live = Wait-Until { Find-ByName $app.Win 'appended line' } 5
+  [void](Wait-Until { (Get-Title $app) -eq '*sample.md - MdPad' } 5)
   $title = Get-Title $app
   Check 'dirty mark after edit' ($title -eq '*sample.md - MdPad') $title
-  Check 'preview follows edit' ($live -ne $null) ''
   Shot $app (Join-Path $shots '02-edited.png')
 
   # 4. Ctrl+S writes the file and keeps its CRLF line endings.
@@ -124,19 +122,10 @@ try {
   [void][Ui]::Close($app.Win)
   Check 'clean close needs no prompt' ($app.Proc.WaitForExit(5000)) ''
 
-  # 9. Relative image and code block. Whether the image really loaded is visible in the screenshot.
-  $app = Start-App $Exe @("`"$(Join-Path $docs 'media.md')`"")
-  Check 'image element present' ((Wait-Until { Find-ByName $app.Win 'relative image' } 15) -ne $null) ''
-  Start-Sleep -Milliseconds 800
-  Shot $app (Join-Path $shots '04-media.png')
-  [void][Ui]::Close($app.Win)
-  Check 'media close' ($app.Proc.WaitForExit(5000)) ''
-
-  # 10. Ctrl+plus, Ctrl+minus and Ctrl+0 change the text size in both panes without touching the document.
+  # 9. Ctrl+plus, Ctrl+minus and Ctrl+0 change the text size in the editor without touching the document.
   $app = Start-App $Exe @("`"$sample`"")
-  [void](Wait-Until { Find-ByName $app.Win 'PREVIEW-OK' } 15)
+  [void](Wait-EditorText $app '# MdPad')
   $base = Get-EditorFontSize $app
-  $baseHeight = Get-PreviewTextHeight $app
   Send-Keys $app @(0x11, 0xBB)        # Ctrl+=, the plus key without Shift
   $s1 = Get-EditorFontSize $app
   Check 'Ctrl+= grows text' ($s1 -gt $base) "$base -> $s1"
@@ -146,8 +135,6 @@ try {
   Send-Keys $app @(0x11, 0x6B)        # Ctrl+numpad plus
   $s3 = Get-EditorFontSize $app
   Check 'Ctrl+numpad plus grows text' ($s3 -gt $s2) "$s2 -> $s3"
-  $grown = Wait-Until { (Get-PreviewTextHeight $app) -gt $baseHeight } 5
-  Check 'preview text grows too' ($grown -ne $null) "$baseHeight -> $(Get-PreviewTextHeight $app)"
   Shot $app (Join-Path $shots '05-larger-text.png')
   Send-Keys $app @(0x11, 0xBD)        # Ctrl+-
   $s4 = Get-EditorFontSize $app
@@ -162,21 +149,17 @@ try {
   Check 'Ctrl+numpad 0 resets text' ((Get-EditorFontSize $app) -eq $base) "$(Get-EditorFontSize $app)"
   Check 'size change keeps document clean' ((Get-Title $app) -eq 'sample.md - MdPad') (Get-Title $app)
 
-  # 11. The shortcuts also work right after clicking in the preview, and the View menu runs the same commands.
-  Click-Preview $app
-  Check 'focus moved to preview' ($AE::FocusedElement.Current.AutomationId -ne 'EditorText') $AE::FocusedElement.Current.ControlType.ProgrammaticName
-  Send-KeysToFocus $app @(0x11, 0xBB)
-  $s6 = Get-EditorFontSize $app
-  Check 'Ctrl+= works from preview' ($s6 -gt $base) "$base -> $s6"
+  # 10. The View menu runs the same commands.
   Invoke-MenuItem $app 2 0
   $s7 = Get-EditorFontSize $app
-  Check 'menu grows text' ($s7 -gt $s6) "$s6 -> $s7"
+  Check 'menu grows text' ($s7 -gt $base) "$base -> $s7"
   Invoke-MenuItem $app 2 1
   Check 'menu shrinks text' ((Get-EditorFontSize $app) -lt $s7) "$s7 -> $(Get-EditorFontSize $app)"
+  Invoke-MenuItem $app 2 0
   Invoke-MenuItem $app 2 2
   Check 'menu resets text' ((Get-EditorFontSize $app) -eq $base) "$(Get-EditorFontSize $app)"
 
-  # 12. The limits hold however long a key is held.
+  # 11. The limits hold however long a key is held.
   Send-KeysRepeatedly $app @(0x11, 0xBD) 60
   $min = Get-EditorFontSize $app
   Check 'minimum size holds' ([math]::Abs($min - $base * 8 / 15) -lt 0.01) "$min"
@@ -184,24 +167,22 @@ try {
   $max = Get-EditorFontSize $app
   Check 'maximum size holds' ([math]::Abs($max - $base * 48 / 15) -lt 0.01) "$max"
 
-  # 13. The size survives a restart, in both panes.
+  # 12. The size survives a restart.
   Send-Keys $app @(0x11, 0x30)
   Send-Keys $app @(0x11, 0xBB)
   Send-Keys $app @(0x11, 0xBB)
   $kept = Get-EditorFontSize $app
   Start-Sleep -Milliseconds 500
-  $keptHeight = Get-PreviewTextHeight $app
   [void][Ui]::Close($app.Win)
   Check 'closes without prompt after size change' ($app.Proc.WaitForExit(5000)) ''
   $app = Start-App $Exe @("`"$sample`"")
-  [void](Wait-Until { Find-ByName $app.Win 'PREVIEW-OK' } 15)
+  [void](Wait-EditorText $app '# MdPad')
   Check 'editor size kept after restart' ((Get-EditorFontSize $app) -eq $kept) "$kept -> $(Get-EditorFontSize $app)"
-  Check 'preview size kept after restart' ([math]::Abs((Get-PreviewTextHeight $app) - $keptHeight) -lt 1) "$keptHeight -> $(Get-PreviewTextHeight $app)"
   [void][Ui]::Close($app.Win)
   Check 'restart close' ($app.Proc.WaitForExit(5000)) ''
   Check 'user font size untouched' ((Get-UserFontSize) -eq $userFontSize) ''
 
-  # 14. The shortcuts work in Hangul input mode, even in the middle of composing a syllable.
+  # 13. The shortcuts work in Hangul input mode, even in the middle of composing a syllable.
   # A composing letter is drawn in place and reaches the document only when it finishes.
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
@@ -244,18 +225,13 @@ try {
     Check 'a letter composed mid-line lands in place' ((Get-Text $app) -ceq ('ab' + $giyeok + ' cdef')) "'$(Get-Text $app)'"
 
     # Nothing that takes the focus away may lose the composing letter.
-    Set-Text $app 'PREVIEW-OK'
-    [void](Wait-Until { Find-ByName $app.Win 'PREVIEW-OK' } 5)
-    Send-Keys $app @(0x11, 0x23)
-    Send-KeysToFocus $app @(0x52)
-    Click-Preview $app
-    Check 'clicking the preview keeps the composing letter' ((Get-Text $app) -ceq ('PREVIEW-OK' + $giyeok)) "'$(Get-Text $app)'"
+    Set-Text $app 'focus test'
     Send-Keys $app @(0x11, 0x23)
     Send-KeysToFocus $app @(0x52)
     $other = Start-App $Exe @()
     [void][Ui]::SetForegroundWindow($other.Hwnd)
     Start-Sleep -Seconds 1
-    Check 'another window keeps the composing letter' ((Get-Text $app) -ceq ('PREVIEW-OK' + $giyeok + $giyeok)) "'$(Get-Text $app)'"
+    Check 'another window keeps the composing letter' ((Get-Text $app) -ceq ('focus test' + $giyeok)) "'$(Get-Text $app)'"
     [void][Ui]::Close($other.Win)
     Check 'second window closed' ($other.Proc.WaitForExit(5000)) ''
     Set-Text $app 'abcdef'
@@ -285,12 +261,9 @@ try {
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'Hangul test window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 15. Ctrl+B and Ctrl+I wrap a selection, stack and unwrap, and keep the selection on the words.
+  # 14. Ctrl+B and Ctrl+I wrap a selection, stack and unwrap, and keep the selection on the words.
   $app = Start-App $Exe @("`"$sample`"")
-  [void](Wait-Until { Find-ByName $app.Win 'PREVIEW-OK' } 15)
-  Click-Preview $app
-  Send-KeysToFocus $app @(0x11, 0x42)
-  Check 'Ctrl+B from preview returns to editor' ($AE::FocusedElement.Current.AutomationId -eq 'EditorText') (Get-Title $app)
+  [void](Wait-EditorText $app '# MdPad')
   Set-Text $app 'one two three'
   Select-Text $app 'two'
   Send-Keys $app @(0x11, 0x42)
@@ -347,11 +320,8 @@ try {
   Invoke-MenuItem $app 1 1
   Check 'menu italic' ((Get-Text $app) -ceq 'one ***two*** three') (Get-Text $app)
 
-  # The preview shows them, also when a Korean particle follows closing punctuation.
+  # The editor draws them in bold and italic, also when a Korean particle follows closing punctuation; the screenshot shows it.
   Set-Text $app ('plain **bold** *italic* ***both***' + "`n`n" + '**"quoted"**' + [string][char]0xC744)
-  Check 'bold before a Korean particle renders' ((Wait-Until { Find-ByName $app.Win '"quoted"' } 5) -ne $null) ''
-  Check 'bold renders' ((Find-ByName $app.Win 'bold') -ne $null) ''
-  Check 'italic renders' ((Find-ByName $app.Win 'italic') -ne $null) ''
   Start-Sleep -Milliseconds 300
   Shot $app (Join-Path $shots '06-emphasis.png')
   [void][Ui]::Close($app.Win)
@@ -359,7 +329,7 @@ try {
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'emphasis test window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 16. Org-mode keys add headings and list items and change their level, with real key presses.
+  # 15. Org-mode keys add headings and list items and change their level, with real key presses.
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
   Set-Text $app "# Title`nbody"
@@ -432,7 +402,7 @@ try {
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'outline test window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 17. Vim mode stays off until the View menu turns it on; then letters are commands.
+  # 16. Vim mode stays off until the View menu turns it on; then letters are commands.
   $vimDoc = Join-Path $docs 'vim.md'
   [IO.File]::WriteAllText($vimDoc, "one two three`nsecond line`nthird`n")
   $app = Start-App $Exe @("`"$vimDoc`"")
@@ -535,7 +505,7 @@ try {
   Send-KeysToFocus $app @(0x0D)
   Check ':q! closes a changed document without asking' ($app.Proc.WaitForExit(5000)) ''
 
-  # 18. Vim mode is remembered. In Hangul input mode the keys are still commands, and insert mode keeps Hangul.
+  # 17. Vim mode is remembered. In Hangul input mode the keys are still commands, and insert mode keeps Hangul.
   $app = Start-App $Exe @("`"$vimDoc`"")
   Start-Sleep -Seconds 2
   Check 'vim mode is remembered' ((Get-VimStatus $app) -ceq 'NORMAL') (Get-VimStatus $app)
@@ -621,7 +591,7 @@ try {
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'vim test window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 19. Doom Emacs keys, with real key presses: moving sections, adding above and below, checkboxes.
+  # 18. Doom Emacs keys, with real key presses: moving sections, adding above and below, checkboxes.
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
   Set-Text $app "# A`na`n`n# B`nb"
@@ -707,12 +677,12 @@ try {
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'doom keys test window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 20. Surround, folding and narrowing in vim mode, with real key presses. The saved file always holds the whole document.
+  # 19. Surround, folding and narrowing in vim mode, with real key presses. The saved file always holds the whole document.
   $foldDoc = Join-Path $docs 'fold.md'
   $whole = "# A`nalpha`n`n## B`nbeta`n`n# C`ngamma`n"
   [IO.File]::WriteAllText($foldDoc, $whole)
   $app = Start-App $Exe @("`"$foldDoc`"")
-  [void](Wait-Until { Find-ByName $app.Win 'gamma' } 15)
+  [void](Wait-EditorText $app 'gamma')
   Check 'vim mode is on for the fold tests' ((Get-VimStatus $app) -ceq 'NORMAL') (Get-VimStatus $app)
 
   Set-Text $app 'a word b'
@@ -748,7 +718,6 @@ try {
   Type-Keys $app ':w'
   Send-KeysToFocus $app @(0x0D)
   Check 'saving while folded writes the whole document' ([IO.File]::ReadAllText($foldDoc) -ceq $whole) ''
-  Check 'folding does not touch the preview' ((Find-ByName $app.Win 'alpha') -ne $null) ''
   Type-Keys $app 'jx'
   Check 'j skips the folded lines' ((Get-NText $app) -ceq "# A`nalpha`n`n## B`nbeta`n`n C`ngamma`n") (Get-NText $app)
   Type-Keys $app 'u'
@@ -790,15 +759,13 @@ try {
   Check 'fold test window closed' ($app.Proc.WaitForExit(5000)) ''
 
   $app = Start-App $Exe @("`"$foldDoc`"")
-  [void](Wait-Until { Find-ByName $app.Win 'gamma' } 15)
+  [void](Wait-EditorText $app 'gamma')
   Send-Keys $app @(0x1B)
   Type-Keys $app '/beta'
   Send-KeysToFocus $app @(0x0D)
   Type-Keys $app ' sn'
   $plainTitle = Get-Title $app
   Check 'the title shows the narrowed view' ($plainTitle -like '*`[*`]*') $plainTitle
-  $gone = Wait-Until { (Find-ByName $app.Win 'gamma') -eq $null } 5
-  Check 'the preview shows only the section' ($gone -and (Find-ByName $app.Win 'beta') -ne $null) ''
   Check 'the document stays whole while narrowed' ((Get-NText $app) -ceq $whole) (Get-NText $app)
   Start-Sleep -Milliseconds 300
   Shot $app (Join-Path $shots '17-narrowed.png')
@@ -822,14 +789,13 @@ try {
   Send-KeysToFocus $app @(0x1B)
   Type-Keys $app ' sN'
   Check 'Space s N shows the whole document again' ((Get-Title $app) -notlike '*`[*') (Get-Title $app)
-  Check 'the preview shows the whole document again' ((Wait-Until { Find-ByName $app.Win 'gamma' } 5) -ne $null) ''
   [void][Ui]::Close($app.Win)
   Check 'narrow test window closes without a prompt' ($app.Proc.WaitForExit(5000)) ''
 
-  # 21. Folding and narrowing without vim mode, and the keys the new editor must not change.
+  # 20. Folding and narrowing without vim mode, and the keys the new editor must not change.
   [IO.File]::WriteAllText($foldDoc, $whole)
   $app = Start-App $Exe @("`"$foldDoc`"")
-  [void](Wait-Until { Find-ByName $app.Win 'gamma' } 15)
+  [void](Wait-EditorText $app 'gamma')
   Invoke-MenuItem $app 2 3
   Send-Keys $app @(0x11, 0x24)
   Send-KeysToFocus $app @(0x09)
@@ -853,15 +819,15 @@ try {
   Type-Keys $app 'W'
   Check 'Shift+Tab leaves the top headings' ((Get-NText $app) -ceq "# A`nalpha`n`n## B`nbeta`n`nW# C`ngamma`n") (Get-NText $app)
   Send-KeysToFocus $app @(0x11, 0x5A)
-  Invoke-MenuItem $app 2 5
-  Invoke-MenuItem $app 2 5
+  Invoke-MenuItem $app 2 9
+  Invoke-MenuItem $app 2 9
   Send-Keys $app @(0x11, 0x24)
   Send-KeysToFocus $app @(0x28)
   Send-KeysToFocus $app @(0x24)
   Type-Keys $app 'V'
   Check 'the View menu cycles back to all open' ((Get-NText $app) -ceq "# A`nValpha`n`n## B`nbeta`n`n# C`ngamma`n") (Get-NText $app)
   Send-KeysToFocus $app @(0x11, 0x5A)
-  Invoke-MenuItem $app 2 4
+  Invoke-MenuItem $app 2 8
   Send-Keys $app @(0x28)
   Send-KeysToFocus $app @(0x24)
   Type-Keys $app 'U'
@@ -877,7 +843,7 @@ try {
   Type-Keys $app 'T'
   Check 'Ctrl+End stays in the section' ((Get-NText $app) -ceq "# A`nalpha`n`n## B`nbetaT`n`n# C`ngamma`n") (Get-NText $app)
   Send-KeysToFocus $app @(0x11, 0x5A)
-  Invoke-MenuItem $app 2 6
+  Invoke-MenuItem $app 2 10
   Check 'the View menu widens' ((Get-Title $app) -notlike '*`[*') (Get-Title $app)
   Check 'nothing is left over after folding and narrowing' ((Get-NText $app) -ceq $whole) (Get-NText $app)
 
@@ -931,7 +897,7 @@ try {
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'non-vim fold test window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 22. The file sidebar: moving around, opening, and managing files with real key presses.
+  # 21. The file sidebar: moving around, opening, and managing files with real key presses.
   $treeDir = Join-Path $docs 'tree'
   New-Item -ItemType Directory -Force (Join-Path $treeDir 'sub'), (Join-Path $treeDir '.git') | Out-Null
   $docA = Join-Path $treeDir 'a.md'
@@ -941,7 +907,7 @@ try {
   [IO.File]::WriteAllText((Join-Path $treeDir 'sub\c.md'), "# thirddoc`n")
   [IO.File]::WriteAllBytes((Join-Path $treeDir 'legacy.md'), [byte[]](0xC7, 0xD1, 0xB1, 0xDB))
   $app = Start-App $Exe @("`"$docA`"")
-  [void](Wait-Until { Find-ByName $app.Win 'firstdoc' } 15)
+  [void](Wait-EditorText $app 'firstdoc')
   Invoke-MenuItem $app 2 3
   Check 'vim mode is on for the sidebar tests' ((Get-VimStatus $app) -ceq 'NORMAL') (Get-VimStatus $app)
   Send-Keys $app @(0x1B)
@@ -1135,7 +1101,7 @@ try {
   # Without vim mode the sidebar opens from the menu and the shortcut, and the arrows work.
   Send-KeysToFocus $app @(0x1B)
   Invoke-MenuItem $app 2 3
-  Invoke-MenuItem $app 2 7
+  Invoke-MenuItem $app 2 11
   Check 'the View menu closes the sidebar' ((Find-ById $app.Win 'SidebarList') -eq $null) ''
   Send-Keys $app @(0x11, 0x10, 0x45)
   Check 'Ctrl+Shift+E opens the sidebar' ((Find-ById $app.Win 'SidebarList') -ne $null) ''
@@ -1172,7 +1138,7 @@ try {
   [void][Ui]::Close($app.Win)
   Check 'refused file window closed' ($app.Proc.WaitForExit(5000)) ''
 
-  # 23. Automatic recovery: unsaved text survives the window being killed, and the original file stays untouched until saving.
+  # 22. Automatic recovery: unsaved text survives the window being killed, and the original file stays untouched until saving.
   $recoveryDir = Join-Path $env:MDPAD_DATA_DIR 'recovery'
   function Count-RecoveryFiles($filter) { if (Test-Path $recoveryDir) { @(Get-ChildItem $recoveryDir -Filter $filter).Count } else { 0 } }
   function Get-RecoveryCount { Count-RecoveryFiles '*.md' }
@@ -1193,7 +1159,7 @@ try {
   [IO.File]::WriteAllText($recDoc, "saved text`n")
 
   $app = Start-App $Exe @("`"$recDoc`"")
-  [void](Wait-Until { Find-ByName $app.Win 'saved text' } 15)
+  [void](Wait-EditorText $app 'saved text')
   Start-Sleep -Seconds 3
   Check 'a clean document has no copy' ((Get-RecoveryCount) -eq 0) "$(Get-RecoveryCount)"
   Set-Text $app "saved text`nunsaved line`n"
@@ -1268,7 +1234,7 @@ try {
   # Opening the same file after a crash recovers in place.
   $recSaved = [IO.File]::ReadAllText($recDoc)
   $app = Start-App $Exe @("`"$recDoc`"")
-  [void](Wait-Until { Find-ByName $app.Win 'saved text' } 15)
+  [void](Wait-EditorText $app 'saved text')
   Set-Text $app "same file again`n"
   [void](Wait-RecoveryCount 1)
   Kill-App $app
@@ -1296,7 +1262,7 @@ try {
 
   # A copy with nothing new is removed without asking.
   $app = Start-App $Exe @("`"$recDoc`"")
-  [void](Wait-Until { Find-ByName $app.Win 'changed elsewhere' } 15)
+  [void](Wait-EditorText $app 'changed elsewhere')
   Set-Text $app "not saved yet`n"
   [void](Wait-RecoveryCount 1)
   Kill-App $app

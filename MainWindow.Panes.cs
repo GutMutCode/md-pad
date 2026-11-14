@@ -7,7 +7,7 @@ using ICSharpCode.AvalonEdit;
 namespace MdPad;
 
 // 편집 칸(Vim의 창): 한 창 안에서 편집기를 좌우나 위아래로 나눈다(Ctrl+W v, Ctrl+W s, :vs, :sp).
-// 칸마다 다른 문서를, 또는 같은 문서를 띄운다. 편집 명령과 찾기, 미리보기는 지금 칸(_focused)을 따른다.
+// 칸마다 다른 문서를, 또는 같은 문서를 띄운다. 편집 명령과 찾기는 지금 칸(_focused)을 따른다.
 public partial class MainWindow
 {
     readonly List<EditorPane> _editorPanes = [];
@@ -51,14 +51,7 @@ public partial class MainWindow
         {
             if (pane != _focused) return;
             UpdateTitle();
-            ScheduleRender();
             QueueVimCursorUpdate();
-        };
-
-        // zt처럼 커서는 그대로 두고 화면만 굴린 명령도 미리보기가 따라간다.
-        pane.Buffer.LineScrolled += () =>
-        {
-            if (pane == _focused) PostCaret();
         };
         editor.TextArea.Caret.PositionChanged += (_, _) =>
         {
@@ -84,7 +77,7 @@ public partial class MainWindow
         return pane;
     }
 
-    // pane을 지금 칸으로 삼는다. Vim, 미리보기, 탭, 사이드바가 그 칸의 문서를 따라간다.
+    // pane을 지금 칸으로 삼는다. Vim, 탭, 창 제목, 사이드바가 그 칸의 문서를 따라간다.
     void UsePane(EditorPane pane)
     {
         if (pane == _focused || !_editorPanes.Contains(pane)) return;

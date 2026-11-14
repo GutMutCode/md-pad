@@ -168,14 +168,6 @@ sealed class EditorBuffer
 
     public int CaretIndex => Math.Clamp(_area.Caret.Offset - Base, 0, Text.Length);
 
-    // 글자가 이 글의 몇 번째 줄 어디쯤인지. 줄은 0부터 센다. 줄 끝도 그 줄 안이다. 1에 닿으면 다음 줄의 시작과 같아져 미리보기가 다음 블록으로 넘어간다.
-    public double LinePosition(int index)
-    {
-        var line = _document.GetLineByOffset(index + Base);
-        var along = (double)(index + Base - line.Offset) / (line.Length + 1);
-        return line.LineNumber - _document.GetLineByOffset(Base).LineNumber + along;
-    }
-
     public string SelectedText
     {
         get => _editor.SelectedText;
@@ -362,9 +354,6 @@ sealed class EditorBuffer
 
     public int ViewLines() => Math.Max(2, (int)(_editor.ViewportHeight / _area.TextView.DefaultLineHeight));
 
-    // 명령으로 화면을 굴렸다. 미리보기는 커서가 움직일 때만 따라가므로 이때 따로 알린다.
-    public event Action? LineScrolled;
-
     // 글자가 있는 줄을 화면의 맨 위(0)·가운데(0.5)·맨 아래(1)로 굴린다(Vim의 zt zz zb). 줄바꿈된 줄은 그 줄 전체를 맞춘다.
     // 화면에 그리면 위쪽 줄의 높이가 바뀔 수 있으므로 그린 뒤에 한 번 더 맞춘다.
     public void ScrollLineTo(int index, double place)
@@ -375,7 +364,6 @@ sealed class EditorBuffer
         _editor.Dispatcher.BeginInvoke(() =>
         {
             if (index <= Text.Length) AlignLine(index, place);
-            LineScrolled?.Invoke();
         }, DispatcherPriority.Loaded);
     }
 

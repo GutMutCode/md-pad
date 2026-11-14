@@ -4,7 +4,6 @@ using System.Windows;
 namespace MdPad;
 
 // 끝낼 때의 문서, 커서, 사이드바, 집중 모드, 창의 자리를 저장했다가 다음에 켤 때 다시 연다.
-// 미리보기 설정과 따로 띄운 미리보기 창은 각자 따로 기억한다.
 public partial class MainWindow
 {
     static readonly string SessionFile = Path.Combine(DataFolder, "session.json");

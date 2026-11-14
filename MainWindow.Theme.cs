@@ -79,30 +79,7 @@ public partial class MainWindow
         foreach (var pane in _editorPanes) pane.ApplyTheme(theme);
 
         SetTitleBar(this, theme);
-        if (_previewWindow is not null) SetTitleBar(_previewWindow, theme);
-        foreach (var pane in Panes) pane.AppliedTheme = null;
-        RenderPreview();
         foreach (var item in ThemeMenu.Items.OfType<MenuItem>()) item.IsChecked = item.Tag as string == _themeId;
-    }
-
-    // 미리보기는 글자와 배경, 테두리, 코드 배경, 링크만 테마를 따른다. 제목은 글자색이다. macOS 앱과 같다.
-    static object PreviewColors(Theme theme) => new Dictionary<string, string>
-    {
-        ["bg"] = theme.Palette["background"],
-        ["fg"] = theme.Palette["foreground"],
-        ["muted"] = theme.Palette["quote"],
-        ["border"] = theme.Palette["border"],
-        ["code-bg"] = theme.Palette["codeBackground"],
-        ["link"] = theme.Palette["link"],
-        ["scheme"] = theme.IsDark ? "dark" : "light",
-    };
-
-    // 미리보기마다 한 번만 보낸다. 테마를 바꾸면 ApplyTheme이 다시 보내게 한다.
-    void PostPreviewTheme(PreviewPane pane)
-    {
-        if (_theme is not { } theme || pane.AppliedTheme == theme.Id) return;
-        pane.Core!.PostWebMessageAsJson(JsonSerializer.Serialize(new { theme = PreviewColors(theme) }));
-        pane.AppliedTheme = theme.Id;
     }
 
     void SetTheme(string id)

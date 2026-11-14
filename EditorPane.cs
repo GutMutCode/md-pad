@@ -8,7 +8,7 @@ using ICSharpCode.AvalonEdit;
 namespace MdPad;
 
 // 편집 칸 하나(Vim의 창). 편집기와, 편집기마다 따로 두는 것들을 함께 가진다: 구역만 보기와 접기(EditorBuffer),
-// 색 칠하기, 꾸밈 기호 숨기기, 줄 번호, 한글 조합, Vim의 네모 커서. 문서 목록, 사이드바, 미리보기, 설정은 창 하나가 함께 쓴다.
+// 색 칠하기, 꾸밈 기호 숨기기, 줄 번호, 한글 조합, Vim의 네모 커서. 문서 목록, 사이드바, 설정은 창 하나가 함께 쓴다.
 // 여러 칸이 한 문서를 함께 띄울 수 있다. AvalonEdit은 TextDocument 하나를 여러 편집기에 보여 준다.
 sealed class EditorPane
 {

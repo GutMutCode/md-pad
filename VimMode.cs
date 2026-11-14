@@ -79,14 +79,10 @@ enum HostCommand
     ToggleZenFullscreen,
     SaveAs,
     KeySearch,
-    TogglePreview,
-    TogglePreviewFollow,
-    TogglePreviewFollowPlace,
     ToggleLineNumbers,
     ToggleRelativeLineNumbers,
     ToggleHeadingSize,
     ToggleHideMarkup,
-    TogglePreviewWindow,
     PickTheme,
     Quit,
 }
@@ -1178,10 +1174,6 @@ sealed partial class VimMode
             case TogglePrefix:
                 if (c == 'z') _host.Run(HostCommand.ToggleZen);
                 else if (c == 'Z') _host.Run(HostCommand.ToggleZenFullscreen);
-                else if (c == 'p') _host.Run(HostCommand.TogglePreview);
-                else if (c == 's') _host.Run(HostCommand.TogglePreviewFollow);
-                else if (c == 'S') _host.Run(HostCommand.TogglePreviewFollowPlace);
-                else if (c == 'w') _host.Run(HostCommand.TogglePreviewWindow);
                 else if (c == 'c') _host.Run(HostCommand.PickTheme);
                 else if (c == 'l') _host.Run(HostCommand.ToggleLineNumbers);
                 else if (c == 'r') _host.Run(HostCommand.ToggleRelativeLineNumbers);
@@ -1257,9 +1249,6 @@ sealed partial class VimMode
 
             // Doom Emacs에서 SPC .은 파일 찾기이고, SPC m .은 제목 찾기다.
             case '.': _host.Run(_leaderViaM ? HostCommand.Headings : HostCommand.FindFile); break;
-
-            // Doom Emacs의 마크다운 미리보기는 SPC m p다. SPC p는 Doom의 프로젝트 명령 자리라 비워 둔다.
-            case 'p' when _leaderViaM: _host.Run(HostCommand.TogglePreview); break;
             case ',': _host.Run(HostCommand.Documents); break;
             case '`': _host.Run(HostCommand.OtherDocument); break;
             case '/': _host.Run(HostCommand.SearchFolder); break;

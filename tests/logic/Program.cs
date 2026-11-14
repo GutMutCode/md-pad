@@ -273,7 +273,7 @@ static class Program
         KeyGuideMatchesTheWindow();
         KeyGuideMatchesVim();
         KeyHints();
-        PreviewLines();
+        PreviewHtmlLines();
         PreviewMatchesSpec();
         AutoPairsMatchSpec();
         SessionSavesAndRestores();
@@ -2421,7 +2421,8 @@ static class Program
         Check("the history has a limit", jumps.Entries.Count() == 100);
     }
 
-    static void PreviewLines()
+    // 앱은 미리보기를 쓰지 않지만, macOS 앱의 미리보기가 따르는 spec/preview의 기준이라 HTML을 확인한다.
+    static void PreviewHtmlLines()
     {
         const string Doc = "# Title\n\npara one\ncontinues\n\n- item a\n- item b\n  - nested c\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n> quote\n\n```\ncode\n```\n\n---\n\n<div>raw</div>\n\nlast\n";
         var html = PreviewHtml.Render(Doc);
@@ -2437,18 +2438,9 @@ static class Program
 
         var editor = MakeEditor("aa\nb|bbb\n\ncc");
         Check("the caret index", editor.CaretIndex, 4);
-        Check("the first line starts at 0", editor.LinePosition(0).ToString(), "0");
-        Check("a line starts at its number", editor.LinePosition(3).ToString(), "1");
-        Check("the middle of a line stays on that line", editor.LinePosition(5).ToString(), "1.4");
-        Check("an empty line has no middle", editor.LinePosition(8).ToString(), "2");
-        Check("the end of a line is not yet the next line", (int)editor.LinePosition(2), 0);
-        Check("the end of the text is on the last line", (int)editor.LinePosition(editor.Text.Length), 3);
-        Check("line endings of two characters count once", MakeEditor("|aa\r\nbb").LinePosition(4).ToString(), "1");
 
         editor = MakeEditor("# A\na\n\n# B\nb|\nc");
         editor.Narrow(7, editor.Text.Length);
-        Check("a narrowed text starts at line 0", editor.LinePosition(0).ToString(), "0");
-        Check("lines count from the top of the narrowed text", editor.LinePosition(4).ToString(), "1");
         Check("the caret index counts from the top of the narrowed text", editor.CaretIndex, 5);
         editor.Widen();
         Check("the caret index counts from the top again", editor.CaretIndex, 12);
@@ -3470,7 +3462,6 @@ static class Program
 
         var viaM = KeyGuide.Next("Space m");
         Check("Space m . is the headings", Label(viaM, "."), "제목으로 이동");
-        Check("Space m p is the preview", Label(viaM, "p"), "미리보기 켜고 끄기");
         Check("Space does not list p", Label(leader, "p"), "(없음)");
         Check("Space m keeps the other keys", Label(viaM, "h *"), "제목으로 바꾸기");
         Check("Space m does not list m again", Label(viaM, "m"), "(없음)");
@@ -3548,20 +3539,15 @@ static class Program
         Command(" tz", HostCommand.ToggleZen);
         Command(" uz", HostCommand.ToggleZen);
         Command(" tZ", HostCommand.ToggleZenFullscreen);
-        Command(" tp", HostCommand.TogglePreview);
-        Command(" ts", HostCommand.TogglePreviewFollow);
-        Command(" tS", HostCommand.TogglePreviewFollowPlace);
-        Command(" tw", HostCommand.TogglePreviewWindow);
         Command(" tl", HostCommand.ToggleLineNumbers);
         Command(" tr", HostCommand.ToggleRelativeLineNumbers);
         Command(" th", HostCommand.ToggleHeadingSize);
         Command(" tm", HostCommand.ToggleHideMarkup);
         Command(" qq", HostCommand.Quit);
-        Command(" mp", HostCommand.TogglePreview);
 
-        // Doom Emacs의 SPC p는 프로젝트 명령이라, m을 거치지 않으면 미리보기가 아니다.
+        // SPC p는 Doom Emacs의 프로젝트 명령 자리라 비워 둔다.
         var (_, noPreview, notToggled) = Run("|a", " p");
-        Check("SPC p is not the preview", noPreview.Message, "없는 명령입니다: SPC p");
+        Check("SPC p is left empty", noPreview.Message, "없는 명령입니다: SPC p");
         Check("SPC p runs nothing", notToggled.Commands.Count, 0);
 
         // Doom Emacs에서 SPC .과 SPC m .은 다른 명령이다. 앞선 키가 남지 않는다.

@@ -22,10 +22,13 @@
     <Content Include="assets\fonts\*.ttf;assets\fonts\OFL.txt" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- PreviewHtml.cs는 앱이 쓰지 않는다. macOS 앱의 미리보기가 따르는 spec/preview의 기준이라 로직 테스트만 컴파일한다. -->
+  <ItemGroup>
+    <Compile Remove="PreviewHtml.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
-    <PackageReference Include="Markdig" Version="1.5.1" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
   </ItemGroup>
 
 </Project>

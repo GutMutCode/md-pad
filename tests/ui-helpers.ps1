@@ -143,9 +143,12 @@ function Get-Text($app) { (Get-Editor $app).GetCurrentPattern($VP::Pattern).Curr
 function Set-Text($app, $text) { (Get-Editor $app).GetCurrentPattern($VP::Pattern).SetValue($text) }
 function Shot($app, $path) { [Ui]::Shot($app.Hwnd, $path) }
 function Get-EditorFontSize($app) { [double](Get-Editor $app).Current.ItemStatus }
-function Get-PreviewTextHeight($app) { (Find-ByName $app.Win 'PREVIEW-OK').Current.BoundingRectangle.Height }
 function Select-Text($app, $needle) { (Get-Editor $app).GetCurrentPattern($TP::Pattern).DocumentRange.FindText($needle, $false, $false).Select() }
 function Get-SelectedText($app) { (Get-Editor $app).GetCurrentPattern($TP::Pattern).GetSelection()[0].GetText(-1) }
+# Waits until the editor holds the given text, so a freshly opened file is loaded before keys go out.
+function Wait-EditorText($app, $needle, $timeoutSec = 15) {
+  Wait-Until { $e = Get-Editor $app; if ($e) { $e.GetCurrentPattern($VP::Pattern).Current.Value.Contains($needle) } } $timeoutSec
+}
 function Get-Hwnd($e) { [IntPtr]$e.Current.NativeWindowHandle }
 function Get-NText($app) { (Get-Text $app).Replace("`r`n", "`n") }
 function Get-VimStatus($app) { $s = Find-ById $app.Win 'VimStatus'; if ($s) { $s.Current.Name } }
@@ -225,17 +228,6 @@ function Enter-Hangul($app) {
   Send-KeysToFocus $app @(0x20)
   if ((Get-Text $app).Contains($giyeok)) { return $true }
   $null
-}
-
-# Clicks a blank spot on the line of the marker text, so keyboard focus moves into the preview like a real click.
-function Click-Preview($app) {
-  [void][Ui]::SetForegroundWindow($app.Hwnd)
-  Start-Sleep -Milliseconds 200
-  if ([Ui]::GetForegroundWindow() -ne $app.Hwnd) { throw 'MdPad is not the foreground window; refusing to click' }
-  $line = (Find-ByName $app.Win 'PREVIEW-OK').Current.BoundingRectangle
-  $pane = (Find-ById $app.Win 'Preview').Current.BoundingRectangle
-  [Ui]::ClickAt($app.Hwnd, [int]($pane.Right - 60), [int]($line.Top + $line.Height / 2))
-  Start-Sleep -Milliseconds 300
 }
 
 function Send-KeysRepeatedly($app, [byte[]]$vks, $count) {
