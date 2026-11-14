@@ -25,6 +25,9 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
     // 1단계, 2단계, 나머지(본문 크기)의 세 가지만 두고, 단계는 아이콘(MarkupHider)과 색으로 구분한다.
     public bool ScaleHeadings { get; set; }
 
+    // 입력 중인 줄(1부터, 없으면 0). 글을 고치는 동안에는 이 줄을 키우지 않고 본문 크기 그대로 둔다.
+    public int RawLine { get; set; }
+
     static double HeadingScale(MarkdownHighlight.Kind kind) => kind switch
     {
         MarkdownHighlight.Kind.Heading1 => 1.4,
@@ -59,7 +62,7 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
             var end = Math.Min(span.End, line.EndOffset);
             if (end <= start) continue;
 
-            var scale = ScaleHeadings ? HeadingScale(span.Kind) : 1;
+            var scale = ScaleHeadings && line.LineNumber != RawLine ? HeadingScale(span.Kind) : 1;
             ChangeLinePart(start, end, element =>
             {
                 element.TextRunProperties.SetForegroundBrush(brush);

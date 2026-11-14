@@ -971,6 +971,24 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         Dispatcher.BeginInvoke(UpdateVimCursor, DispatcherPriority.Loaded);
     }
 
+    // Vim 입력 모드에서는 커서 줄을 완전히 원래 글자로 보여 준다. 꾸밈 기호는 커서 줄이면 이미 보이고(MarkupHider),
+    // 여기서는 제목 크기까지 본문 크기로 되돌린다. 일반 모드로 돌아오면 다시 키운다.
+    void UpdateRawLine()
+    {
+        var raw = _vim is { State: VimState.Insert } ? Editor.TextArea.Caret.Line : 0;
+        if (raw == _colorizer.RawLine) return;
+
+        var previous = _colorizer.RawLine;
+        _colorizer.RawLine = raw;
+        var document = Editor.Document;
+        foreach (var number in new[] { previous, raw })
+        {
+            if (number >= 1 && number <= document.LineCount) Editor.TextArea.TextView.Redraw(document.GetLineByNumber(number));
+        }
+        // 줄 높이가 바뀌므로 Vim 커서 자리를 재기 전에 다시 놓는다.
+        Editor.TextArea.TextView.UpdateLayout();
+    }
+
     void UpdateVimCursor()
     {
         _vimCursorQueued = false;
@@ -980,6 +998,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         if (CaretIndex() != _followedCaret) PostCaret();
         _lineNumbers.CaretMoved();
+        UpdateRawLine();
 
         var text = _buffer.Text;
         var index = _vim is { State: not VimState.Insert } ? Math.Min(_vim.Cursor, text.Length) : -1;
