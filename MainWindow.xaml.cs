@@ -28,14 +28,23 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 문서와 같은 폴더의 상대 경로 이미지를 미리보기에서 이 가상 호스트로 불러온다.
     const string DocHost = "mdpad.local";
 
-    // 글 쓰는 곳의 글꼴. 글자마다 앞에서부터 그 글자가 있는 글꼴을 쓰고, 설치되지 않은 글꼴은 건너뛴다.
-    // Maple Mono에는 한글이 없으므로 영문은 Maple Mono로, 한글은 Paperlogy로 나온다.
-    // Paperlogy는 굵기마다 다른 글꼴로 잡히므로 편집기에서는 보통 굵기인 "Paperlogy 4"로 부른다.
-    public static readonly FontFamily WritingFont = new("Maple Mono NF CN, Paperlogy 4, Cascadia Mono, Consolas, Malgun Gothic");
+    // 앱과 함께 배포하는 글꼴(Maple Mono NF KR)이 있는 폴더. 설치하지 않고 여기서 바로 읽는다.
+    static readonly string FontFolder = Path.Combine(AppContext.BaseDirectory, "fonts");
+
+    // 미리보기가 FontFolder의 글꼴을 이 가상 호스트로 불러온다.
+    const string FontHost = "mdpad-fonts.local";
+
+    // 글 쓰는 곳의 글꼴. 글자마다 앞에서부터 그 글자가 있는 글꼴을 쓰고, 없는 글꼴은 건너뛴다.
+    // "./#"은 FontFolder 안의 글꼴이다. 영문, 한글, 아이콘은 Maple Mono NF KR로 나온다.
+    // 한자는 KR에 없으므로 설치된 Maple Mono NF CN이 있으면 그것으로, 없으면 맑은 고딕으로 나온다.
+    public static readonly FontFamily WritingFont = new(
+        new Uri(FontFolder + Path.DirectorySeparatorChar),
+        "./#Maple Mono NF KR, Maple Mono NF CN, Paperlogy 4, Cascadia Mono, Consolas, Malgun Gothic");
 
     // 마크다운 속 HTML이 스크립트를 실행하지 못하게 CSP로 막고, 본문은 앱이 보내는 메시지로만 바꾼다.
     // 페이지를 다시 불러오지 않으므로 입력할 때마다 미리보기 스크롤이 맨 위로 튀지 않는다.
-    // 미리보기의 글꼴은 WritingFont와 같고, 굵은 글자가 진짜 굵은 Paperlogy를 쓰도록 두 굵기를 한 이름으로 묶는다.
+    // 미리보기의 글꼴은 WritingFont와 같다. Maple Mono NF KR은 앱의 fonts 폴더에서 네 모양을 불러오고,
+    // 굵은 글자가 진짜 굵은 Paperlogy를 쓰도록 Paperlogy의 두 굵기도 한 이름으로 묶는다.
     // 커서가 있는 줄을 그린 자리를, 편집기에서 커서가 있는 높이에 맞춘다. 이미지를 늦게 불러오면 자리가 바뀌므로 다시 맞춘다.
     // 커서가 편집기 맨 위에 있어도 지금 쓰는 블록이 화면 위로 밀려나지 않게, 화면에 들어가는 블록은 그 위쪽까지 보이게 둔다.
     const string PreviewShell = """
@@ -43,18 +52,22 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         <html>
         <head>
         <meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'; script-src 'nonce-mdpad'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; font-src https://mdpad-fonts.local; style-src 'unsafe-inline'; script-src 'nonce-mdpad'">
         <base href="https://mdpad.local/">
         <style>
+          @font-face { font-family: "Maple Mono NF KR"; font-weight: 400; font-style: normal; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-Regular.ttf"); }
+          @font-face { font-family: "Maple Mono NF KR"; font-weight: 700; font-style: normal; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-Bold.ttf"); }
+          @font-face { font-family: "Maple Mono NF KR"; font-weight: 400; font-style: italic; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-Italic.ttf"); }
+          @font-face { font-family: "Maple Mono NF KR"; font-weight: 700; font-style: italic; src: url("https://mdpad-fonts.local/MapleMono-NF-KR-BoldItalic.ttf"); }
           @font-face { font-family: Paperlogy; font-weight: 400; src: local("Paperlogy 4 Regular"); }
           @font-face { font-family: Paperlogy; font-weight: 700; src: local("Paperlogy 7 Bold"); }
           :root { color-scheme: light; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --code-bg: #f6f8fa; --link: #0969da; background: var(--bg); scrollbar-color: var(--border) transparent; }
-          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF CN", Paperlogy, "Segoe UI", "Malgun Gothic", sans-serif; color: var(--fg); overflow-wrap: break-word; }
+          body { margin: 0; padding: 20px 32px; font: 16px/1.7 "Maple Mono NF KR", "Maple Mono NF CN", Paperlogy, "Segoe UI", "Malgun Gothic", sans-serif; color: var(--fg); overflow-wrap: break-word; }
           /* 편집기처럼 글 끝 아래에 거의 한 화면만큼 빈 공간을 둔다. 짧은 글이나 글 끝에서도 zt를 누른 줄이 맨 위로 올라간다. */
           body::after { content: ""; display: block; height: calc(100vh - 32px); }
           h1, h2 { padding-bottom: .3em; border-bottom: 1px solid var(--border); }
           a { color: var(--link); }
-          code, pre { font-family: "Maple Mono NF CN", Paperlogy, "Cascadia Mono", Consolas, "Malgun Gothic", monospace; background: var(--code-bg); border-radius: 6px; }
+          code, pre { font-family: "Maple Mono NF KR", "Maple Mono NF CN", Paperlogy, "Cascadia Mono", Consolas, "Malgun Gothic", monospace; background: var(--code-bg); border-radius: 6px; }
           code { padding: .2em .4em; font-size: 85%; }
           pre { padding: 16px; overflow: auto; }
           pre code { padding: 0; font-size: 100%; }
@@ -1750,6 +1763,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             if (pane == ShownPane) RenderPreview();
         };
 
+        // 글꼴은 다른 출처(mdpad.local 문서)에서 불러가므로 CORS를 허용한다. 이 호스트에는 글꼴만 있다.
+        if (Directory.Exists(FontFolder)) core.SetVirtualHostNameToFolderMapping(FontHost, FontFolder, CoreWebView2HostResourceAccessKind.Allow);
         MapDocFolder(pane);
         pane.ShellLoading = true;
         core.NavigateToString(PreviewShell);

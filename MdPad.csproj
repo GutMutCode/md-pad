@@ -17,6 +17,11 @@
     <EmbeddedResource Include="spec\themes\*.json" LogicalName="themes/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- 글꼴(Maple Mono NF KR)은 설치하지 않고 실행 파일 옆 fonts\에서 바로 읽는다(MainWindow.FontFolder). -->
+  <ItemGroup>
+    <Content Include="assets\fonts\*.ttf;assets\fonts\OFL.txt" Link="fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="Markdig" Version="1.5.1" />

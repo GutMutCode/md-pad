@@ -23,7 +23,7 @@
 - 파일의 줄바꿈 방식(LF/CRLF)을 유지해서 저장
 - 글자 크기 조절: 편집기와 미리보기를 함께 바꾸고, 다음 실행에도 크기를 기억
 - 줄 번호: 편집기 왼쪽에 줄 번호를 보여 줌. 상대 줄 번호를 켜면 커서 줄에서 몇 줄 떨어졌는지 보여 주고, 접힌 줄은 세지 않아 `5j`가 `5`라고 적힌 줄로 감. 둘 다 켜면 커서 줄만 진짜 번호. 보기 메뉴, `Space t l`·`Space t r`, `:set nu`·`:set rnu`로 따로 켜고 끄며, 다음 실행에도 기억. 구역만 보기 중에는 구역의 첫 줄이 1
-- 글꼴: 영문은 Maple Mono, 한글은 Paperlogy. 설치되어 있지 않으면 기본 글꼴로 나옴
+- 글꼴: 영문, 한글, 아이콘 모두 Maple Mono NF KR. 앱에 들어 있어 따로 설치하지 않아도 됨
 - 굵게·기울임: 선택한 글자를 별표로 감싸고, 다시 누르면 벗김. 선택 없이 누르면 커서 자리에서 시작하고, 쓴 뒤 다시 누르면 끝남
 - 짝 글자: `(` `[` `{` `"` `'` `` ` `` `*` `_`를 치면 닫는 글자를 붙이고, 닫는 글자를 다시 치면 건너뛰고, 빈 짝은 Backspace로 함께 지움. 단어에 붙어 있으면 닫지 않으므로 `it's`는 그대로 쳐짐. 백틱 세 개는 코드 블록으로, `<!--`는 `-->`로 닫음. 글을 고르고 치면 그 짝으로 감쌈. Doom Emacs(smartparens)와 같고, 닫는 `*`를 건너뛰는 것만 다름: Doom은 `*기울임*`이나 `**굵게**`를 끝까지 치면 별이 남음
 - 구조 편집(org-mode 방식): 단축키로 제목과 목록 항목을 추가하고 단계를 바꿈
@@ -272,11 +272,11 @@ pwsh -File install.ps1
 
 ## 글꼴
 
-편집기, 미리보기, 파일 사이드바의 글자는 영문이 Maple Mono(`Maple Mono NF CN`), 한글이 Paperlogy입니다. 글자마다 앞에서부터 그 글자가 있는 글꼴을 쓰는데, Maple Mono에는 한글이 없어서 한글은 Paperlogy로 넘어갑니다. 메뉴와 탭 같은 화면의 글자는 Segoe UI입니다.
+편집기, 미리보기, 파일 사이드바의 글자는 Maple Mono NF KR입니다. 영문, 한글, Nerd Font 아이콘이 한 글꼴에 들어 있고, 앱과 함께 배포하므로 따로 설치하지 않아도 됩니다. 메뉴와 탭 같은 화면의 글자는 Segoe UI입니다.
 
-- 두 글꼴은 앱에 들어 있지 않으므로 Windows에 설치합니다. 글꼴 파일을 모두 선택한 뒤 우클릭 → 설치. 설치한 뒤 MdPad를 새로 열면 적용됩니다.
-- 설치되지 않은 글꼴은 건너뜁니다. 영문은 Cascadia Mono(미리보기 본문은 Segoe UI), 한글은 맑은 고딕으로 나옵니다.
-- 한자는 Maple Mono의 글자로 나옵니다. 미리보기에서는 Maple Mono의 합자 때문에 `->`, `!=`가 `→`, `≠`처럼 보이지만 파일의 글자는 그대로입니다.
+- 글꼴 파일은 `assets/fonts/`에 있고(v8.0-beta.3, 보통·굵게·기울임·굵은 기울임 네 개), 빌드하면 실행 파일 옆 `fonts\`로 복사됩니다. 편집기는 그 폴더에서 바로 읽고, 미리보기는 `mdpad-fonts.local` 가상 호스트로 불러옵니다. 라이선스는 SIL Open Font License 1.1입니다(`assets/fonts/OFL.txt`).
+- 글자마다 앞에서부터 그 글자가 있는 글꼴을 씁니다. Maple Mono NF KR에는 한자가 없어서, 한자는 설치된 Maple Mono NF CN이 있으면 그것으로, 없으면 맑은 고딕으로 나옵니다.
+- 미리보기에서는 Maple Mono의 합자 때문에 `->`, `!=`가 `→`, `≠`처럼 보이지만 파일의 글자는 그대로입니다.
 - 다른 글꼴로 바꾸려면 `MainWindow.xaml.cs`의 `WritingFont`와 그 아래 미리보기 CSS를 고칩니다. Paperlogy처럼 굵기마다 파일이 따로인 글꼴은 Windows가 `Paperlogy 4`처럼 굵기까지 붙여 부를 수 있으니, 이름을 확인해서 씁니다.
 
 ## 쓰면서 고치기
@@ -324,6 +324,6 @@ pwsh -File install.ps1
 - `tests\` — 로직 테스트(`logic\`), UI 테스트(`ui-smoke.ps1`, `ui-features.ps1`), 설치 검증
 - `mac/` — macOS 앱(Swift). [mac/README.md](mac/README.md)
 - `spec/` — 두 앱이 함께 따르는 동작 사례
-- `assets/` — 두 앱의 아이콘. 원본은 `icon.svg`이고, 고친 뒤 macOS에서 `assets/make-icons.sh`를 돌리면 `MdPad.ico`(Windows)와 `mac/MdPad.icns`(macOS)를 다시 만듭니다.
+- `assets/` — 두 앱의 아이콘과 글꼴. 글꼴은 `assets/fonts/`(Maple Mono NF KR, 출처와 버전은 그 안의 `README.md`). 아이콘 원본은 `icon.svg`이고, 고친 뒤 macOS에서 `assets/make-icons.sh`를 돌리면 `MdPad.ico`(Windows)와 `mac/MdPad.icns`(macOS)를 다시 만듭니다.
 
 미리보기는 마크다운 속 HTML이 스크립트를 실행하지 못하게 막습니다. 링크를 누르면 웹 주소는 기본 브라우저로, 파일은 이 창의 문서로 엽니다.
