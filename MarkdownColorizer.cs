@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -50,9 +51,19 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
         return all;
     }
 
+    // 합자(->, => 등)가 되는 기호 묶음. 두 글자 이상 이어진 ASCII 기호다.
+    static readonly System.Text.RegularExpressions.Regex Symbols = new(@"[!#-&*+\-./:-@\\^|~]{2,}");
+    static readonly System.Globalization.CultureInfo Latin = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
     // 칠하는 차례대로 칠하므로 겹치면 뒤의 것이 이긴다.
     protected override void ColorizeLine(DocumentLine line)
     {
+        // WPF는 기호를 옆 글자의 문자 체계로 보고 모양을 잡아서, 한글 옆의 ->는 한글로 다뤄져 합자가 되지 않는다.
+        // 앱에 넣은 Maple Mono NF KR은 한글 체계에 합자를 걸어 두지 않았다. 기호 묶음을 따로 떼어 영문으로 잡게 한다.
+        var text = CurrentContext.Document.GetText(line);
+        foreach (System.Text.RegularExpressions.Match match in Symbols.Matches(text))
+            ChangeLinePart(line.Offset + match.Index, line.Offset + match.Index + match.Length, element => element.TextRunProperties.SetCultureInfo(Latin));
+
         if (!_byLine.TryGetValue(line.Offset, out var spans)) return;
 
         foreach (var span in spans)
@@ -65,8 +76,17 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
             var scale = ScaleHeadings && line.LineNumber != RawLine ? HeadingScale(span.Kind) : 1;
             ChangeLinePart(start, end, element =>
             {
-                element.TextRunProperties.SetForegroundBrush(brush);
-                if (scale != 1) element.TextRunProperties.SetFontRenderingEmSize(element.TextRunProperties.FontRenderingEmSize * scale);
+                var properties = element.TextRunProperties;
+                properties.SetForegroundBrush(brush);
+                if (scale != 1) properties.SetFontRenderingEmSize(properties.FontRenderingEmSize * scale);
+
+                // Doom의 markdown-bold-face, markdown-italic-face처럼 굵게는 굵게, 기울임은 기울여 그린다.
+                // 지금 글꼴 모양에 더하므로 굵게 안의 기울임은 굵은 기울임이 된다. 앱에 넣은 글꼴에 네 모양이 다 있다.
+                var typeface = properties.Typeface;
+                if (span.Kind == MarkdownHighlight.Kind.Strong)
+                    properties.SetTypeface(new Typeface(typeface.FontFamily, typeface.Style, FontWeights.Bold, typeface.Stretch));
+                else if (span.Kind == MarkdownHighlight.Kind.Emphasis)
+                    properties.SetTypeface(new Typeface(typeface.FontFamily, FontStyles.Italic, typeface.Weight, typeface.Stretch));
             });
         }
     }
