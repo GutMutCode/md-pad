@@ -182,7 +182,7 @@ static class KeyGuide
         new("문서에서 찾기", "Ctrl+F", Words: "검색 찾기 막대 search find", Command: OutlineCommands.Find),
         new("찾아 바꾸기", "Ctrl+H", "Space s R", "치환 replace", OutlineCommands.FindReplace),
         new("제목으로 이동", "Ctrl+Shift+O", "Space m .|Space s i", "헤딩 목차 개요 heading outline", OutlineCommands.Headings),
-        new("폴더에서 찾기", "Ctrl+Shift+F", "Space /|Space s p", "전체 검색 프로젝트 grep search", OutlineCommands.SearchFolder),
+        new("폴더에서 찾기", "Ctrl+Shift+F", "Space /|Space s p", "전체 검색 작업 폴더 프로젝트 grep search", OutlineCommands.SearchFolder),
         new("줄 찾기", Vim: "Space s s|Space s b", Words: "검색 line search"),
         new("아래로 찾기", Vim: "/", Words: "검색 search"),
         new("위로 찾기", Vim: "?", Words: "검색 search"),

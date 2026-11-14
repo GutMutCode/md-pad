@@ -144,7 +144,7 @@ sealed class PickerModel
     }
 }
 
-// 프로젝트의 파일 목록과 내용 검색. 사이드바와 같은 것을 숨긴다.
+// 작업 폴더의 파일 목록과 내용 검색. 사이드바와 같은 것을 숨긴다.
 static class ProjectFiles
 {
     const int MaxFiles = 20000;

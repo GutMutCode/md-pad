@@ -217,7 +217,7 @@ static partial class MarkdownLinks
         return (Uri.UnescapeDataString(path), anchor is null ? null : Uri.UnescapeDataString(anchor));
     }
 
-    // 링크가 가리키는 파일. /로 시작하면 프로젝트 폴더 기준이고, 확장자가 없으면 .md도 찾아본다. 없으면 null.
+    // 링크가 가리키는 파일. /로 시작하면 projectRoot(작업 폴더) 기준이고, 확장자가 없으면 .md도 찾아본다. 없으면 null.
     public static string? ResolveFile(string path, string documentFolder, string projectRoot)
     {
         var relative = path.Replace('/', Path.DirectorySeparatorChar);

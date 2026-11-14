@@ -1035,14 +1035,17 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         var tree = _sidebar.Tree;
         var path = _current.Path;
         tree.Current = path;
+
+        // 켠 뒤 처음 열 때는 작업 폴더(마지막으로 보던 맨 위 폴더)에서 시작한다. 보는 파일이 작업 폴더 밖에
+        // 있어 사이드바에 보이지 않으면, 그 파일을 기준으로 다시 고른다(ScopeFor).
         if (path is null)
         {
             if (tree.Root.Length == 0) tree.SetRoot(LastSidebarRoot());
             else tree.Refresh();
         }
-        else if (!tree.Reveal(path))
+        else if (tree.Root.Length == 0 || !tree.Reveal(path))
         {
-            tree.SetRoot(FileTree.ProjectRoot(Path.GetDirectoryName(path)!));
+            tree.SetRoot(ScopeFor(Path.GetDirectoryName(path)!));
             tree.Reveal(path);
         }
 
@@ -1069,18 +1072,33 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         ScheduleSessionSave();
     }
 
-    static string LastSidebarRoot()
+    // 기억한 곳을 못 읽거나 그 폴더가 없어졌으면 글 폴더에서 시작한다.
+    static string LastSidebarRoot() => SavedSidebarRoot() ?? NotesFolder.Ensure();
+
+    // 작업 폴더: 사이드바의 맨 위 폴더. 사이드바를 아직 열지 않았으면 마지막으로 보던 곳, 처음이면 글 폴더다.
+    // 사이드바, 파일 찾기, 폴더 검색, /로 시작하는 링크가 모두 이 폴더를 기준으로 한다.
+    string WorkFolder() => _sidebar.Tree.Root.Length > 0 ? _sidebar.Tree.Root : LastSidebarRoot();
+
+    // folder에 있는 파일의 기준 폴더. 작업 폴더 안이면 작업 폴더이고, 밖이면 대신할 곳을 고른다:
+    // Git 저장소 안이면 그 맨 위(.git이 있는 곳), 아니면 그 파일의 폴더다. 화면에는 작업 폴더라는 말만 쓴다.
+    string ScopeFor(string folder)
+    {
+        var work = WorkFolder();
+        return FileTree.IsInside(FileTree.Normalize(folder), work) ? work : FileTree.ProjectRoot(folder);
+    }
+
+    // 마지막으로 보던 사이드바의 맨 위 폴더. 없거나 지워졌으면 null.
+    static string? SavedSidebarRoot()
     {
         try
         {
             var saved = File.ReadAllText(SidebarRootFile).Trim();
-            if (Directory.Exists(saved)) return saved;
+            if (saved.Length > 0 && Directory.Exists(saved)) return FileTree.Normalize(saved);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // 기억한 곳을 못 읽으면 글 폴더에서 시작한다.
         }
-        return NotesFolder.Ensure();
+        return null;
     }
 
     void RefreshSidebarDocument()

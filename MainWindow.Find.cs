@@ -342,12 +342,8 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    // 파일을 찾을 폴더: 지금 문서의 프로젝트, 없으면 사이드바가 보던 곳.
-    string SearchRoot()
-    {
-        if (_current.Path is { } path) return FileTree.ProjectRoot(Path.GetDirectoryName(path)!);
-        return _sidebar.Tree.Root.Length > 0 ? _sidebar.Tree.Root : LastSidebarRoot();
-    }
+    // 파일을 찾을 폴더: 작업 폴더. 지금 문서가 작업 폴더 밖에 있으면 그 문서를 기준으로 고른다(ScopeFor).
+    string SearchRoot() => _current.Path is { } path ? ScopeFor(Path.GetDirectoryName(path)!) : WorkFolder();
 
     // 폴더를 읽는 동안에도 창을 먼저 띄운다. 그 사이 입력한 글은 목록이 오면 바로 적용된다.
     async void OpenFilePicker(string title, string root, Action<PickerItem?, string> accept)
@@ -513,7 +509,7 @@ public partial class MainWindow
             string? file;
             try
             {
-                file = MarkdownLinks.ResolveFile(path, folder, FileTree.ProjectRoot(folder));
+                file = MarkdownLinks.ResolveFile(path, folder, ScopeFor(folder));
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
