@@ -192,6 +192,13 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string SidebarRootFile = Path.Combine(DataFolder, "sidebar-root.txt");
 
+    static readonly string HeadingSizeFile = Path.Combine(DataFolder, "editor-heading-size.txt");
+
+    static readonly string HideMarkupFile = Path.Combine(DataFolder, "editor-hide-markup.txt");
+
+    // 커서가 없는 줄의 꾸밈 기호를 숨긴다. 테마보다 늦게 만들어지므로 그 전의 색 칠하기는 건너뛴다.
+    MarkupHider? _markupHider;
+
     // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
     static readonly string? TestTrashFolder = Environment.GetEnvironmentVariable("MDPAD_TRASH_DIR");
 
@@ -291,6 +298,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         _lineNumbers = new LineNumberMargin(() => CaretIndex() + _buffer.Base, () => _buffer.Base);
         Editor.TextArea.LeftMargins.Insert(0, _lineNumbers);
         ShowLineNumbers(LoadOnOff(LineNumbersFile, missing: false), LoadOnOff(RelativeLineNumbersFile, missing: false));
+
+        // Doom처럼 편집기에서도 글 모양을 본다: 제목은 크게, 커서가 없는 줄의 꾸밈 기호는 숨긴다. 처음에는 둘 다 켜져 있다.
+        _markupHider = new MarkupHider(Editor.TextArea);
+        ShowEditorLook(LoadOnOff(HeadingSizeFile), LoadOnOff(HideMarkupFile));
         Editor.TextArea.Caret.PositionChanged += (_, _) =>
         {
             QueueVimCursorUpdate();
@@ -790,6 +801,36 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         RelativeLineNumbersMenuItem.IsChecked = relative;
     }
 
+    void ToggleHeadingSize_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleHeadingSize();
+
+    void ToggleHideMarkup_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleHideMarkup();
+
+    void ToggleHeadingSize()
+    {
+        var on = !_colorizer.ScaleHeadings;
+        ShowEditorLook(on, _markupHider!.Enabled);
+        SaveSetting(HeadingSizeFile, on ? "on" : "off");
+        _vim?.ShowMessage(on ? "제목을 크게 보여 줍니다." : "제목을 본문 크기로 보여 줍니다.");
+    }
+
+    void ToggleHideMarkup()
+    {
+        var on = !_markupHider!.Enabled;
+        ShowEditorLook(_colorizer.ScaleHeadings, on);
+        SaveSetting(HideMarkupFile, on ? "on" : "off");
+        _vim?.ShowMessage(on ? "커서가 없는 줄의 꾸밈 기호를 숨깁니다." : "꾸밈 기호를 모두 보여 줍니다.");
+    }
+
+    // 제목 크기와 꾸밈 기호 숨기기. 화면에만 그리므로 파일은 그대로다.
+    void ShowEditorLook(bool scaleHeadings, bool hideMarkup)
+    {
+        _colorizer.ScaleHeadings = scaleHeadings;
+        _markupHider!.Enabled = hideMarkup;
+        HeadingSizeMenuItem.IsChecked = scaleHeadings;
+        HideMarkupMenuItem.IsChecked = hideMarkup;
+        RecolorSyntax();
+    }
+
     void TogglePreviewFollow_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollow();
 
     void TogglePreviewFollowPlace_Executed(object sender, ExecutedRoutedEventArgs e) => TogglePreviewFollowPlace();
@@ -1240,6 +1281,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.TogglePreviewFollowPlace: TogglePreviewFollowPlace(); break;
             case HostCommand.ToggleLineNumbers: SetLineNumbers(!_lineNumbers.Number, _lineNumbers.Relative); break;
             case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_lineNumbers.Number, !_lineNumbers.Relative); break;
+            case HostCommand.ToggleHeadingSize: ToggleHeadingSize(); break;
+            case HostCommand.ToggleHideMarkup: ToggleHideMarkup(); break;
             case HostCommand.TogglePreviewWindow: TogglePreviewWindow(); break;
             case HostCommand.PickTheme: PickTheme(); break;
             case HostCommand.Quit: Close(); break;

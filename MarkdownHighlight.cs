@@ -110,6 +110,70 @@ static class MarkdownHighlight
         Inline(text, at, end, spans);
     }
 
+    static readonly Regex HeadingMark = new(@"^ {0,3}#{1,6}[ \t]+");
+
+    // 숨길 꾸밈 기호 하나. 제목의 #이면 Heading이 그 단계(1~6)이고, 숨기는 대신 단계 아이콘을 그린다.
+    public readonly record struct Mark(int Start, int End, int Heading = 0);
+
+    // 제목 단계마다의 아이콘. Doom의 org-superstar와 같은 차례이고, 앱에 넣은 글꼴에 없는 ✜ 대신 ◆를 쓴다.
+    public static readonly string[] HeadingIcons = ["◉", "○", "✸", "✿", "✤", "◆"];
+
+    // 커서가 없는 줄에서 숨길 꾸밈 기호의 자리(Doom의 markdown-hide-markup, Obsidian의 라이브 미리보기).
+    // 제목의 #과 뒤 공백, 굵게·기울임의 별표와 밑줄, 인라인 코드의 백틱, 링크의 [ ]와 (주소)를 숨긴다.
+    // 이미지(![...](...))는 숨기면 대체 글만 남아 헷갈리므로 그대로 둔다. 겹치는 자리는 합쳐 차례대로 돌려준다.
+    public static List<Mark> Marks(string text, IReadOnlyList<Span> spans)
+    {
+        var marks = new List<Mark>();
+        void Add(int from, int to, int heading = 0)
+        {
+            if (to > from) marks.Add(new Mark(from, to, heading));
+        }
+
+        for (var i = 0; i < spans.Count; i++)
+        {
+            var span = spans[i];
+            switch (span.Kind)
+            {
+                case >= Kind.Heading1 and <= Kind.Heading6:
+                    // 제목 글이 없으면 # 자체가 보이는 전부이므로 숨기지 않는다.
+                    var mark = HeadingMark.Match(text, span.Start, span.Length);
+                    if (mark.Success && mark.Index == span.Start && mark.Length < span.Length) Add(span.Start, span.Start + mark.Length, span.Kind - Kind.Heading1 + 1);
+                    break;
+                case Kind.Strong:
+                    Add(span.Start, span.Start + 2);
+                    Add(span.End - 2, span.End);
+                    break;
+                case Kind.Emphasis:
+                    Add(span.Start, span.Start + 1);
+                    Add(span.End - 1, span.End);
+                    break;
+                case Kind.Code:
+                    var ticks = 0;
+                    while (ticks < span.Length && text[span.Start + ticks] == '`') ticks++;
+                    if (ticks * 2 < span.Length)
+                    {
+                        Add(span.Start, span.Start + ticks);
+                        Add(span.End - ticks, span.End);
+                    }
+                    break;
+                case Kind.Link when text[span.Start] == '[' && i + 1 < spans.Count && spans[i + 1] is { Kind: Kind.Url } url && url.Start == span.End:
+                    Add(span.Start, span.Start + 1);
+                    Add(span.End - 1, url.End);
+                    break;
+            }
+        }
+
+        // 제목의 #은 줄 맨 앞에 혼자 있으므로 다른 기호와 합쳐지지 않는다.
+        marks.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.End.CompareTo(b.End));
+        var merged = new List<Mark>();
+        foreach (var mark in marks)
+        {
+            if (merged.Count > 0 && mark.Start <= merged[^1].End) merged[^1] = merged[^1] with { End = Math.Max(merged[^1].End, mark.End) };
+            else merged.Add(mark);
+        }
+        return merged;
+    }
+
     // 인라인 코드를 먼저 찾아 그 안은 가리고, 링크 주소도 가린 뒤 굵게와 기울임을 찾는다.
     static void Inline(string text, int start, int end, List<Span> spans)
     {

@@ -21,16 +21,30 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
         _ => char.ToLowerInvariant(kind.ToString()[0]) + kind.ToString()[1..],
     };
 
-    public void Update(string text)
+    // 제목 줄을 크게 그린다(Doom의 markdown-header-scaling). 크기가 여러 가지면 오히려 구분하기 어려우므로
+    // 1단계, 2단계, 나머지(본문 크기)의 세 가지만 두고, 단계는 아이콘(MarkupHider)과 색으로 구분한다.
+    public bool ScaleHeadings { get; set; }
+
+    static double HeadingScale(MarkdownHighlight.Kind kind) => kind switch
     {
+        MarkdownHighlight.Kind.Heading1 => 1.4,
+        MarkdownHighlight.Kind.Heading2 => 1.2,
+        _ => 1,
+    };
+
+    // 찾은 것을 돌려주어 꾸밈 기호 숨기기(MarkupHider)도 같은 결과를 쓴다.
+    public List<MarkdownHighlight.Span> Update(string text)
+    {
+        var all = MarkdownHighlight.Spans(text);
         var byLine = new Dictionary<int, List<MarkdownHighlight.Span>>();
-        foreach (var span in MarkdownHighlight.Spans(text))
+        foreach (var span in all)
         {
             var lineStart = span.Start == 0 ? 0 : text.LastIndexOf('\n', span.Start - 1) + 1;
             if (!byLine.TryGetValue(lineStart, out var spans)) byLine[lineStart] = spans = [];
             spans.Add(span);
         }
         _byLine = byLine;
+        return all;
     }
 
     // 칠하는 차례대로 칠하므로 겹치면 뒤의 것이 이긴다.
@@ -43,7 +57,14 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
             if (!_brushes.TryGetValue(span.Kind, out var brush)) continue;
             var start = Math.Max(span.Start, line.Offset);
             var end = Math.Min(span.End, line.EndOffset);
-            if (end > start) ChangeLinePart(start, end, element => element.TextRunProperties.SetForegroundBrush(brush));
+            if (end <= start) continue;
+
+            var scale = ScaleHeadings ? HeadingScale(span.Kind) : 1;
+            ChangeLinePart(start, end, element =>
+            {
+                element.TextRunProperties.SetForegroundBrush(brush);
+                if (scale != 1) element.TextRunProperties.SetFontRenderingEmSize(element.TextRunProperties.FontRenderingEmSize * scale);
+            });
         }
     }
 }

@@ -218,6 +218,8 @@ static class KeyGuide
         new("테마 고르기", Vim: "Space t c", Words: "색 컬러 colorscheme theme tokyonight catppuccin 다크 어두운 밝은 dark light", Command: OutlineCommands.PickTheme),
         new("줄 번호 켜고 끄기", Vim: "Space t l|:set nu!", Words: "줄번호 행 번호 line number nu", Command: OutlineCommands.ToggleLineNumbers),
         new("상대 줄 번호 켜고 끄기", Vim: "Space t r|:set rnu!", Words: "줄번호 상대 거리 relative number rnu", Command: OutlineCommands.ToggleRelativeLineNumbers),
+        new("편집기에서 제목 크게 보기 켜고 끄기", Vim: "Space t h", Words: "제목 헤딩 크기 글꼴 doom 라이브 미리보기 heading size scale", Command: OutlineCommands.ToggleHeadingSize),
+        new("꾸밈 기호 숨기기 켜고 끄기", Vim: "Space t m", Words: "별표 백틱 링크 주소 마크업 숨김 doom org-appear 라이브 미리보기 hide markup", Command: OutlineCommands.ToggleHideMarkup),
         new("줄 번호 켜기·끄기", Vim: ":set nu|:set nonu", Words: "줄번호 number nonumber"),
         new("상대 줄 번호 켜기·끄기", Vim: ":set rnu|:set nornu", Words: "줄번호 상대 relativenumber norelativenumber"),
         new("Vim 모드 켜고 끄기",Words: "빔 vi vim", Command: OutlineCommands.ToggleVim),

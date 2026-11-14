@@ -46,6 +46,8 @@ static class OutlineCommands
     public static readonly RoutedCommand SetPreviewFollow = new();
     public static readonly RoutedCommand ToggleLineNumbers = new();
     public static readonly RoutedCommand ToggleRelativeLineNumbers = new();
+    public static readonly RoutedCommand ToggleHeadingSize = new();
+    public static readonly RoutedCommand ToggleHideMarkup = new();
     public static readonly RoutedCommand TogglePreviewWindow = new();
     public static readonly RoutedCommand PickTheme = new();
 }

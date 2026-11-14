@@ -63,6 +63,8 @@ enum HostCommand
     TogglePreviewFollowPlace,
     ToggleLineNumbers,
     ToggleRelativeLineNumbers,
+    ToggleHeadingSize,
+    ToggleHideMarkup,
     TogglePreviewWindow,
     PickTheme,
     Quit,
@@ -1088,6 +1090,8 @@ sealed partial class VimMode
                 else if (c == 'c') _host.Run(HostCommand.PickTheme);
                 else if (c == 'l') _host.Run(HostCommand.ToggleLineNumbers);
                 else if (c == 'r') _host.Run(HostCommand.ToggleRelativeLineNumbers);
+                else if (c == 'h') _host.Run(HostCommand.ToggleHeadingSize);
+                else if (c == 'm') _host.Run(HostCommand.ToggleHideMarkup);
                 else Message = $"없는 명령입니다: SPC t {c}";
                 break;
             case InterfacePrefix:

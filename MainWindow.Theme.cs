@@ -121,7 +121,9 @@ public partial class MainWindow
 
     void RecolorSyntax()
     {
-        _colorizer.Update(Editor.Document.Text);
+        var text = Editor.Document.Text;
+        var spans = _colorizer.Update(text);
+        _markupHider?.Update(text, spans);
         Editor.TextArea.TextView.Redraw();
     }
 

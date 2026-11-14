@@ -214,6 +214,7 @@ static class Program
         SidebarFileManagement();
         SidebarVimKeys();
         SidebarIcons();
+        MarkupMarks();
         TextFileReading();
         Recovery();
         SearchText();
@@ -2440,6 +2441,42 @@ static class Program
         Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
     }
 
+    // 편집기에서 커서가 없는 줄의 꾸밈 기호 숨기기. 숨긴 뒤 화면에 남는 글로 확인한다(제목의 #은 단계 아이콘이 된다).
+    static void MarkupMarks()
+    {
+        string Shown(string text)
+        {
+            var marks = MarkdownHighlight.Marks(text, MarkdownHighlight.Spans(text));
+            var shown = new System.Text.StringBuilder(text);
+            foreach (var mark in Enumerable.Reverse(marks))
+            {
+                shown.Remove(mark.Start, mark.End - mark.Start);
+                if (mark.Heading > 0) shown.Insert(mark.Start, MarkdownHighlight.HeadingIcons[mark.Heading - 1] + " ");
+            }
+            return shown.ToString();
+        }
+
+        Check("a heading shows its level icon instead of hashes", Shown("## 제목"), "○ 제목");
+        Check("every level has its own icon", string.Join("|", Enumerable.Range(1, 6).Select(level => Shown(new string('#', level) + " 제목"))), "◉ 제목|○ 제목|✸ 제목|✿ 제목|✤ 제목|◆ 제목");
+        Check("the icons are all different", MarkdownHighlight.HeadingIcons.Distinct().Count(), 6);
+        Check("a heading keeps leading spaces out of the text", Shown("   # 제목"), "◉ 제목");
+        Check("a bare hash stays", Shown("#"), "#");
+        Check("a hash without text stays", Shown("## "), "## ");
+        Check("not a heading without a space", Shown("#태그"), "#태그");
+        Check("strong", Shown("앞 **굵게** 뒤"), "앞 굵게 뒤");
+        Check("strong with underscores", Shown("__굵게__"), "굵게");
+        Check("emphasis", Shown("*기울임*과 _밑줄_"), "기울임과 밑줄");
+        Check("inline code", Shown("`코드`와 ``두 개 ` 안``"), "코드와 두 개 ` 안");
+        Check("marks inside code stay", Shown("`**그대로**`"), "**그대로**");
+        Check("a link shows only its text", Shown("[링크](a.md) 뒤"), "링크 뒤");
+        Check("strong inside a link", Shown("[**굵은 링크**](a.md)"), "굵은 링크");
+        Check("an image stays", Shown("![사진](p.png)"), "![사진](p.png)");
+        Check("list and quote markers stay", Shown("> - [ ] **할 일**"), "> - [ ] 할 일");
+        Check("a code block stays", Shown("```\n**굵게**\n```"), "```\n**굵게**\n```");
+        Check("each line on its own", Shown("# 하나\n**둘**\r\n`셋`"), "◉ 하나\n둘\r\n셋");
+        Check("marks come sorted and merged", MarkdownHighlight.Marks("**`x`**", MarkdownHighlight.Spans("**`x`**")).Count, 2);
+    }
+
     // 사이드바 아이콘: 폴더는 펼침에 따라, 파일은 이름이나 확장자로 고르고, 색은 모든 테마에 있는 색 이름이다.
     static void SidebarIcons()
     {
@@ -3425,6 +3462,8 @@ static class Program
         Command(" tw", HostCommand.TogglePreviewWindow);
         Command(" tl", HostCommand.ToggleLineNumbers);
         Command(" tr", HostCommand.ToggleRelativeLineNumbers);
+        Command(" th", HostCommand.ToggleHeadingSize);
+        Command(" tm", HostCommand.ToggleHideMarkup);
         Command(" qq", HostCommand.Quit);
         Command(" mp", HostCommand.TogglePreview);
 
