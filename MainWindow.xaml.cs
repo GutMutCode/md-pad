@@ -1099,9 +1099,12 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         e.Handled = true;
     }
 
+    // 메뉴의 Tag는 사이드바에서 누를 키다. 맨 위 폴더를 바꾸는 두 명령은 Alt+Shift 키라 따로 넘긴다.
     void SidebarMenu_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var c in (string)((MenuItem)sender).Tag) _sidebar.Process(c);
+        var keys = (string)((MenuItem)sender).Tag;
+        if (keys is "Alt+Shift+H" or "Alt+Shift+L") _sidebar.OnKeyDown(keys[^1] == 'H' ? Key.H : Key.L, ModifierKeys.Alt | ModifierKeys.Shift);
+        else foreach (var c in keys) _sidebar.Process(c);
     }
 
     void SidebarInput_PreviewKeyDown(object sender, KeyEventArgs e)

@@ -528,6 +528,8 @@
                             <MenuItem Header="복사(_C)" Tag="yf" Click="SidebarMenu_Click" />
                             <MenuItem Header="휴지통으로 보내기(_T)" Tag="d" Click="SidebarMenu_Click" InputGestureText="Delete" />
                             <Separator />
+                            <MenuItem Header="위 폴더 보기(_U)" Tag="Alt+Shift+H" Click="SidebarMenu_Click" InputGestureText="Alt+Shift+H" />
+                            <MenuItem Header="이 폴더를 맨 위로(_O)" Tag="Alt+Shift+L" Click="SidebarMenu_Click" InputGestureText="Alt+Shift+L" />
                             <MenuItem Header="새로 고침(_G)" Tag="gr" Click="SidebarMenu_Click" />
                         </ContextMenu>
                     </ListBox.ContextMenu>
