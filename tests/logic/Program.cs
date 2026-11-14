@@ -2451,7 +2451,7 @@ static class Program
             foreach (var mark in Enumerable.Reverse(marks))
             {
                 shown.Remove(mark.Start, mark.End - mark.Start);
-                if (mark.Heading > 0) shown.Insert(mark.Start, MarkdownHighlight.HeadingIcons[mark.Heading - 1] + " ");
+                if (mark.Symbol is { } symbol) shown.Insert(mark.Start, symbol);
             }
             return shown.ToString();
         }
@@ -2471,7 +2471,11 @@ static class Program
         Check("a link shows only its text", Shown("[링크](a.md) 뒤"), "링크 뒤");
         Check("strong inside a link", Shown("[**굵은 링크**](a.md)"), "굵은 링크");
         Check("an image stays", Shown("![사진](p.png)"), "![사진](p.png)");
-        Check("list and quote markers stay", Shown("> - [ ] **할 일**"), "> - [ ] 할 일");
+        Check("list and quote markers stay, the checkbox becomes a symbol", Shown("> - [ ] **할 일**"), "> - ☐ 할 일");
+        Check("a done checkbox", Shown("- [x] 끝"), "- ☑ 끝");
+        Check("an upper-case done checkbox", Shown("1. [X] 끝"), "1. ☑ 끝");
+        Check("brackets that are not a checkbox stay", Shown("[ ] 목록이 아님"), "[ ] 목록이 아님");
+        Check("a checkbox needs a space after it", Shown("- [x]끝"), "- [x]끝");
         Check("a code block stays", Shown("```\n**굵게**\n```"), "```\n**굵게**\n```");
         Check("each line on its own", Shown("# 하나\n**둘**\r\n`셋`"), "◉ 하나\n둘\r\n셋");
         Check("marks come sorted and merged", MarkdownHighlight.Marks("**`x`**", MarkdownHighlight.Spans("**`x`**")).Count, 2);

@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.TextFormatting;
 using System.Windows.Threading;
 using ICSharpCode.AvalonEdit.Document;
@@ -9,7 +11,7 @@ using ICSharpCode.AvalonEdit.Rendering;
 
 namespace MdPad;
 
-// 커서가 없는 줄에서 마크다운 꾸밈 기호(MarkdownHighlight.Marks)를 숨기고, 제목의 #은 단계 아이콘으로 바꿔 그린다.
+// 커서가 없는 줄에서 마크다운 꾸밈 기호(MarkdownHighlight.Marks)를 숨기고, 제목의 #은 단계 아이콘으로, 체크박스는 ☐ ☑로 바꿔 그린다.
 // Doom의 markdown-hide-markup, org-superstar, org-appear처럼 커서가 들어온 줄은 기호를 다시 보여 주므로,
 // 고칠 때는 늘 원래 글자를 본다.
 // 화면에만 숨기므로 파일과 실행 취소, Vim의 글자 세기는 그대로다.
@@ -90,13 +92,67 @@ sealed class MarkupHider : VisualLineElementGenerator
         var end = Math.Min(mark.End, line.EndOffset);
         if (end <= offset) return null;
 
-        // 제목의 #은 단계 아이콘으로 바꿔 그린다(Doom의 org-superstar). 색과 크기는 제목 줄의 것을 따른다.
-        if (mark.Heading > 0 && offset == mark.Start)
-        {
-            var icon = MarkdownHighlight.HeadingIcons[Math.Min(mark.Heading, MarkdownHighlight.HeadingIcons.Length) - 1];
-            return new FormattedTextElement(icon + " ", end - offset);
-        }
+        // 제목의 #은 단계 아이콘으로(Doom의 org-superstar), 체크박스는 ☐ ☑로 바꿔 그린다. 색은 그 자리의 것을 따른다.
+        if (mark.Symbol is { } symbol && offset == mark.Start) return new SymbolMark(symbol, end - offset);
         return new HiddenMark(end - offset);
+    }
+
+    // 기호 글자는 한 칸 폭이라 한글(두 칸) 옆에서 작아 보이므로 이만큼 키운다. 뒤의 공백은 그 자리 크기 그대로다.
+    const double SymbolScale = 1.4;
+
+    // 숨긴 글 대신 그리는 기호. 첫 글자(아이콘)만 키우고, 커서는 이 안에 서지 않는다.
+    sealed class SymbolMark(string symbol, int length) : VisualLineElement(symbol.Length, length)
+    {
+        public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
+        {
+            var at = startVisualColumn - VisualColumn;
+            if (at > 0) return new TextCharacters(symbol, at, symbol.Length - at, TextRunProperties);
+            return new BigGlyph(symbol[..1], TextRunProperties, VisualTreeHelper.GetDpi(context.TextView).PixelsPerDip);
+        }
+
+        public override int GetNextCaretPosition(int visualColumn, LogicalDirection direction, CaretPositioningMode mode) => -1;
+    }
+
+    // 키운 글자를 그리되 줄 높이는 원래 크기로 알린다. 그냥 키우면 그 줄만 높아져 줄 간격이 들쭉날쭉해진다.
+    // 키운 글자는 원래 글자 칸의 가운데에 맞춘다.
+    sealed class BigGlyph : TextEmbeddedObject
+    {
+        readonly FormattedText _big;
+        readonly double _height;
+        readonly double _baseline;
+
+        public BigGlyph(string text, TextRunProperties properties, double pixelsPerDip)
+        {
+            Properties = properties;
+            FormattedText Make(double size) => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, properties.Typeface, size, properties.ForegroundBrush, pixelsPerDip);
+            var normal = Make(properties.FontRenderingEmSize);
+            _height = normal.Height;
+            _baseline = normal.Baseline;
+            _big = Make(properties.FontRenderingEmSize * SymbolScale);
+        }
+
+        public override TextRunProperties Properties { get; }
+
+        public override CharacterBufferReference CharacterBufferReference => default;
+
+        public override int Length => 1;
+
+        public override LineBreakCondition BreakBefore => LineBreakCondition.BreakPossible;
+
+        public override LineBreakCondition BreakAfter => LineBreakCondition.BreakRestrained;
+
+        public override bool HasFixedSize => true;
+
+        public override TextEmbeddedObjectMetrics Format(double remainingParagraphWidth) =>
+            new(_big.WidthIncludingTrailingWhitespace, _height, _baseline);
+
+        public override Rect ComputeBoundingBox(bool rightToLeft, bool sideways) => new(0, 0, _big.WidthIncludingTrailingWhitespace, _height);
+
+        public override void Draw(DrawingContext drawingContext, Point origin, bool rightToLeft, bool sideways)
+        {
+            var center = origin.Y - _baseline + _height / 2;
+            drawingContext.DrawText(_big, new Point(origin.X, center - _big.Height / 2));
+        }
     }
 
     bool OnCaretLine(int offset) => _area.Document.GetLineByOffset(offset).LineNumber == _shownLine;
