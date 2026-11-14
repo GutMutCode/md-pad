@@ -213,6 +213,7 @@ static class Program
         SidebarTree();
         SidebarFileManagement();
         SidebarVimKeys();
+        SidebarIcons();
         TextFileReading();
         Recovery();
         SearchText();
@@ -2437,6 +2438,35 @@ static class Program
         panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
         Check("sidebar: other rows keep the tree's indent", name.TranslatePoint(origin, panel).X.ToString(), (12 * SidebarRowPanel.Step + 14).ToString());
         Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
+    }
+
+    // 사이드바 아이콘: 폴더는 펼침에 따라, 파일은 이름이나 확장자로 고르고, 색은 모든 테마에 있는 색 이름이다.
+    static void SidebarIcons()
+    {
+        string Glyph(string name, bool isDirectory = false, bool isExpanded = false) => FileIcons.For(name, isDirectory, isExpanded).Glyph;
+
+        Check("a closed folder", Glyph("notes", isDirectory: true), FileIcons.Folder.Glyph);
+        Check("an open folder", Glyph("notes", isDirectory: true, isExpanded: true), FileIcons.OpenFolder.Glyph);
+        Check("a folder named like a file is still a folder", Glyph("a.md", isDirectory: true), FileIcons.Folder.Glyph);
+        Check("markdown", Glyph("할일.md"), "\uF48A");
+        Check("the extension ignores case", Glyph("README.MD"), "\uF48A");
+        Check("an image", Glyph("사진.PNG"), "\uF1C5");
+        Check("a name wins over the extension", Glyph("LICENSE.md"), "\uE60A");
+        Check("a dot file by name", Glyph(".gitignore"), "\uE702");
+        Check("an unknown extension", Glyph("data.xyz"), FileIcons.File.Glyph);
+        Check("no extension", Glyph("Makefile"), FileIcons.File.Glyph);
+        Check("a row carries its icon", new FileTreeItem(@"C:\n\a.md", "a.md", 1, false, false, false).Icon.Glyph, "\uF48A");
+        Check("every icon color is a hue or a theme color", string.Join(",", FileIcons.All.Select(icon => icon.Color).Distinct().Where(color => !Theme.Hues.ContainsKey(color) && !Theme.Keys.Contains(color))), "");
+
+        // 색 이름이 뜻으로 붙어 있어 테마마다 다르므로, 색상각으로 고른 색이 그 이름에 맞는지 본다.
+        var themes = Theme.LoadFolder(SourceFile("spec/themes"));
+        string Accent(string id, string hue) => themes.First(theme => theme.Id == id).Accent(Theme.Hues[hue]).ToString();
+        string Hex(string id, string key) => themes.First(theme => theme.Id == id).Color(key).ToString();
+        Check("Latte blue is its link, not its red heading1", Accent("catppuccin-latte", "blue"), Hex("catppuccin-latte", "link"));
+        Check("Moon blue is its heading1", Accent("tokyonight-moon", "blue"), Hex("tokyonight-moon", "heading1"));
+        Check("Moon yellow is its heading2", Accent("tokyonight-moon", "yellow"), Hex("tokyonight-moon", "heading2"));
+        Check("Mocha green is its code color", Accent("catppuccin-mocha", "green"), Hex("catppuccin-mocha", "code"));
+        Check("every theme finds a color for every hue", themes.All(theme => Theme.Hues.Values.All(hue => theme.Accent(hue) != System.Windows.Media.Colors.Magenta)));
     }
 
     // 색 테마(spec/themes)와 편집기의 마크다운 색 칠하기(spec/highlight)를 macOS 앱과 같은 파일로 확인한다.

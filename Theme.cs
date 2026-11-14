@@ -46,6 +46,60 @@ sealed record Theme(string Id, string Name, string Appearance, [property: JsonPr
         return brush;
     }
 
+    // 아이콘처럼 "파란색", "노란색"이 필요한 곳의 색 이름과 색상각. 테마의 색 이름은 뜻으로 붙어 있어서
+    // heading1이 어떤 테마에서는 파랑이고 어떤 테마에서는 빨강이므로, 색상각이 가장 가까운 테마 색을 고른다.
+    public static readonly IReadOnlyDictionary<string, double> Hues = new Dictionary<string, double>
+    {
+        ["red"] = 355, ["orange"] = 25, ["yellow"] = 45, ["green"] = 105,
+        ["teal"] = 170, ["blue"] = 220, ["purple"] = 270, ["pink"] = 320,
+    };
+
+    // 색상각을 고를 때 볼 테마 색. 글자색과 회색 계열은 빼고, 채도가 낮은 색도 뺀다.
+    static readonly string[] AccentKeys =
+    [
+        "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
+        "strong", "emphasis", "code", "link", "url", "marker", "quote",
+    ];
+
+    // 색상각이 hue에 가장 가까운 테마 색. 어울리는 색이 없으면 글자색이다.
+    public Color Accent(double hue)
+    {
+        Color? best = null;
+        var bestDistance = double.MaxValue;
+        foreach (var key in AccentKeys)
+        {
+            if (!Palette.TryGetValue(key, out var hex) || Parse(hex) is not { } color) continue;
+            var (h, s) = HueAndSaturation(color);
+            if (s < 0.3) continue;
+            var distance = Math.Abs(h - hue) % 360;
+            distance = Math.Min(distance, 360 - distance);
+            if (distance < bestDistance)
+            {
+                best = color;
+                bestDistance = distance;
+            }
+        }
+        return best ?? Color("foreground");
+    }
+
+    public SolidColorBrush AccentBrush(double hue)
+    {
+        var brush = new SolidColorBrush(Accent(hue));
+        brush.Freeze();
+        return brush;
+    }
+
+    static (double Hue, double Saturation) HueAndSaturation(Color color)
+    {
+        double r = color.R / 255.0, g = color.G / 255.0, b = color.B / 255.0;
+        double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), delta = max - min;
+        if (delta == 0) return (0, 0);
+        var hue = max == r ? 60 * ((g - b) / delta % 6) : max == g ? 60 * ((b - r) / delta + 2) : 60 * ((r - g) / delta + 4);
+        if (hue < 0) hue += 360;
+        var lightness = (max + min) / 2;
+        return (hue, delta / (1 - Math.Abs(2 * lightness - 1)));
+    }
+
     public static Color? Parse(string hex)
     {
         if (!hex.StartsWith('#') || hex.Length is not (7 or 9) || !uint.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var value)) return null;

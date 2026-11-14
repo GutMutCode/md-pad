@@ -505,7 +505,11 @@
                                                    ToolTip="{Binding FullPath}">
                                 <TextBlock Text="…" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Text="{Binding Arrow}" Width="14" Tag="arrow" Background="Transparent" MouseLeftButtonDown="SidebarArrow_MouseLeftButtonDown" />
-                                <TextBlock x:Name="ItemName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <!-- 이름 앞의 아이콘은 Nerd Font 글자이고, 색은 테마 색을 따른다(FileIcons). -->
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Width="22" Text="{Binding Icon.Glyph}" local:ThemeColor.Foreground="{Binding Icon.Color}" />
+                                    <TextBlock x:Name="ItemName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
                             </local:SidebarRowPanel>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsCurrent}" Value="True">

@@ -12,6 +12,8 @@ sealed record FileTreeItem(string FullPath, string Name, int Depth, bool IsDirec
 {
     public string Arrow => IsDirectory ? (IsExpanded ? "▾" : "▸") : "";
 
+    public FileIcon Icon => FileIcons.For(Name, IsDirectory, IsExpanded);
+
     // UI Automation이 이 글을 항목 이름으로 쓴다.
     public override string ToString() => Name;
 }
@@ -27,6 +29,20 @@ static class SidebarRow
         var indent = Math.Max(ellipsis, room - textWidth);
         return indent < full ? (indent, true) : (full, false);
     }
+}
+
+// 글자색을 테마 색의 이름(heading1, muted 등)으로 정한다. 창의 "Theme.이름" 리소스를 따라가므로 테마를 바꾸면 함께 바뀐다.
+static class ThemeColor
+{
+    public static readonly DependencyProperty ForegroundProperty = DependencyProperty.RegisterAttached(
+        "Foreground", typeof(string), typeof(ThemeColor), new PropertyMetadata(null, (target, e) =>
+        {
+            if (target is TextBlock text && e.NewValue is string name) text.SetResourceReference(TextBlock.ForegroundProperty, "Theme." + name);
+        }));
+
+    public static string? GetForeground(DependencyObject target) => (string?)target.GetValue(ForegroundProperty);
+
+    public static void SetForeground(DependencyObject target, string? value) => target.SetValue(ForegroundProperty, value);
 }
 
 // 사이드바 한 줄을 놓는다. 자식은 … 표시, 화살표, 이름 차례다. 폭이 바뀌거나 커서가 오가면 들여쓰기를 다시 정한다.
