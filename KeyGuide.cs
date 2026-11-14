@@ -201,6 +201,8 @@ static class KeyGuide
         new("이전 문서", "Ctrl+Shift+Tab", "H|[b|Space b p|Space b [|:bp", "탭 버퍼 previous", OutlineCommands.PreviousDocument),
         new("바로 전 문서", Vim: "Space `", Words: "탭 버퍼 전환"),
         new("문서 닫기", "Ctrl+W", "Space b d|Space b k|:bd", "탭 닫기 버퍼 close", OutlineCommands.CloseDocument, KeysInVim: ""),
+        new("다른 문서 모두 닫기", Vim: "Space b O", Words: "탭 정리 나머지 버퍼 close other kill", Command: OutlineCommands.CloseOtherDocuments),
+        new("모든 문서 닫기", Vim: "Space b K", Words: "탭 정리 전부 버퍼 close all kill", Command: OutlineCommands.CloseAllDocuments),
         new("저장하지 않고 문서 닫기", Vim: ":bd!", Words: "버리기 탭 닫기"),
 
         // 보기

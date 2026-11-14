@@ -119,7 +119,7 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 | 마크 | `m` + 글자로 표시, `` ` `` + 글자로 그 자리, `'` + 글자로 그 줄. `d'a`처럼 연산자와도 씀. 목록 `Space s r`. 문서마다 따로이고, 글을 고쳐도 같은 자리를 따라감 |
 | 링크 | `Enter` 커서 위의 링크 따라가기(링크가 아니고 체크박스면 켜고 끄기, 그 밖에는 다음 줄), `gx` `gf` 따라가기, `Space l l` 넣기 |
 | 찾기 창 | `Space Space` `Space .` `Space f f` 파일, `Space f r` 최근 파일, `Space /` `Space s p` 폴더에서 찾기, `Space m .` `Space s i` 제목, `Space s s` `Space s b` 줄 |
-| 문서 | `Space ,` `Space b b` 목록, `` Space ` `` 바로 전 문서, `H` `L` `[b` `]b` `Space b [` `Space b ]` `Space b p` `Space b n` 이전·다음, `Space b d` `Space b k` 닫기, `Space b N` 새 문서 |
+| 문서 | `Space ,` `Space b b` 목록, `` Space ` `` 바로 전 문서, `H` `L` `[b` `]b` `Space b [` `Space b ]` `Space b p` `Space b n` 이전·다음, `Space b d` `Space b k` 닫기, `Space b O` 다른 문서 모두 닫기, `Space b K` 모든 문서 닫기, `Space b N` 새 문서 |
 | 파일 | `Space f s` 저장, `Space f S` 다른 이름으로 저장 |
 | 집중 모드 | `Space t z` `Space u z` 켜고 끄기, `Space t Z` 전체 화면 |
 | 미리보기 | `Space t p` `Space m p` 켜고 끄기, `Space t s` 커서 따라가기 켜고 끄기(다시 켜면 쓰던 방식으로), `Space t S` 커서 줄을 맨 위에 두기·같은 높이에 두기, `Space t w` 따로 띄우기·글 옆에 붙이기 |
@@ -187,7 +187,7 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 
 ## 여러 문서
 
-문서가 둘 이상이면 메뉴 아래에 탭이 나옵니다. 저장하지 않은 문서는 탭에도 `*`가 붙습니다. 탭을 누르면 그 문서로 가고 ×를 누르면 닫습니다.
+문서가 둘 이상이면 메뉴 아래에 탭이 나옵니다. 저장하지 않은 문서는 탭에도 `*`가 붙습니다. 탭을 누르면 그 문서로 가고 ×를 누르면 닫습니다. 탭을 오른쪽 클릭하거나 문서 메뉴에서 "다른 문서 모두 닫기"(`Space b O`), "모든 문서 닫기"(`Space b K`)로 한꺼번에 정리할 수 있습니다. 저장하지 않은 문서는 하나씩 묻고, 취소하면 남은 문서는 그대로 둡니다.
 
 - 파일을 열거나 새 문서를 만들어도 쓰던 문서는 저장할지 묻지 않고 탭에 남습니다. 이미 열린 파일을 다시 열면 그 문서로 갑니다. 손대지 않은 빈 문서가 있으면 그 자리에 엽니다.
 - 묻는 때는 문서를 닫을 때입니다. 창을 닫으면 저장하지 않은 문서를 하나씩 보여 주며 묻고, 취소하면 모든 문서가 그대로 남습니다.

@@ -38,6 +38,8 @@ static class OutlineCommands
     public static readonly RoutedCommand NextDocument = new();
     public static readonly RoutedCommand PreviousDocument = new();
     public static readonly RoutedCommand CloseDocument = new();
+    public static readonly RoutedCommand CloseOtherDocuments = new();
+    public static readonly RoutedCommand CloseAllDocuments = new();
     public static readonly RoutedCommand ToggleVim = new();
     public static readonly RoutedCommand KeySearch = new();
     public static readonly RoutedCommand TogglePreview = new();

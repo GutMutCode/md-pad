@@ -382,6 +382,26 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         Editor.Focus();
     }
 
+    // 탭의 오른쪽 클릭 메뉴. "다른 문서 닫기"는 누른 탭을 남긴다.
+    void DocTabMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: DocumentTab tab, Tag: string action }) return;
+        switch (action)
+        {
+            case "close": CloseDocument(tab.Document); break;
+            case "others":
+                ShowDocument(tab.Document);
+                CloseOtherDocuments();
+                break;
+            case "all": CloseAllDocuments(); break;
+        }
+        Editor.Focus();
+    }
+
+    void CloseOtherDocuments_Executed(object sender, ExecutedRoutedEventArgs e) => CloseOtherDocuments();
+
+    void CloseAllDocuments_Executed(object sender, ExecutedRoutedEventArgs e) => CloseAllDocuments();
+
     void ScheduleRecoveryCopy()
     {
         if (!_recoveryTimer.IsEnabled) _recoveryTimer.Start();
@@ -674,6 +694,35 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     void CloseDocument(OpenDocument document)
     {
         if (ConfirmDiscard(document)) RemoveDocument(document);
+    }
+
+    // 지금 문서 말고 모두 닫는다(Doom의 SPC b O). 저장하지 않은 문서는 하나씩 묻고, 취소하면 거기서 멈춘다.
+    void CloseOtherDocuments()
+    {
+        var keep = _current;
+        var closed = CloseDocuments(_documents.Items.Where(document => document != keep).ToList());
+        if (!keep.State.IsClosed && _current != keep) ShowDocument(keep);
+        _vim?.ShowMessage(closed.Count == 0 ? "닫을 다른 문서가 없습니다." : $"다른 문서 {closed.Count}개를 닫았습니다.");
+    }
+
+    // 모든 문서를 닫는다(Doom의 SPC b K). 다 닫으면 빈 문서가 남는다.
+    void CloseAllDocuments()
+    {
+        var closed = CloseDocuments(_documents.Items.ToList());
+        _vim?.ShowMessage($"문서 {closed.Count}개를 닫았습니다.");
+    }
+
+    // 차례대로 닫고 닫은 문서를 돌려준다. 저장할지 물었을 때 취소하면 남은 문서는 그대로 둔다.
+    List<OpenDocument> CloseDocuments(List<OpenDocument> documents)
+    {
+        var closed = new List<OpenDocument>();
+        foreach (var document in documents)
+        {
+            if (!ConfirmDiscard(document)) break;
+            RemoveDocument(document);
+            closed.Add(document);
+        }
+        return closed;
     }
 
     // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
@@ -1305,6 +1354,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.NextDocument: CycleDocument(1); break;
             case HostCommand.PreviousDocument: CycleDocument(-1); break;
             case HostCommand.CloseDocument: CloseDocument(_current); break;
+            case HostCommand.CloseOtherDocuments: CloseOtherDocuments(); break;
+            case HostCommand.CloseAllDocuments: CloseAllDocuments(); break;
             case HostCommand.DiscardDocument: RemoveDocument(_current); break;
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;

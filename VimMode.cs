@@ -50,6 +50,8 @@ enum HostCommand
     NextDocument,
     PreviousDocument,
     CloseDocument,
+    CloseOtherDocuments,
+    CloseAllDocuments,
     DiscardDocument,
     NewDocument,
     InsertLink,
@@ -1142,6 +1144,8 @@ sealed partial class VimMode
             case 'n' or ']': _host.Run(HostCommand.NextDocument); break;
             case 'p' or '[': _host.Run(HostCommand.PreviousDocument); break;
             case 'd' or 'k': _host.Run(HostCommand.CloseDocument); break;
+            case 'O': _host.Run(HostCommand.CloseOtherDocuments); break;
+            case 'K': _host.Run(HostCommand.CloseAllDocuments); break;
             case 'N': _host.Run(HostCommand.NewDocument); break;
             default: Message = $"없는 명령입니다: SPC b {c}"; break;
         }

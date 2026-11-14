@@ -3454,6 +3454,8 @@ static class Program
         Command("H", HostCommand.PreviousDocument);
         Command(" bd", HostCommand.CloseDocument);
         Command(" bk", HostCommand.CloseDocument);
+        Command(" bO", HostCommand.CloseOtherDocuments);
+        Command(" bK", HostCommand.CloseAllDocuments);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);

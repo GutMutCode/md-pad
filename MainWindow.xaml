@@ -309,6 +309,8 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.NextDocument}" Executed="NextDocument_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Executed="PreviousDocument_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.CloseDocument}" Executed="CloseDocument_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.CloseOtherDocuments}" Executed="CloseOtherDocuments_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.CloseAllDocuments}" Executed="CloseAllDocuments_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleVim}" Executed="ToggleVim_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.KeySearch}" Executed="KeySearch_Executed" />
     </Window.CommandBindings>
@@ -441,6 +443,8 @@
                 <MenuItem Header="다음 문서(_N)" Command="{x:Static local:OutlineCommands.NextDocument}" InputGestureText="Ctrl+Tab" />
                 <MenuItem Header="이전 문서(_P)" Command="{x:Static local:OutlineCommands.PreviousDocument}" InputGestureText="Ctrl+Shift+Tab" />
                 <MenuItem Header="문서 닫기(_C)" Command="{x:Static local:OutlineCommands.CloseDocument}" InputGestureText="Ctrl+W" />
+                <MenuItem Header="다른 문서 모두 닫기(_O)" Command="{x:Static local:OutlineCommands.CloseOtherDocuments}" />
+                <MenuItem Header="모든 문서 닫기(_A)" Command="{x:Static local:OutlineCommands.CloseAllDocuments}" />
             </MenuItem>
             <!-- Alt+H는 단계 올리기가 쓰므로 P를 쓴다. -->
             <MenuItem Header="도움말(_P)">
@@ -457,6 +461,13 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <Border x:Name="Tab" Margin="0,2,1,0" ToolTip="{Binding Tooltip}">
+                        <Border.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="닫기(_C)" Tag="close" Click="DocTabMenu_Click" />
+                                <MenuItem Header="다른 문서 모두 닫기(_O)" Tag="others" Click="DocTabMenu_Click" />
+                                <MenuItem Header="모든 문서 닫기(_A)" Tag="all" Click="DocTabMenu_Click" />
+                            </ContextMenu>
+                        </Border.ContextMenu>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="TabName" Style="{StaticResource TabButton}" Padding="10,3,4,3" Content="{Binding Label}" Click="DocTab_Click" />
                             <Button x:Name="TabClose" Style="{StaticResource TabButton}" Padding="4,3,8,3" Content="×" Click="DocTabClose_Click" />
