@@ -1,0 +1,210 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace MdPad;
+
+// 글 폴더의 Git 동기화(GitSync). 창이 앞으로 올 때 받아 오고, 글 폴더의 파일을 저장하면 잠시 뒤 커밋해서 올린다.
+// 끝낼 때 올리지 않은 저장이 있으면 올리고 닫는다. 파일 메뉴에서 끄고 켜며, 다음 실행에도 기억한다.
+public partial class MainWindow
+{
+    static readonly string GitSyncFile = Path.Combine(DataFolder, "git-sync.txt");
+
+    // 저장한 뒤 이만큼 더 저장이 없으면 올린다. 저장할 때마다 커밋하지 않도록 모은다.
+    static readonly TimeSpan PushDelay = TimeSpan.FromSeconds(20);
+
+    // 창이 앞으로 올 때마다 받지 않고, 마지막으로 받은 뒤 이만큼 지났을 때만 받는다.
+    static readonly TimeSpan PullInterval = TimeSpan.FromMinutes(2);
+
+    readonly DispatcherTimer _pushTimer = new() { Interval = PushDelay };
+    GitSync? _sync;
+    bool _syncOn;
+    bool _syncBusy;
+    bool _pushPending;
+    DateTime _lastPull = DateTime.MinValue;
+
+    void InitSync()
+    {
+        _syncOn = LoadOnOff(GitSyncFile);
+        _sync = GitSync.For(NotesFolder.Current);
+        UpdateSyncMenu();
+        _pushTimer.Tick += async (_, _) =>
+        {
+            _pushTimer.Stop();
+            await PushNow();
+        };
+        Activated += async (_, _) =>
+        {
+            if (DateTime.Now - _lastPull >= PullInterval) await PullNow();
+        };
+    }
+
+    bool SyncActive => _syncOn && _sync is not null;
+
+    void UpdateSyncMenu()
+    {
+        SyncMenuItem.IsChecked = SyncActive;
+        SyncMenuItem.IsEnabled = _sync is not null;
+        SyncNowMenuItem.IsEnabled = _sync is not null;
+        SyncMenuItem.ToolTip = _sync is null
+            ? $"글 폴더({NotesFolder.Current})가 원격 저장소(origin)가 있는 Git 저장소일 때 쓸 수 있습니다."
+            : $"{_sync.Folder}를 Git 원격 저장소와 맞춥니다.";
+    }
+
+    void SyncToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _syncOn = !_syncOn;
+        SaveSetting(GitSyncFile, _syncOn ? "on" : "off");
+        UpdateSyncMenu();
+        _vim?.ShowMessage(_syncOn ? "글 폴더를 Git으로 자동 동기화합니다." : "Git 자동 동기화를 껐습니다.");
+        if (SyncActive) _ = PushNow();
+    }
+
+    async void SyncNow_Click(object sender, RoutedEventArgs e)
+    {
+        // 메뉴로 부르면 꺼져 있어도 한 번 맞춘다.
+        if (_sync is null) return;
+        await PushNow(force: true);
+    }
+
+    // 글 폴더 안의 파일을 저장했다. 저장이 잠시 멈추면 올린다.
+    void AfterSaved(string path)
+    {
+        if (!SyncActive || !_sync!.Contains(path)) return;
+        _pushPending = true;
+        _pushTimer.Stop();
+        _pushTimer.Start();
+    }
+
+    async Task PullNow()
+    {
+        if (!SyncActive || _syncBusy) return;
+        _syncBusy = true;
+        try
+        {
+            var sync = _sync!;
+            var changed = await Task.Run(sync.Pull);
+            _lastPull = DateTime.Now;
+            if (changed) AfterPulled("다른 컴퓨터에서 고친 글을 받았습니다.");
+        }
+        catch (Exception ex)
+        {
+            ReportSyncError(ex);
+        }
+        finally
+        {
+            _syncBusy = false;
+        }
+    }
+
+    async Task PushNow(bool force = false)
+    {
+        if (_sync is null || (!_syncOn && !force)) return;
+        if (_syncBusy)
+        {
+            // 받는 중이면 끝난 뒤에 다시 한다.
+            _pushTimer.Stop();
+            _pushTimer.Start();
+            return;
+        }
+        _syncBusy = true;
+        _pushPending = false;
+        try
+        {
+            var sync = _sync;
+            var files = await Task.Run(sync.CommitAndPush);
+            _lastPull = DateTime.Now;
+            AfterPulled(files.Count > 0 ? $"글 {files.Count}개를 올렸습니다." : "Git 원격 저장소와 맞췄습니다.");
+        }
+        catch (Exception ex)
+        {
+            _pushPending = true;
+            ReportSyncError(ex, asked: force);
+        }
+        finally
+        {
+            _syncBusy = false;
+        }
+    }
+
+    // 받은 글로 열린 문서를 다시 읽고, 사이드바도 새로 고친다.
+    void AfterPulled(string message)
+    {
+        var skipped = ReloadChangedDocuments();
+        if (IsSidebarOpen)
+        {
+            _sidebar.Tree.Refresh();
+            SyncSidebar();
+        }
+        _vim?.ShowMessage(skipped.Count == 0 ? message : $"{message} 고치는 중인 {string.Join(", ", skipped)}은 다시 읽지 않았습니다.");
+    }
+
+    // 파일이 바뀐 문서를 다시 읽는다. 고치는 중인 문서는 글을 잃지 않도록 그대로 두고 이름을 돌려준다.
+    List<string> ReloadChangedDocuments()
+    {
+        var skipped = new List<string>();
+        foreach (var document in _documents.Items.ToList())
+        {
+            if (document.Path is not { } path || _sync?.Contains(path) != true || !File.Exists(path)) continue;
+
+            string? text;
+            try
+            {
+                text = TextFile.Read(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            if (text is null || text == document.SavedText) continue;
+            if (document.IsDirty)
+            {
+                skipped.Add(document.Name);
+                continue;
+            }
+
+            if (document == CurrentDocument)
+            {
+                var caret = Editor.CaretOffset;
+                Buffer.Load(text);
+                Editor.CaretOffset = Math.Min(caret, Editor.Document.TextLength);
+                _vim?.Reset();
+            }
+            else
+            {
+                document.State.Document.Text = text;
+            }
+            document.State.Document.UndoStack.ClearAll();
+            document.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
+            document.SavedText = document.State.Document.Text;
+            document.BaseHash = RecoveryStore.Hash(text);
+        }
+        UpdateTitle();
+        return skipped;
+    }
+
+    // 합치지 못한 것은 직접 해결해야 하므로, 메뉴로 직접 부른 동기화의 실패와 함께 창으로 알린다.
+    // 오프라인 같은 일시적인 실패는 Vim 상태 줄에만 쓰고, 다음 동기화 때 다시 해 본다.
+    void ReportSyncError(Exception ex, bool asked = false)
+    {
+        var message = ex is GitSyncException ? ex.Message : $"Git 동기화를 하지 못했습니다: {ex.Message}";
+        if (asked || ex is GitSyncException { IsConflict: true }) MessageBox.Show(this, message, AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+        else _vim?.ShowMessage(message);
+    }
+
+    // 창을 닫기 전에 올리지 않은 저장을 올린다. 너무 오래 걸리면 그대로 닫고 다음 실행 때 올린다.
+    void PushBeforeClosing()
+    {
+        if (!SyncActive || !_pushPending) return;
+        _pushTimer.Stop();
+        var sync = _sync!;
+        try
+        {
+            Task.Run(sync.CommitAndPush).Wait(TimeSpan.FromSeconds(15));
+        }
+        catch (AggregateException)
+        {
+            // 닫는 중이라 알릴 곳이 없다. 커밋은 남아 있으면 다음 동기화 때 올라간다.
+        }
+    }
+}

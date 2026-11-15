@@ -253,6 +253,7 @@ static class Program
         PaneVimKeys();
         SidebarIcons();
         MarkupMarks();
+        GitSyncing();
         TextFileReading();
         Recovery();
         SearchText();
@@ -2517,6 +2518,100 @@ static class Program
         panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
         Check("sidebar: other rows keep the tree's indent", name.TranslatePoint(origin, panel).X.ToString(), (12 * SidebarRowPanel.Step + 14).ToString());
         Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
+    }
+
+    // 글 폴더의 Git 동기화. 임시 폴더에 원격(bare) 저장소와 두 컴퓨터 몫의 복제본을 만들어 진짜 git으로 확인한다.
+    static void GitSyncing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mdpad-sync-" + Guid.NewGuid().ToString("N"));
+        string Run(string folder, params string[] args)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            return output;
+        }
+        string Clone(string name)
+        {
+            Run(root, "clone", "-q", Path.Combine(root, "remote.git"), name);
+            var folder = Path.Combine(root, name);
+            Run(folder, "config", "user.name", "test");
+            Run(folder, "config", "user.email", "test@example.com");
+            return folder;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(root);
+            Run(root, "init", "-q", "--bare", "-b", "main", "remote.git");
+            var a = Clone("a");
+            File.WriteAllText(Path.Combine(a, "처음.md"), "# 처음\n");
+            Run(a, "add", "-A");
+            Run(a, "commit", "-q", "-m", "first");
+            Run(a, "push", "-q", "-u", "origin", "main");
+            var b = Clone("b");
+
+            Check("a notes repo with origin syncs", GitSync.For(a) is not null);
+            Check("a folder inside the repo is not the repo itself", GitSync.For(Path.Combine(a, "sub")) is null);
+            Directory.CreateDirectory(Path.Combine(root, "plain"));
+            Check("a folder without git does not sync", GitSync.For(Path.Combine(root, "plain")) is null);
+            Run(root, "init", "-q", "-b", "main", "local-only");
+            Check("a repo without origin does not sync", GitSync.For(Path.Combine(root, "local-only")) is null);
+
+            var syncA = GitSync.For(a)!;
+            var syncB = GitSync.For(b)!;
+            Check("a file inside counts", syncA.Contains(Path.Combine(a, "글", "x.md")));
+            Check("a file outside does not count", !syncA.Contains(Path.Combine(root, "plain", "x.md")));
+
+            File.WriteAllText(Path.Combine(a, "할일.md"), "- [ ] 장보기\n");
+            Check("a saved note is committed and pushed", string.Join(",", syncA.CommitAndPush()), "할일.md");
+            Check("nothing changed commits nothing", syncA.CommitAndPush().Count, 0);
+            // 이 컴퓨터의 git이 CRLF로 꺼낼 수 있으므로 줄바꿈은 맞춰 비교한다.
+            string Read(string folder, string name) => File.ReadAllText(Path.Combine(folder, name)).Replace("\r\n", "\n");
+            Check("the other computer pulls it", syncB.Pull() && Read(b, "할일.md") == "- [ ] 장보기\n");
+            Check("pulling again changes nothing", !syncB.Pull());
+
+            // 다른 줄을 고치면 합쳐진다.
+            File.WriteAllText(Path.Combine(a, "처음.md"), "# 처음\n\nA가 쓴 줄\n");
+            syncA.CommitAndPush();
+            File.WriteAllText(Path.Combine(b, "할일.md"), "- [x] 장보기\n");
+            syncB.CommitAndPush();
+            syncA.Pull();
+            Check("edits to different files merge", Read(a, "할일.md") == "- [x] 장보기\n" && Read(b, "처음.md").Contains("A가 쓴 줄"));
+
+            // 같은 줄을 두 곳에서 고치면 합치지 못하고, 고친 글을 잃지 않은 채 알린다.
+            File.WriteAllText(Path.Combine(a, "할일.md"), "- [x] 장보기 (A)\n");
+            syncA.CommitAndPush();
+            File.WriteAllText(Path.Combine(b, "할일.md"), "- [x] 장보기 (B)\n");
+            var conflict = false;
+            try
+            {
+                syncB.CommitAndPush();
+            }
+            catch (GitSyncException ex)
+            {
+                conflict = ex.IsConflict;
+            }
+            Check("the same line edited on both sides is reported as a conflict", conflict);
+            Check("the local edit is kept after a conflict", Read(b, "할일.md"), "- [x] 장보기 (B)\n");
+            Check("no half-done rebase is left", !Directory.Exists(Path.Combine(b, ".git", "rebase-merge")) && !Directory.Exists(Path.Combine(b, ".git", "rebase-apply")));
+
+            Check("a commit message names the notes", GitSync.CommitMessage(["양심/욕심.md", "할일.md"]).StartsWith("MdPad 자동 저장: 욕심, 할일 ("));
+            Check("a long list is shortened", GitSync.CommitMessage(["a.md", "b.md", "c.md", "d.md", "e.md"]).StartsWith("MdPad 자동 저장: a, b, c 외 2개 ("));
+        }
+        finally
+        {
+            try
+            {
+                foreach (var file in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(root, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     // 편집기에서 커서가 없는 줄의 꾸밈 기호 숨기기. 숨긴 뒤 화면에 남는 글로 확인한다(제목의 #은 단계 아이콘이 된다).

@@ -144,6 +144,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
+        InitSync();
     }
 
     bool IsDirty => CurrentDocument.IsDirty;
@@ -471,6 +472,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         document.BaseHash = RecoveryStore.Hash(text);
         document.Recovery.Clear();
         UpdateTitle();
+        AfterSaved(path);
         return true;
     }
 
@@ -1525,6 +1527,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         var documents = _documents.Items.Where(document => document != CurrentDocument).Prepend(CurrentDocument).ToList();
         if (documents.All(ConfirmDiscard)) _closeConfirmed = true;
         else e.Cancel = true;
+        if (!e.Cancel) PushBeforeClosing();
         base.OnClosing(e);
     }
 
