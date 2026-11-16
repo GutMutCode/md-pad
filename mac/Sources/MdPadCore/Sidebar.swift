@@ -10,6 +10,7 @@ public struct FileTreeItem: Equatable {
     public let isCurrent: Bool
 
     public var arrow: String { isDirectory ? (isExpanded ? "▾" : "▸") : "" }
+    public var icon: FileIcon { FileIcons.icon(name, isDirectory: isDirectory, isExpanded: isExpanded) }
 }
 
 // 사이드바 한 줄의 들여쓰기. 깊이 들어가도 커서 줄의 이름은 다 보이도록, 넘치면 들여쓰기부터 줄이고 줄인 자리에 …를 둔다.

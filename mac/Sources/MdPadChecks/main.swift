@@ -360,5 +360,6 @@ runMarkupChecks()
 try sessionChecks()
 for file in try jsonFiles("highlight") { try runHighlight(file) }
 themeChecks(spec.appendingPathComponent("themes"))
+sidebarIconChecks(spec.appendingPathComponent("themes"))
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

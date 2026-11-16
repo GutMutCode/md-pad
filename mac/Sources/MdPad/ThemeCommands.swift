@@ -49,6 +49,8 @@ extension AppDelegate {
         lineNumbers.needsDisplay = true
         window.backgroundColor = color("panel", .windowBackgroundColor)
         sidebarPane.table.backgroundColor = color("panel", .clear)
+        sidebarPane.iconColor = { [unowned self] name in color(theme?.colorKey(name) ?? name, .secondaryLabelColor) }
+        sidebarPane.table.reloadData()
         applyFontSize()
         applyHighlights()
         applySyntax()

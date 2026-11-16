@@ -57,6 +57,8 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
     let sidebar: FileSidebar
     var promptAccept: ((String) -> Void)?
     var syncing = false
+    // 아이콘 색 이름(blue, muted 등)을 지금 테마의 색으로 바꾼다. 테마를 바꾸면 applyTheme이 다시 정하고 줄을 다시 그린다.
+    var iconColor: (String) -> NSColor = { _ in .secondaryLabelColor }
 
     init(_ host: FileSidebarHost) {
         sidebar = FileSidebar(host)
@@ -214,7 +216,7 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
     // 사이드바를 열 때처럼 목록이 바뀌고 표를 아직 맞추기 전에 표가 그리면, 없는 줄은 그리지 않는다. 곧 sync가 다시 그린다.
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row < sidebar.tree.items.count else { return nil }
-        return SidebarRowView(sidebar.tree.items[row], selected: row == sidebar.tree.selected)
+        return SidebarRowView(sidebar.tree.items[row], selected: row == sidebar.tree.selected, iconColor: iconColor)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -237,16 +239,22 @@ final class SidebarRowView: NSView {
     let marker = NSTextField(labelWithString: "…")
     let depth: Int
     let hasArrow: Bool
+    private var rowFont = NSFont.systemFont(ofSize: 13)
     var selected: Bool { didSet { if selected != oldValue { needsLayout = true } } }
 
-    init(_ item: FileTreeItem, selected: Bool) {
+    init(_ item: FileTreeItem, selected: Bool, iconColor: (String) -> NSColor) {
         depth = item.depth
         hasArrow = item.isDirectory && item.depth > 0
         self.selected = selected
-        label = NSTextField(labelWithString: "\(item.arrow.isEmpty ? " " : item.arrow) \(item.name)")
+        label = NSTextField(labelWithString: "")
         super.init(frame: .zero)
         let font = AppDelegate.writingFont(13)
-        label.font = item.isCurrent ? font.bold : font
+        // 화살표, 종류별 아이콘(Nerd Font 글자, Doom의 nerd-icons), 이름. 지금 문서만 이름을 굵게 쓴다.
+        let row = NSMutableAttributedString(string: "\(item.arrow.isEmpty ? " " : item.arrow) ", attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+        row.append(NSAttributedString(string: item.icon.glyph + " ", attributes: [.font: font, .foregroundColor: iconColor(item.icon.color)]))
+        row.append(NSAttributedString(string: item.name, attributes: [.font: item.isCurrent ? font.bold : font, .foregroundColor: NSColor.labelColor]))
+        label.attributedStringValue = row
+        rowFont = font
         marker.font = font
         marker.textColor = .tertiaryLabelColor
         toolTip = item.fullPath
@@ -273,8 +281,8 @@ final class SidebarRowView: NSView {
 
     // 누른 곳이 폴더의 ▸ ▾ 위인가. 화살표가 작으므로 앞뒤로 조금 넉넉히 본다.
     func arrowContains(_ point: NSPoint) -> Bool {
-        guard hasArrow, let font = label.font else { return false }
-        let width = ("▸ " as NSString).size(withAttributes: [.font: font]).width
+        guard hasArrow else { return false }
+        let width = ("▸ " as NSString).size(withAttributes: [.font: rowFont]).width
         return point.x >= label.frame.minX - 4 && point.x < label.frame.minX + width + 2
     }
 }
