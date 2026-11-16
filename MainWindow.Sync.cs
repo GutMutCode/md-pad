@@ -103,7 +103,14 @@ public partial class MainWindow
         if (_sync is null || (!_syncOn && !force)) return;
         if (_syncBusy)
         {
-            // 받는 중이면 끝난 뒤에 다시 한다.
+            // 받는 중이면 끝난 뒤에 다시 한다. 메뉴로 직접 부른 동기화는 기다리게 하지 않고 곧바로 다시 해 본다.
+            if (force)
+            {
+                _vim?.ShowMessage("받는 중입니다. 끝나면 바로 맞춥니다.");
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                await PushNow(force: true);
+                return;
+            }
             _pushTimer.Stop();
             _pushTimer.Start();
             return;

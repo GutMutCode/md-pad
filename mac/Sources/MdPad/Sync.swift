@@ -72,9 +72,10 @@ extension AppDelegate {
     func pushNow(force: Bool = false) {
         guard let sync, syncOn || force else { return }
         if syncBusy {
-            // 받는 중이면 끝난 뒤에 다시 한다.
+            // 받는 중이면 끝난 뒤에 다시 한다. 메뉴로 직접 부른 동기화는 기다리게 하지 않고 곧바로 다시 해 본다.
             pushTimer?.invalidate()
-            pushTimer = Timer.scheduledTimer(withTimeInterval: AppDelegate.pushDelay, repeats: false) { [weak self] _ in self?.pushNow(force: force) }
+            pushTimer = Timer.scheduledTimer(withTimeInterval: force ? 1 : AppDelegate.pushDelay, repeats: false) { [weak self] _ in self?.pushNow(force: force) }
+            if force { notice("받는 중입니다. 끝나면 바로 맞춥니다.") }
             return
         }
         syncBusy = true
@@ -190,6 +191,8 @@ extension AppDelegate {
         let hint = NSTextField(wrappingLabelWithString: "주소를 비워 두면 글 폴더만 바꿉니다. 글 폴더가 비어 있으면 원격 저장소의 글을 받아 오고, 글이 있으면 그 글을 원격 저장소에 올립니다. 비공개 저장소는 미리 로그인해 두어야 합니다.")
         hint.textColor = .secondaryLabelColor
         hint.font = .systemFont(ofSize: 11)
+        // 줄을 바꿔 다 보이도록 폭을 정해 둔다. 정하지 않으면 한 줄로 잘린다.
+        hint.preferredMaxLayoutWidth = 480
 
         for field in [folderField, remoteField, nameField, emailField] { field.widthAnchor.constraint(equalToConstant: 340).isActive = true }
         let grid = NSGridView(views: [
@@ -203,7 +206,7 @@ extension AppDelegate {
         let stack = NSStackView(views: [grid, hint])
         stack.orientation = .vertical
         stack.alignment = .leading
-        hint.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
+        hint.widthAnchor.constraint(equalToConstant: 480).isActive = true
         stack.frame = NSRect(x: 0, y: 0, width: 520, height: 180)
         stack.layoutSubtreeIfNeeded()
         stack.frame.size = stack.fittingSize

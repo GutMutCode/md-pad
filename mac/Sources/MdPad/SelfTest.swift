@@ -527,6 +527,11 @@ final class SelfTest {
         check("글 폴더가 작업 폴더", app.workFolder() == FileTreeModel.normalize(notes.path) && UserDefaults.standard.string(forKey: SidebarPane.rootKey) == FileTreeModel.normalize(notes.path))
         let item = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.first { $0.action == #selector(AppDelegate.openNotesFolder) }
         check("파일 메뉴에 ⌥⌘N", item?.keyEquivalent == "n" && item?.keyEquivalentModifierMask == [.command, .option])
+        // 실제 키처럼 메뉴에 ⌥⌘N을 보내 본다. ⌥를 누르면 글자는 ˜가 되지만 메뉴는 누른 키(n)로 찾는다.
+        app.closeSidebar()
+        let shortcut = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0, windowNumber: window.windowNumber,
+                                        context: nil, characters: "˜", charactersIgnoringModifiers: "n", isARepeat: false, keyCode: UInt16(kVK_ANSI_N))!
+        check("⌥⌘N으로 글 폴더를 엶", NSApp.mainMenu?.performKeyEquivalent(with: shortcut) == true && app.isSidebarOpen && pane.sidebar.tree.root == FileTreeModel.normalize(notes.path))
 
         pane.sidebar.process("q")
         check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
