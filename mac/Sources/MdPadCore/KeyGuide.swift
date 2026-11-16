@@ -185,6 +185,8 @@ public enum KeyGuide {
         KeyEntry("바로 전 문서", vim: "Space `", words: "탭 버퍼 전환"),
         KeyEntry("문서 닫기", "⌘W", vim: "Space b d|Space b k|:bd", words: "탭 닫기 버퍼 close", command: "closeCurrentDocument"),
         KeyEntry("저장하지 않고 문서 닫기", vim: ":bd!", words: "버리기 탭 닫기"),
+        KeyEntry("다른 문서 모두 닫기", vim: "Space b O", words: "탭 정리 나머지 버퍼 close other kill", command: "closeOtherDocuments"),
+        KeyEntry("모든 문서 닫기", vim: "Space b K", words: "탭 정리 전부 버퍼 close all kill", command: "closeAllDocuments"),
 
         // 보기
         KeyEntry("글자 크게", "⌘=", words: "글자 크기 확대 폰트 zoom font", command: "increaseFontSize"),

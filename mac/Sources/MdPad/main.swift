@@ -311,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("다른 이름으로 저장…", #selector(saveDocumentAs), "s", [.command, .shift]),
             .separator(),
             item("문서 닫기", #selector(closeCurrentDocument), "w"),
+            item("다른 문서 모두 닫기", #selector(closeOtherDocuments), ""),
+            item("모든 문서 닫기", #selector(closeAllDocuments), ""),
         ])
         add("편집", [
             item("실행 취소", Selector(("undo:")), "z"),

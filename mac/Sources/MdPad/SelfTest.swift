@@ -513,6 +513,26 @@ final class SelfTest {
     func documents() {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
         while app.documents.items.count > 1 { app.removeDocument(app.current) }
+
+        // 다른 문서 모두 닫기와 모든 문서 닫기. 저장할 것이 없으면 묻지 않는다.
+        app.load("남길 글")
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        app.open(fixtures.appendingPathComponent("media.md"))
+        let keep = app.current!
+        check("세 문서를 엶", app.documents.items.count == 3)
+        press(kVK_Space, characters: " ")
+        press(kVK_ANSI_B, characters: "b")
+        press(kVK_ANSI_O, characters: "O", flags: .shift)
+        check("Space b O는 지금 문서만 남김", app.documents.items.count == 1 && app.current === keep && app.tabs.isHidden, "\(app.documents.items.map(\.name))")
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        let tab = app.tabs.arrangedSubviews.first { ($0 as? NSButton)?.title == keep.name } as? NSButton
+        let others = tab?.menu?.items.first { $0.title == "다른 문서 모두 닫기" }
+        check("탭 메뉴에 다른 문서 닫기", others != nil)
+        if let others { app.tabMenuChosen(others) }
+        check("탭 메뉴는 누른 탭을 남김", app.documents.items.count == 1 && app.current === keep)
+        app.closeAllDocuments()
+        check("모든 문서를 닫으면 빈 문서 하나", app.documents.items.count == 1 && app.current !== keep && editor.text.length == 0)
+
         app.load("첫 글")
         check("문서가 하나면 탭이 없음", app.tabs.isHidden)
 

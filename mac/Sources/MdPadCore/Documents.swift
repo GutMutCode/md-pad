@@ -132,6 +132,8 @@ public enum HostCommand {
     case previousDocument
     case closeDocument
     case discardDocument
+    case closeOtherDocuments
+    case closeAllDocuments
     case newDocument
     case insertLink
     case findReplace

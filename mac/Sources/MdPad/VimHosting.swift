@@ -52,6 +52,8 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .previousDocument: cycleDocument(-1)
         case .closeDocument: closeDocument(current)
         case .discardDocument: removeDocument(current)
+        case .closeOtherDocuments: closeOtherDocuments()
+        case .closeAllDocuments: closeAllDocuments()
         case .keySearch: openKeySearch()
         case .toggleZen: toggleZen(fullscreen: false)
         case .toggleZenFullscreen: toggleZen(fullscreen: true)

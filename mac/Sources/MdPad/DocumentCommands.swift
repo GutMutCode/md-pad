@@ -231,6 +231,31 @@ extension AppDelegate {
         if confirmDiscard(document) { removeDocument(document) }
     }
 
+    // 지금 문서 말고 모두 닫는다(Doom의 SPC b O). 저장하지 않은 문서는 하나씩 보여 주며 묻고, 취소하면 거기서 멈춘다.
+    @objc func closeOtherDocuments() {
+        let keep = current!
+        let closed = closeDocuments(documents.items.filter { $0 !== keep })
+        if !keep.state.isClosed && current !== keep { goToDocument(keep) }
+        notice(closed == 0 ? "닫을 다른 문서가 없습니다." : "다른 문서 \(closed)개를 닫았습니다.")
+    }
+
+    // 모든 문서를 닫는다(Doom의 SPC b K). 다 닫으면 빈 문서가 남는다.
+    @objc func closeAllDocuments() {
+        let closed = closeDocuments(documents.items)
+        notice("문서 \(closed)개를 닫았습니다.")
+    }
+
+    // 차례대로 닫고 닫은 수를 돌려준다. 저장할지 물었을 때 취소하면 남은 문서는 그대로 둔다.
+    func closeDocuments(_ list: [OpenDocument]) -> Int {
+        var closed = 0
+        for document in list {
+            guard confirmDiscard(document) else { break }
+            removeDocument(document)
+            closed += 1
+        }
+        return closed
+    }
+
     // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
     func removeDocument(_ document: OpenDocument) {
         if document === current { showDocument(documents.other ?? makeDocument()) }
@@ -273,6 +298,18 @@ extension AppDelegate {
     // MARK: 탭
 
     // 문서가 둘 이상일 때만 탭을 보여 준다.
+    @objc func tabMenuChosen(_ sender: NSMenuItem) {
+        guard let (document, action) = sender.representedObject as? (OpenDocument, String) else { return }
+        switch action {
+        case "close": closeDocument(document)
+        case "others":
+            goToDocument(document)
+            closeOtherDocuments()
+        default: closeAllDocuments()
+        }
+        window.makeFirstResponder(view)
+    }
+
     func updateTabs() {
         let documents = self.documents.items
         tabs.isHidden = documents.count < 2 || isZen
@@ -296,6 +333,15 @@ extension AppDelegate {
             tab.tag = index
             tab.state = document === current ? .on : .off
             tab.toolTip = document.path?.path ?? document.name
+            // 오른쪽 클릭 메뉴. "다른 문서 모두 닫기"는 누른 탭을 남긴다.
+            let menu = NSMenu()
+            for (title, action) in [("닫기", "close"), ("다른 문서 모두 닫기", "others"), ("모든 문서 닫기", "all")] {
+                let item = NSMenuItem(title: title, action: #selector(tabMenuChosen(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = (document, action)
+                menu.addItem(item)
+            }
+            tab.menu = menu
             let close = NSButton(title: "×", target: self, action: #selector(tabCloseClicked(_:)))
             close.isBordered = false
             close.controlSize = .small

@@ -862,6 +862,9 @@ public final class VimMode {
         case "n", "]": host.run(.nextDocument)
         case "p", "[": host.run(.previousDocument)
         case "d", "k": host.run(.closeDocument)
+        // Doom의 SPC b O(kill other buffers), SPC b K(kill all buffers).
+        case "O": host.run(.closeOtherDocuments)
+        case "K": host.run(.closeAllDocuments)
         case "N": host.run(.newDocument)
         default: message = "없는 명령입니다: SPC b \(c)"
         }
