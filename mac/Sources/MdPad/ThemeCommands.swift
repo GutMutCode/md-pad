@@ -117,7 +117,9 @@ extension AppDelegate {
         let all = NSRange(location: 0, length: storage.length)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         var colors: [MarkdownHighlight.Kind: NSColor] = [:]
-        for span in MarkdownHighlight.spans(storage.string as NSString) where NSMaxRange(span.range) <= storage.length {
+        let spans = MarkdownHighlight.spans(storage.string as NSString)
+        applyLook(spans)
+        for span in spans where NSMaxRange(span.range) <= storage.length {
             let color = colors[span.kind] ?? NSColor(theme, AppDelegate.themeKey(span.kind)) ?? .textColor
             colors[span.kind] = color
             layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: span.range)

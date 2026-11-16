@@ -67,6 +67,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var lineNumbers: LineNumberRuler!
     var lineNumbersMenuItem: NSMenuItem?
     var relativeLineNumbersMenuItem: NSMenuItem?
+    // 편집기 안의 글 모양(EditorLook). 둘 다 처음에는 켜져 있다.
+    var scaleHeadings = UserDefaults.standard.object(forKey: AppDelegate.headingSizeKey) as? Bool ?? true
+    var hideMarkup = UserDefaults.standard.object(forKey: AppDelegate.hideMarkupKey) as? Bool ?? true
+    lazy var headingSizeMenuItem: NSMenuItem = {
+        let item = NSMenuItem(title: "제목 크게", action: #selector(toggleHeadingSize), keyEquivalent: "")
+        item.state = scaleHeadings ? .on : .off
+        return item
+    }()
+    lazy var hideMarkupMenuItem: NSMenuItem = {
+        let item = NSMenuItem(title: "꾸밈 기호 숨기기", action: #selector(toggleHideMarkup), keyEquivalent: "")
+        item.state = hideMarkup ? .on : .off
+        return item
+    }()
+    // 마지막으로 칠한 마크다운 자리. 커서 줄이 바뀔 때 글꼴만 다시 맞추려고 둔다.
+    var lookSpans: [MarkdownHighlight.Span] = []
+    var lookFonts: [EditorLook.Style: NSFont] = [:]
+    var rawLine: NSRange?
     var previewDetached = UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool ?? false
     var previewWindow: NSWindow?
     var previewWindowMenuItem: NSMenuItem!
@@ -180,7 +197,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             // 접기는 글을 바꾸지 않으므로 미리보기를 다시 그리지 않는다. 구역만 보기는 미리보기도 그 구역만 보인다.
             if editor.text as String != renderedText { scheduleRender() }
         }
-        view.onVimChanged = { [unowned self] in updateStatus() }
+        view.onVimChanged = { [unowned self] in
+            updateStatus()
+            updateShownLine()
+        }
+        view.onMouseUp = { [unowned self] in updateShownLine() }
         view.onOptionKey = { [unowned self] in handleOptionKey($0) }
         view.onEscapeWithoutVim = { [unowned self] in
             guard isZen else { return false }
@@ -377,6 +398,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("Vim 모드", #selector(toggleVim), ""),
             lineNumbersMenuItem!,
             relativeLineNumbersMenuItem!,
+            headingSizeMenuItem,
+            hideMarkupMenuItem,
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
             item("문서 전체 접기·펴기 (⇧Tab)", #selector(cycleFoldsCommand), ""),
@@ -495,6 +518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if let vim = view.vim, !view.isProcessingKey { vim.syncFromEditor() }
         followCaret()
         lineNumbers?.caretMoved()
+        updateShownLine()
         scheduleSessionSave()
     }
 
@@ -594,6 +618,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             if storage.length > 0 { storage.addAttributes([.font: font, .foregroundColor: foreground, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length)) }
         }
         lineNumbers?.refresh()
+        applyLookFonts()
     }
 
     @objc func increaseFontSize() { setFontSize(fontSize + 1) }

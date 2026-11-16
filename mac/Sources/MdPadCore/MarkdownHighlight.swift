@@ -21,6 +21,91 @@ public enum MarkdownHighlight {
     static let strong = try! NSRegularExpression(pattern: "\\*\\*(?=\\S).+?(?<=\\S)\\*\\*|__(?=\\S).+?(?<=\\S)__")
     static let emphasis = try! NSRegularExpression(pattern: "(?<!\\*)\\*(?=[^\\s*]).+?(?<=[^\\s*])\\*(?!\\*)|(?<![\\p{L}\\p{N}_])_(?=[^\\s_]).+?(?<=[^\\s_])_(?![\\p{L}\\p{N}_])")
 
+    static let headingMark = try! NSRegularExpression(pattern: "^ {0,3}#{1,6}[ \\t]+")
+
+    // 숨길 꾸밈 기호 하나. symbol이 있으면 숨기는 대신 그 글자를 그린다(제목의 단계 아이콘, 체크박스).
+    public struct Mark: Equatable {
+        public var start: Int
+        public var end: Int
+        public var symbol: String?
+    }
+
+    // 제목 단계마다의 아이콘. Doom의 org-superstar와 같은 차례이고, 앱에 넣은 글꼴에 없는 ✜ 대신 ◆를 쓴다.
+    public static let headingIcons = ["◉", "○", "✸", "✿", "✤", "◆"]
+
+    // 체크박스 [ ]와 [x]를 그릴 기호. Doom의 ligatures +extra와 같다.
+    public static let openCheckbox = "☐"
+    public static let doneCheckbox = "☑"
+
+    public static func headingLevel(_ kind: Kind) -> Int? {
+        switch kind {
+        case .heading1: 1
+        case .heading2: 2
+        case .heading3: 3
+        case .heading4: 4
+        case .heading5: 5
+        case .heading6: 6
+        default: nil
+        }
+    }
+
+    // 커서가 없는 줄에서 숨길 꾸밈 기호의 자리(Doom의 markdown-hide-markup, Obsidian의 라이브 미리보기). Windows의 Marks와 같다.
+    // 제목의 #과 뒤 공백, 굵게·기울임의 별표와 밑줄, 인라인 코드의 백틱, 링크의 [ ]와 (주소)를 숨긴다.
+    // 이미지(![...](...))는 숨기면 대체 글만 남아 헷갈리므로 그대로 둔다. 겹치는 자리는 합쳐 차례대로 돌려준다.
+    public static func marks(_ text: NSString, _ spans: [Span]) -> [Mark] {
+        var marks: [Mark] = []
+        func add(_ from: Int, _ to: Int, _ symbol: String? = nil) {
+            if to > from { marks.append(Mark(start: from, end: to, symbol: symbol)) }
+        }
+
+        for (i, span) in spans.enumerated() {
+            let start = span.range.location
+            let end = NSMaxRange(span.range)
+            if let level = headingLevel(span.kind) {
+                // 제목 글이 없으면 # 자체가 보이는 전부이므로 숨기지 않는다.
+                if let mark = headingMark.firstMatch(in: text as String, range: span.range), mark.range.location == start, mark.range.length < span.range.length {
+                    add(start, start + mark.range.length, headingIcons[level - 1] + " ")
+                }
+                continue
+            }
+            switch span.kind {
+            case .marker where span.range.length == 3 && text.character(at: start) == 91 && text.character(at: end - 1) == 93:
+                // 목록 기호 뒤의 체크박스만 marker로 칠해지므로, [ ]가 marker면 체크박스다.
+                add(start, end, text.character(at: start + 1) == 32 ? openCheckbox : doneCheckbox)
+            case .strong:
+                add(start, start + 2)
+                add(end - 2, end)
+            case .emphasis:
+                add(start, start + 1)
+                add(end - 1, end)
+            case .code:
+                var ticks = 0
+                while ticks < span.range.length && text.character(at: start + ticks) == 96 { ticks += 1 }
+                if ticks * 2 < span.range.length {
+                    add(start, start + ticks)
+                    add(end - ticks, end)
+                }
+            case .link where text.character(at: start) == 91 && i + 1 < spans.count && spans[i + 1].kind == .url && spans[i + 1].range.location == end:
+                add(start, start + 1)
+                add(end - 1, NSMaxRange(spans[i + 1].range))
+            default:
+                break
+            }
+        }
+
+        // 제목의 #은 줄 맨 앞에 혼자 있으므로 다른 기호와 합쳐지지 않는다.
+        marks.sort { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
+        var merged: [Mark] = []
+        for mark in marks {
+            if let last = merged.last, mark.start <= last.end {
+                merged[merged.count - 1].end = max(last.end, mark.end)
+            } else {
+                merged.append(mark)
+            }
+        }
+        return merged
+    }
+
     public static func spans(_ text: NSString) -> [Span] {
         var spans: [Span] = []
         var openFence: (char: unichar, length: Int)?

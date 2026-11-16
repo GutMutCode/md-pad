@@ -144,6 +144,8 @@ public enum HostCommand {
     case togglePreviewFollowPlace
     case toggleLineNumbers
     case toggleRelativeLineNumbers
+    case toggleHeadingSize
+    case toggleHideMarkup
     case togglePreviewWindow
     case pickTheme
     case quit

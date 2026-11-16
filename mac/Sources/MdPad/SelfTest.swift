@@ -57,26 +57,29 @@ final class SelfTest {
     }
 
     // 화면에 높이를 가진 줄의 글과 위치. 숨긴 글리프는 다음 글리프로 연결되므로 글자 위치로는 물을 수 없다.
-    func visibleLines() -> [(text: String, top: CGFloat)] {
+    func visibleLines() -> [(text: String, top: CGFloat, height: CGFloat)] {
         layout.ensureLayout(for: view.textContainer!)
         let text = editor.store.text
-        var lines: [(String, CGFloat)] = []
+        var lines: [(String, CGFloat, CGFloat)] = []
         layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) { rect, _, _, glyphs, _ in
             guard rect.height > 0 else { return }
 
             let chars = self.layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
             let shown = (chars.location..<NSMaxRange(chars)).filter { !self.layout.isHidden($0) }
             let body = shown.map { text.substring(with: NSRange(location: $0, length: 1)) }.joined()
-            lines.append((body.trimmingCharacters(in: .newlines), rect.minY))
+            lines.append((body.trimmingCharacters(in: .newlines), rect.minY, rect.height))
         }
         return lines
     }
 
-    func checkLines(_ name: String, _ expected: [String], lineHeight: CGFloat) {
+    // 보이는 줄이 사이 빈틈 없이 차례대로 붙어 있다. 제목은 크게 그리므로 줄마다 높이가 다를 수 있다.
+    func checkLines(_ name: String, _ expected: [String]) {
         let lines = visibleLines()
         check("\(name) 보이는 줄", lines.map(\.text) == expected, "\(lines.map(\.text))")
-        for (n, line) in lines.enumerated() where abs(line.top - CGFloat(n) * lineHeight) > 0.5 {
-            check("\(name) \(n)번째 줄의 위치", false, "\(line.top), 줄 높이 \(lineHeight)")
+        var top: CGFloat = 0
+        for (n, line) in lines.enumerated() {
+            if abs(line.top - top) > 0.5 { check("\(name) \(n)번째 줄의 위치", false, "\(line.top), 앞 줄 끝 \(top)") }
+            top = line.top + line.height
         }
     }
 
@@ -87,8 +90,10 @@ final class SelfTest {
         if app.lineNumbers.isShown { app.setLineNumbers(number: false, relative: false) }
         if app.previewDetached { app.setPreviewDetached(false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
+        setbuf(stdout, nil)
         fonts()
         hiding()
+        editorLook()
         largeFolds()
         narrowing()
         composition()
@@ -1046,14 +1051,81 @@ final class SelfTest {
         check("줄 끝의 커서는 영문 한 글자 폭", abs(view.characterWidth(at: 5) - a) < 0.5 && abs(view.characterWidth(at: 6) - a) < 0.5)
     }
 
+    // 편집기 안의 글 모양. 커서가 없는 줄의 꾸밈 기호를 숨기고, 제목은 크게, 굵게·기울임은 그 글꼴로 그린다.
+    func editorLook() {
+        if !app.scaleHeadings || !app.hideMarkup { app.setEditorLook(scaleHeadings: true, hideMarkup: true) }
+        view.vim?.enterNormal()
+        let text = "# 제목\n\n앞 **굵게** *기울임* 뒤\n- [ ] 할 일\n끝 -> 줄"
+        app.load(text)
+        let ns = text as NSString
+        editor.select(ns.length)
+        settle()
+        layout.ensureLayout(for: view.textContainer!)
+        func glyphHidden(_ index: Int) -> Bool { layout.propertyForGlyph(at: layout.glyphIndexForCharacter(at: index)).contains(.null) }
+        func font(_ index: Int) -> NSFont { view.textStorage!.attribute(.font, at: index, effectiveRange: nil) as! NSFont }
+        let strong = ns.range(of: "**굵게**").location
+        let emphasis = ns.range(of: "*기울임*").location
+        let checkbox = ns.range(of: "[ ]").location
+        let base = AppDelegate.writingFont(app.fontSize).pointSize
+
+        check("커서가 없는 줄의 별표를 숨김", glyphHidden(strong) && glyphHidden(strong + 1) && glyphHidden(strong + 4) && !glyphHidden(strong + 2))
+        check("기울임의 별표를 숨김", glyphHidden(emphasis) && glyphHidden(emphasis + 4))
+        check("제목의 #은 아이콘 자리로 남음", !glyphHidden(0) && !glyphHidden(1) && layout.mark(at: 0)?.symbol == "◉ ")
+        check("체크박스는 기호 한 칸만 남음", !glyphHidden(checkbox) && glyphHidden(checkbox + 1) && glyphHidden(checkbox + 2) && layout.mark(at: checkbox)?.symbol == "☐")
+        check("제목은 크게", abs(font(2).pointSize - base * 1.4) < 0.1, "\(font(2).pointSize)")
+        check("제목 줄이 본문 줄보다 높음", lineTop(ns.range(of: "앞").location) - lineTop(0) > (lineTop(ns.range(of: "끝").location) - lineTop(checkbox)) + 2)
+        let manager = NSFontManager.shared
+        check("굵게는 굵은 글꼴", manager.traits(of: font(strong + 2)).contains(.boldFontMask))
+        check("기울임은 기울인 글꼴", manager.traits(of: font(emphasis + 1)).contains(.italicFontMask))
+        check("나머지는 본문 글꼴", font(ns.range(of: "뒤").location) == AppDelegate.writingFont(app.fontSize))
+        let arrow = ns.range(of: "->")
+        var languageRange = NSRange()
+        let language = view.textStorage!.attribute(AppDelegate.languageKey, at: arrow.location, effectiveRange: &languageRange) as? String
+        check("한글 옆의 ->도 영문으로 잡아 합자가 됨", language == "en" && languageRange == arrow, "\(String(describing: language)) \(languageRange)")
+        check("한글은 그대로", view.textStorage!.attribute(AppDelegate.languageKey, at: arrow.location - 2, effectiveRange: nil) == nil)
+
+        // 커서가 들어온 줄은 기호를 다시 보여 주고, 떠난 줄은 숨긴다.
+        editor.select(strong + 3)
+        settle()
+        check("커서 줄은 기호를 보여 줌", !glyphHidden(strong) && !glyphHidden(strong + 1))
+        editor.select(0)
+        settle()
+        check("커서가 떠난 줄은 다시 숨김", glyphHidden(strong))
+        check("커서가 들어온 제목 줄은 #을 보여 줌", layout.mark(at: 0) == nil)
+
+        // Vim 입력 모드에서는 커서 줄의 제목도 본문 크기다. 일반 모드로 돌아오면 다시 키운다.
+        view.keyDown(with: keyEvent(kVK_ANSI_A, "a"))
+        settle()
+        check("입력 모드의 커서 줄 제목은 본문 크기", abs(font(2).pointSize - base) < 0.1, "\(font(2).pointSize)")
+        view.keyDown(with: keyEvent(kVK_Escape, "\u{1b}"))
+        settle()
+        check("일반 모드에서는 다시 크게", abs(font(2).pointSize - base * 1.4) < 0.1, "\(font(2).pointSize)")
+
+        // 글을 고쳐도 꾸밈이 따라온다.
+        editor.select(ns.length)
+        app.load(text + " **새 굵게**")
+        settle()
+        let added = (editor.text as NSString).range(of: "새 굵게").location
+        check("새로 쓴 굵게도 굵은 글꼴", manager.traits(of: font(added)).contains(.boldFontMask))
+
+        // 끄고 켜기. 다음 실행에도 기억한다.
+        app.toggleHideMarkup()
+        check("꾸밈 기호 숨기기를 끔", !glyphHidden(strong) && !app.hideMarkup && app.hideMarkupMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.hideMarkupKey) as? Bool == false)
+        app.toggleHeadingSize()
+        check("제목 크게를 끔", abs(font(2).pointSize - base) < 0.1 && app.headingSizeMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.headingSizeKey) as? Bool == false)
+        check("제목을 작게 해도 굵게는 굵은 글꼴", manager.traits(of: font(strong + 2)).contains(.boldFontMask))
+        app.setEditorLook(scaleHeadings: true, hideMarkup: true)
+        check("다시 켬", glyphHidden(strong) && abs(font(2).pointSize - base * 1.4) < 0.1)
+    }
+
     func hiding() {
         app.load("# A\na\n\n# B\nb")
         let line = lineTop(4) - lineTop(0)
         check("줄 높이가 있음", line > 0)
-        checkLines("펼친 상태", ["# A", "a", "", "# B", "b"], lineHeight: line)
+        checkLines("펼친 상태", ["# A", "a", "", "# B", "b"])
 
         editor.folds.toggle(0)
-        checkLines("# A를 접음", ["# A", "# B", "b"], lineHeight: line)
+        checkLines("# A를 접음", ["# A", "# B", "b"])
         check("저장되는 글은 그대로", editor.store.text as String == "# A\na\n\n# B\nb")
 
         view.setSelectedRange(NSRange(location: 5, length: 0))
@@ -1061,18 +1133,18 @@ final class SelfTest {
         check("숨긴 곳에 커서를 두지 않음", view.selectedRange().location == 2, "\(view.selectedRange())")
 
         editor.folds.openAll()
-        checkLines("다시 폄", ["# A", "a", "", "# B", "b"], lineHeight: line)
+        checkLines("다시 폄", ["# A", "a", "", "# B", "b"])
 
         // 글 끝까지 접어도 제목 줄이 남는다.
         editor.select(7)
         editor.folds.toggle(7)
-        checkLines("마지막 구역을 접음", ["# A", "a", "", "# B"], lineHeight: line)
+        checkLines("마지막 구역을 접음", ["# A", "a", "", "# B"])
         editor.folds.openAll()
 
         // CRLF 파일에서도 빈 줄이 남지 않는다.
         app.load("# A\r\na\r\n\r\n# B\r\nb")
         editor.folds.toggle(0)
-        checkLines("CRLF", ["# A", "# B", "b"], lineHeight: line)
+        checkLines("CRLF", ["# A", "# B", "b"])
         check("CRLF는 그대로", editor.store.text as String == "# A\r\na\r\n\r\n# B\r\nb")
         editor.folds.openAll()
     }
@@ -1147,15 +1219,14 @@ final class SelfTest {
 
     func narrowing() {
         app.load("# A\na\n\n# B\nb\n\n# C\nc")
-        let line = lineTop(4) - lineTop(0)
         editor.narrow(7, 12)
-        checkLines("구역만 보기", ["# B", "b"], lineHeight: line)
+        checkLines("구역만 보기", ["# B", "b"])
 
         check("구역 밖은 고칠 수 없음", !view.shouldChangeText(in: NSRange(location: 0, length: 1), replacementString: "x"))
         view.setSelectedRange(NSRange(location: 0, length: 0))
         check("구역 밖에 커서를 두지 않음", view.selectedRange().location == 7, "\(view.selectedRange())")
         editor.widen()
-        checkLines("넓힘", ["# A", "a", "", "# B", "b", "", "# C", "c"], lineHeight: line)
+        checkLines("넓힘", ["# A", "a", "", "# B", "b", "", "# C", "c"])
     }
 
     // 입력기가 NSTextView에 보내는 호출 순서 그대로 한글을 조합한다.

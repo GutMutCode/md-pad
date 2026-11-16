@@ -12,9 +12,17 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     // 글이 바뀔 때마다 는다. 줄 번호 칸이 줄을 다시 셀 때를 안다.
     private(set) var editVersion = 0
 
+    // 커서가 없는 줄에서 숨길 꾸밈 기호(문서 전체 기준, 차례대로). 꺼 두면 비어 있다(EditorLook).
+    private(set) var marks: [MarkdownHighlight.Mark] = []
+    // 기호를 보여 주는 줄(문서 전체 기준). 보통은 커서 줄이다.
+    private(set) var shownLine = NSRange(location: NSNotFound, length: 0)
+    // 기호 글자는 한 칸 폭이라 한글(두 칸) 옆에서 작아 보이므로 이만큼 키워 그린다. Windows와 같다.
+    static let symbolScale: CGFloat = 1.4
+
     override init() {
         super.init()
         delegate = self
+        allowsNonContiguousLayout = true
     }
 
     required init?(coder: NSCoder) {
@@ -28,6 +36,64 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     func isHidden(_ index: Int) -> Bool {
         hiddenSet.contains(index)
+    }
+
+    // 꾸밈 기호를 바꾼다. 앞뒤가 같은 기호는 그대로 두고, 달라진 곳만 다시 배치한다.
+    // 글이 바뀐 곳 뒤의 기호는 글 끝에서의 거리가 같으므로 그것으로 맞춰 본다.
+    func setMarks(_ new: [MarkdownHighlight.Mark]) {
+        let old = marks
+        let oldLength = marksTextLength
+        marks = new
+        guard let storage = textStorage else { return }
+        marksTextLength = storage.length
+        guard old != new || oldLength != storage.length else { return }
+
+        var prefix = 0
+        while prefix < old.count && prefix < new.count && old[prefix] == new[prefix] { prefix += 1 }
+        var suffix = 0
+        while suffix < old.count - prefix && suffix < new.count - prefix {
+            let a = old[old.count - 1 - suffix], b = new[new.count - 1 - suffix]
+            guard a.symbol == b.symbol, a.end - a.start == b.end - b.start, oldLength - a.start == storage.length - b.start else { break }
+            suffix += 1
+        }
+        let changed = old[prefix..<(old.count - suffix)].map { ($0.start, $0.end) } + new[prefix..<(new.count - suffix)].map { ($0.start, $0.end) }
+        guard let from = changed.map(\.0).min(), let to = changed.map(\.1).max() else { return }
+        invalidate(NSRange(location: from, length: to - from))
+    }
+
+    // setMarks가 글 끝에서의 거리를 재려고 기억하는 글 길이.
+    private var marksTextLength = 0
+
+    // 기호를 보여 줄 줄을 바꾼다. 떠난 줄과 들어온 줄만 다시 배치한다.
+    func showLine(_ line: NSRange) {
+        guard line != shownLine else { return }
+        let previous = shownLine
+        shownLine = line
+        guard !marks.isEmpty else { return }
+        if previous.location != NSNotFound { invalidate(previous) }
+        if line.location != NSNotFound { invalidate(line) }
+    }
+
+    private func invalidate(_ range: NSRange) {
+        guard let storage = textStorage else { return }
+        let clipped = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
+        guard clipped.length > 0 || range.length == 0 else { return }
+        invalidateGlyphs(forCharacterRange: clipped, changeInLength: 0, actualCharacterRange: nil)
+        invalidateLayout(forCharacterRange: clipped, actualCharacterRange: nil)
+        // 편집기 전체를 다시 그리게 하면 NSTextView가 글 전체를 배치하므로 그 줄만 다시 그린다.
+        invalidateDisplay(forCharacterRange: clipped)
+    }
+
+    // index를 덮은 기호(커서 줄의 것은 빼고). 기호는 차례대로 겹치지 않게 들어 있다.
+    func mark(at index: Int) -> MarkdownHighlight.Mark? {
+        var low = 0
+        var high = marks.count
+        while low < high {
+            let mid = (low + high) / 2
+            if marks[mid].end <= index { low = mid + 1 } else { high = mid }
+        }
+        guard low < marks.count, marks[low].start <= index, !NSLocationInRange(marks[low].start, shownLine) else { return nil }
+        return marks[low]
     }
 
     // 숨긴 줄은 줄바꿈까지 통째로 숨겨야 빈 줄이 남지 않는다. 글이 거기서 끝나면 제목 줄의 줄바꿈을 대신 숨긴다.
@@ -82,12 +148,34 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         font: NSFont,
         forGlyphRange range: NSRange
     ) -> Int {
-        if hidden.isEmpty { return 0 }
+        if hidden.isEmpty && marks.isEmpty { return 0 }
 
         var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
-        // 줄바꿈은 남긴다. 함께 숨기면 앞뒤 줄이 한 줄로 붙어 다음에 보이는 줄이 엉뚱한 곳에서 꺾인다.
-        for i in 0..<range.length where isHidden(characterIndexes[i]) && !changed[i].contains(.controlCharacter) { changed[i] = .null }
-        layoutManager.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        var replaced = Array(UnsafeBufferPointer(start: glyphs, count: range.length))
+        var space: CGGlyph?
+        for i in 0..<range.length {
+            let index = characterIndexes[i]
+            // 줄바꿈은 남긴다. 함께 숨기면 앞뒤 줄이 한 줄로 붙어 다음에 보이는 줄이 엉뚱한 곳에서 꺾인다.
+            if changed[i].contains(.controlCharacter) { continue }
+            if isHidden(index) {
+                changed[i] = .null
+            } else if let mark = mark(at: index) {
+                // 기호(◉ , ☐)를 그릴 자리는 그 글자 수만큼 빈칸을 두고 drawGlyphs가 그 위에 그린다. 나머지는 폭 없이 숨긴다.
+                if let symbol = mark.symbol, index - mark.start < (symbol as NSString).length {
+                    if space == nil {
+                        var unit: UniChar = 32
+                        var glyph: CGGlyph = 0
+                        CTFontGetGlyphsForCharacters(font as CTFont, &unit, &glyph, 1)
+                        space = glyph
+                    }
+                    replaced[i] = space!
+                    changed[i] = []
+                } else {
+                    changed[i] = .null
+                }
+            }
+        }
+        layoutManager.setGlyphs(replaced, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
         return range.length
     }
 
@@ -124,6 +212,39 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
             let used = lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
             ("..." as NSString).draw(at: NSPoint(x: origin.x + used.maxX, y: origin.y + used.minY), withAttributes: attributes)
+        }
+        drawSymbols(chars, at: origin)
+    }
+
+    // 제목의 단계 아이콘과 체크박스를 비워 둔 칸에 키워 그린다. 키운 글자는 원래 글자 칸의 가운데에 맞춘다.
+    private func drawSymbols(_ chars: NSRange, at origin: NSPoint) {
+        guard !marks.isEmpty, let storage = textStorage else { return }
+        var low = 0
+        var high = marks.count
+        while low < high {
+            let mid = (low + high) / 2
+            if marks[mid].end <= chars.location { low = mid + 1 } else { high = mid }
+        }
+        for mark in marks[low...] {
+            if mark.start >= NSMaxRange(chars) { break }
+            guard let symbol = mark.symbol, mark.start < storage.length, !NSLocationInRange(mark.start, shownLine), !isHidden(mark.start),
+                  let font = storage.attribute(.font, at: mark.start, effectiveRange: nil) as? NSFont else { continue }
+            let glyph = glyphIndexForCharacter(at: mark.start)
+            let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            guard fragment.height > 0 else { continue }
+
+            let baseline = origin.y + fragment.minY + location(forGlyphAt: glyph).y
+            let x = origin.x + fragment.minX + location(forGlyphAt: glyph).x
+            let center = baseline - (font.ascender + font.descender) / 2
+            let big = NSFontManager.shared.convert(font, toSize: font.pointSize * HidingLayoutManager.symbolScale)
+            let color = temporaryAttribute(.foregroundColor, atCharacterIndex: mark.start, effectiveRange: nil) as? NSColor
+                ?? storage.attribute(.foregroundColor, at: mark.start, effectiveRange: nil) as? NSColor ?? .textColor
+            let icon = String(symbol.prefix(1)) as NSString
+            let attributes: [NSAttributedString.Key: Any] = [.font: big, .foregroundColor: color]
+            let width = icon.size(withAttributes: attributes).width
+            let cell = (" " as NSString).size(withAttributes: [.font: font]).width
+            let bigBaseline = center + (big.ascender + big.descender) / 2
+            icon.draw(at: NSPoint(x: x + (cell - width) / 2, y: bigBaseline - big.ascender), withAttributes: attributes)
         }
     }
 }
@@ -296,6 +417,8 @@ final class EditorView: NSTextView {
     var editor: EditorBuffer!
     var vim: VimMode?
     var onVimChanged: (() -> Void)?
+    // 마우스를 놓았다. 꾸밈 기호를 보여 줄 줄은 놓은 뒤에 바꾼다(EditorLook).
+    var onMouseUp: (() -> Void)?
     var onEscapeWithoutVim: (() -> Bool)?
     // Vim이 키를 처리하는 동안 바뀌는 선택은 Vim이 직접 정한 것이다.
     var isProcessingKey = false
@@ -312,6 +435,12 @@ final class EditorView: NSTextView {
         breakUndoCoalescing()
         needsDisplay = true
         onVimChanged?()
+    }
+
+    // NSTextView는 누른 뒤 놓을 때까지 여기서 돌아오지 않는다.
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        onMouseUp?()
     }
 
     override func keyDown(with event: NSEvent) {
