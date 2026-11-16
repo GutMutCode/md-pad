@@ -34,6 +34,8 @@ public final class VimMode {
     static let quitPrefix: Character = "\u{05}"
     // Doom Emacs의 SPC w. Ctrl+W와 같은 칸 명령을 받는다.
     static let windowPrefix: Character = "\u{1d}"
+    // Doom Emacs의 SPC n(노트). 글 폴더 명령을 받는다.
+    static let notesPrefix: Character = "\u{03}"
 
     // 감싸기(vim-surround): ys는 연산자처럼 범위를 받고, cs와 ds는 바꾸거나 지울 글자를 받는다.
     static let surroundOperator: Character = "\u{0e}"
@@ -142,6 +144,7 @@ public final class VimMode {
         case VimMode.interfacePrefix: return "Space u"
         case VimMode.quitPrefix: return "Space q"
         case VimMode.windowPrefix: return "Space w"
+        case VimMode.notesPrefix: return "Space n"
         case VimMode.openPrefix: return "Space o"
         case VimMode.ctrlW: return "Ctrl+W"
         case VimMode.surroundCharKey: return "ys 글자"
@@ -827,6 +830,8 @@ public final class VimMode {
             runWindowCommand(c, "Ctrl+W")
         case VimMode.windowPrefix:
             runWindowCommand(c, "SPC w")
+        case VimMode.notesPrefix:
+            if c == "o" { host.run(.openNotesFolder) } else { message = "없는 명령입니다: SPC n \(c)" }
         case VimMode.openPrefix:
             if c == "p" { host.toggleSidebar() } else { message = "없는 명령입니다: SPC o \(c)" }
         case VimMode.surroundCharKey:
@@ -894,6 +899,7 @@ public final class VimMode {
         case "u": return interfacePrefix
         case "q": return quitPrefix
         case "w": return windowPrefix
+        case "n": return notesPrefix
         default: return nil
         }
     }

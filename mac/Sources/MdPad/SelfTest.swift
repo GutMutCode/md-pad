@@ -510,6 +510,24 @@ final class SelfTest {
         app.openSidebar()
         check("사이드바도 그 저장소로", pane.sidebar.tree.root == repository && pane.sidebar.tree.selectedItem?.name == "sample.md", pane.sidebar.tree.root)
 
+        // 글 폴더 열기(⌥⌘N, Space n o): 보던 문서는 그대로 두고 글 폴더를 작업 폴더로 삼아 사이드바에 연다.
+        let notes = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-selftest-notes-\(UUID().uuidString)").standardizedFileURL
+        setenv("MDPAD_NOTES_DIR", notes.path, 1)
+        defer {
+            unsetenv("MDPAD_NOTES_DIR")
+            try? FileManager.default.removeItem(at: notes)
+        }
+        app.closeSidebar()
+        let viewing = app.current
+        press(kVK_Space, characters: " ")
+        press(kVK_ANSI_N, characters: "n")
+        press(kVK_ANSI_O, characters: "o")
+        check("Space n o로 글 폴더를 엶", app.isSidebarOpen && pane.sidebar.tree.root == FileTreeModel.normalize(notes.path) && window.firstResponder === pane.table, pane.sidebar.tree.root)
+        check("보던 문서는 그대로", app.current === viewing)
+        check("글 폴더가 작업 폴더", app.workFolder() == FileTreeModel.normalize(notes.path) && UserDefaults.standard.string(forKey: SidebarPane.rootKey) == FileTreeModel.normalize(notes.path))
+        let item = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] }.first { $0.action == #selector(AppDelegate.openNotesFolder) }
+        check("파일 메뉴에 ⌥⌘N", item?.keyEquivalent == "n" && item?.keyEquivalentModifierMask == [.command, .option])
+
         pane.sidebar.process("q")
         check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
     }

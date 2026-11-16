@@ -71,6 +71,7 @@ enum HostCommand
     CloseDocument,
     CloseOtherDocuments,
     CloseAllDocuments,
+    OpenNotesFolder,
     DiscardDocument,
     NewDocument,
     InsertLink,
@@ -116,6 +117,9 @@ sealed partial class VimMode
 
     // Doom Emacs의 SPC w. Ctrl+W와 같은 칸 명령을 받는다.
     const char WindowPrefix = '\x1c';
+
+    // Doom Emacs의 SPC n(노트). 글 폴더 명령을 받는다.
+    const char NotesPrefix = '\x03';
 
     // 감싸기(vim-surround): ys는 연산자처럼 범위를 받고, cs와 ds는 바꾸거나 지울 글자를 받는다.
     const char SurroundOperator = '\x0e';
@@ -209,6 +213,7 @@ sealed partial class VimMode
         QuitPrefix => "Space q",
         OpenPrefix => "Space o",
         WindowPrefix => "Space w",
+        NotesPrefix => "Space n",
         CtrlW => "Ctrl+W",
         SurroundCharKey => "ys 글자",
         SurroundDeleteKey => "ds",
@@ -1120,6 +1125,10 @@ sealed partial class VimMode
             case WindowPrefix:
                 RunWindowCommand(c, "SPC w");
                 break;
+            case NotesPrefix:
+                if (c == 'o') _host.Run(HostCommand.OpenNotesFolder);
+                else Message = $"없는 명령입니다: SPC n {c}";
+                break;
             case OpenPrefix:
                 if (c == 'p') _host.ToggleSidebar();
                 else Message = $"없는 명령입니다: SPC o {c}";
@@ -1205,6 +1214,7 @@ sealed partial class VimMode
         'u' => InterfacePrefix,
         'q' => QuitPrefix,
         'w' => WindowPrefix,
+        'n' => NotesPrefix,
         _ => null,
     };
 

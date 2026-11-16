@@ -316,7 +316,22 @@ extension AppDelegate: FileSidebarHost {
         } else {
             tree.refresh()
         }
+        showSidebarPane()
+    }
 
+    // 글 폴더(MdPad의 기본 폴더)를 작업 폴더로 삼아 사이드바에 연다. 보던 문서는 그대로 둔다.
+    // 바꾼 작업 폴더는 기억하므로 파일 찾기와 폴더에서 찾기, 다음 실행도 글 폴더에서 시작한다.
+    @objc func openNotesFolder() {
+        let tree = sidebarPane.sidebar.tree
+        let notes = FileTreeModel.normalize(NotesFolder.ensure().path)
+        tree.current = path?.path
+        tree.setRoot(notes)
+        if let path { tree.reveal(path.path) }
+        showSidebarPane()
+        notice("글 폴더를 엽니다: \(notes)")
+    }
+
+    func showSidebarPane() {
         sidebarPane.isHidden = false
         mainSplit.adjustSubviews()
         // 숨겼던 칸을 다시 보이면 NSSplitView가 편집기와 반씩 나누므로, 알맞은 폭이 아니면 220으로 둔다.

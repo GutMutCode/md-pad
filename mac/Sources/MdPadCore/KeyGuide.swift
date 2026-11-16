@@ -77,7 +77,7 @@ public enum KeyGuide {
     static let groupNames: [String: String] = [
         "Space": "명령", "Space m": "Space와 같은 명령", "Space s": "구역·찾기", "Space f": "파일", "Space b": "문서",
         "Space l": "링크", "Space t": "켜고 끄기", "Space u": "집중 모드", "Space q": "끝내기", "Space o": "사이드바", "g": "이동·링크", "z": "접기·화면",
-        "[": "이전으로", "]": "다음으로", "Z": "닫기", "Ctrl+W": "칸 나누기·옮기기", "Space w": "칸", "d": "지울 범위", "c": "바꿀 범위", "y": "복사할 범위",
+        "[": "이전으로", "]": "다음으로", "Z": "닫기", "Ctrl+W": "칸 나누기·옮기기", "Space w": "칸", "Space n": "글 폴더", "d": "지울 범위", "c": "바꿀 범위", "y": "복사할 범위",
         ">": "들여쓸 범위", "<": "내어쓸 범위", "ys": "감쌀 범위", "i": "안쪽 범위", "a": "바깥쪽 범위",
     ]
 
@@ -192,6 +192,7 @@ public enum KeyGuide {
         KeyEntry("글자 크게", "⌘=", words: "글자 크기 확대 폰트 zoom font", command: "increaseFontSize"),
         KeyEntry("글자 작게", "⌘-", words: "글자 크기 축소 폰트 zoom font", command: "decreaseFontSize"),
         KeyEntry("기본 글자 크기", "⌘0", words: "글자 크기 되돌리기 폰트 zoom font", command: "resetFontSize"),
+        KeyEntry("글 폴더 열기", "⌥⌘N", vim: "Space n o", words: "노트 기본 폴더 홈 사이드바 notes home", command: "openNotesFolder"),
         KeyEntry("파일 사이드바", "⇧⌘E", vim: "Space e|Space o p", words: "파일 탐색기 트리 폴더 explorer treemacs neotree", command: "toggleSidebarPane"),
         // 칸: 한 창 안에서 편집기를 나눈다(Vim의 창). 칸마다 다른 문서를 띄우거나 같은 문서를 함께 띄운다.
         KeyEntry("칸을 좌우로 나누기", vim: "Ctrl+W v|Space w v|:vs", words: "창 분할 세로 나란히 옆 split vsplit window", command: "splitPaneRight"),

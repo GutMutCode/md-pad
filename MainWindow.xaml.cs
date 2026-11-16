@@ -805,7 +805,26 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             tree.SetRoot(ScopeFor(Path.GetDirectoryName(path)!));
             tree.Reveal(path);
         }
+        ShowSidebarPanel();
+    }
 
+    void OpenNotesFolder_Executed(object sender, ExecutedRoutedEventArgs e) => OpenNotesFolder();
+
+    // 글 폴더(MdPad의 기본 폴더)를 작업 폴더로 삼아 사이드바에 연다. 보던 문서는 그대로 둔다.
+    // 바꾼 작업 폴더는 기억하므로 파일 찾기와 폴더에서 찾기, 다음 실행도 글 폴더에서 시작한다.
+    void OpenNotesFolder()
+    {
+        var tree = _sidebar.Tree;
+        var notes = FileTree.Normalize(NotesFolder.Ensure());
+        tree.Current = CurrentDocument.Path;
+        tree.SetRoot(notes);
+        if (CurrentDocument.Path is { } path) tree.Reveal(path);
+        ShowSidebarPanel();
+        _vim?.ShowMessage($"글 폴더를 엽니다: {notes}");
+    }
+
+    void ShowSidebarPanel()
+    {
         SidebarColumn.MinWidth = 120;
         SidebarColumn.Width = new GridLength(_sidebarWidth);
         SidebarSplitterColumn.Width = GridLength.Auto;
@@ -1065,6 +1084,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.CloseDocument: CloseDocument(CurrentDocument); break;
             case HostCommand.CloseOtherDocuments: CloseOtherDocuments(); break;
             case HostCommand.CloseAllDocuments: CloseAllDocuments(); break;
+            case HostCommand.OpenNotesFolder: OpenNotesFolder(); break;
             case HostCommand.DiscardDocument: RemoveDocument(CurrentDocument); break;
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;

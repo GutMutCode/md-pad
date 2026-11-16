@@ -3394,7 +3394,7 @@ static class Program
     static void KeyGuideMatchesVim()
     {
         const string doc = "# 제목\n본|문 \"따옴표\" (괄호)\n\n## 아래\n끝\n";
-        foreach (var group in new[] { "Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space q", "Space o", "g", "z", "[", "]", "Z", "Ctrl+W" })
+        foreach (var group in new[] { "Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space q", "Space o", "Space n", "g", "z", "[", "]", "Z", "Ctrl+W" })
         {
             var prefix = KeyGuide.Chars(group)!;
             var listed = KeyGuide.Next(group)
@@ -3440,7 +3440,7 @@ static class Program
             }
         }
 
-        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "x", "Ctrl+W x"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q") })
+        foreach (var (keys, unknown) in new[] { ("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (VimMode.CtrlW + "x", "Ctrl+W x"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q"), (" nx", "SPC n x") })
         {
             var (_, vim, _) = Run(doc, keys);
             Check($"an unknown {unknown} is told", vim.Message, $"없는 명령입니다: {unknown}");
@@ -3628,6 +3628,7 @@ static class Program
         Command(" bk", HostCommand.CloseDocument);
         Command(" bO", HostCommand.CloseOtherDocuments);
         Command(" bK", HostCommand.CloseAllDocuments);
+        Command(" no", HostCommand.OpenNotesFolder);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);
