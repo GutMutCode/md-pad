@@ -105,71 +105,9 @@ extension AppDelegate {
         if recovery(current).lastError == nil { orphan.discard() } else { orphan.release() }
     }
 
-    // MARK: 미리보기 켜고 끄기
-
-    // 좁은 화면에서 글 쓰는 칸을 넓힌다. 다음 실행에도 기억한다. 집중 모드 중에는 나갈 때 적용한다.
-    @objc func togglePreview() {
-        setPreviewShown(!previewShown)
-        UserDefaults.standard.set(previewShown, forKey: AppDelegate.previewKey)
-        notice(previewShown ? "미리보기를 켰습니다." : "미리보기를 껐습니다.")
-        window.makeFirstResponder(view)
-    }
-
-    func setPreviewShown(_ shown: Bool) {
-        previewShown = shown
-        previewMenuItem.state = shown ? .on : .off
-        placePreview()
-    }
-
-    // 글 옆 칸의 미리보기를 보이고 숨긴다. 따로 띄운 미리보기는 placePreview가 맡는다.
-    func showPreviewPane(_ shown: Bool) {
-        if shown != preview.isHidden { return }
-        if !shown { previewWidthBeforeHiding = preview.frame.width }
-        preview.isHidden = !shown
-        mainSplit.adjustSubviews()
-        guard shown else { return }
-
-        // 앞서 쓰던 폭으로 돌아간다. 꺼진 채로 시작했으면 글과 반씩 나눈다.
-        let editorStart = view.enclosingScrollView!.frame.minX
-        let width = previewWidthBeforeHiding > 0 ? previewWidthBeforeHiding : (mainSplit.bounds.width - editorStart) / 2
-        mainSplit.setPosition(mainSplit.bounds.width - width - mainSplit.dividerThickness, ofDividerAt: 1)
-        renderPreview()
-    }
-
-    // Space t s는 따라가기를 켜고 끈다. 다시 켜면 마지막으로 쓰던 방식으로 따라간다.
-    @objc func togglePreviewFollow() { setPreviewFollow(!previewFollows, atTop: previewFollowsAtTop) }
-
-    // Space t S는 커서 줄을 편집기와 같은 높이에 둘지 맨 위에 둘지 바꾼다. 꺼져 있었으면 켠다.
-    @objc func togglePreviewFollowPlace() { setPreviewFollow(true, atTop: !previewFollowsAtTop) }
-
-    @objc func previewFollowOff() { setPreviewFollow(false, atTop: previewFollowsAtTop) }
-    @objc func previewFollowSame() { setPreviewFollow(true, atTop: false) }
-    @objc func previewFollowTop() { setPreviewFollow(true, atTop: true) }
-
-    // 미리보기가 커서를 따라가는 방식. 끄면 미리보기를 굴려 둔 자리에 그대로 두고, 켜면 바로 커서로 간다.
-    // 켰을 때 커서 줄은 편집기에서와 같은 높이나 미리보기 맨 위에 둔다. 다음 실행에도 기억한다.
-    func setPreviewFollow(_ follows: Bool, atTop: Bool) {
-        let wasFollowing = previewFollows
-        previewFollows = follows
-        previewFollowsAtTop = atTop
-        updatePreviewFollowMenu()
-        UserDefaults.standard.set(follows, forKey: AppDelegate.previewFollowKey)
-        UserDefaults.standard.set(atTop, forKey: AppDelegate.previewFollowTopKey)
-        if follows { followCaret() } else if wasFollowing { preview.stopFollowing() }
-        notice(!follows ? "미리보기가 커서를 따라가지 않습니다."
-            : atTop ? "미리보기가 커서 줄을 맨 위에 두고 따라갑니다."
-            : "미리보기가 커서를 편집기와 같은 높이에서 따라갑니다.")
-    }
-
-    func updatePreviewFollowMenu() {
-        previewFollowOffMenuItem.state = previewFollows ? .off : .on
-        previewFollowSameMenuItem.state = previewFollows && !previewFollowsAtTop ? .on : .off
-        previewFollowTopMenuItem.state = previewFollows && previewFollowsAtTop ? .on : .off
-    }
-
     // MARK: 집중 모드
 
-    // 메뉴, 탭, 사이드바, 미리보기를 치우고 글만 가운데에 보여 준다.
+    // 메뉴, 탭, 사이드바를 치우고 글만 가운데에 보여 준다.
     @objc func zenMenu() { toggleZen(fullscreen: false) }
     @objc func zenFullscreenMenu() { toggleZen(fullscreen: true) }
 
@@ -182,7 +120,6 @@ extension AppDelegate {
         zenFullscreen = fullscreen && !window.styleMask.contains(.fullScreen)
         sidebarBeforeZen = isSidebarOpen
         if isSidebarOpen { closeSidebar() }
-        placePreview()
         if zenFullscreen { window.toggleFullScreen(nil) }
         applyZenLayout()
         window.makeFirstResponder(view)
@@ -193,8 +130,6 @@ extension AppDelegate {
         isZen = false
         if zenFullscreen && window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         zenFullscreen = false
-        // 집중 모드 전에 꺼 두었거나 집중 모드 중에 껐으면 꺼진 채로 돌아온다. 따로 띄운 미리보기 창도 다시 보인다.
-        placePreview()
         applyZenLayout()
         if sidebarBeforeZen { openSidebar() }
         scheduleSessionSave()

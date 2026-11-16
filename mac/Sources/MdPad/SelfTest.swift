@@ -84,11 +84,7 @@ final class SelfTest {
     }
 
     func run() -> Bool {
-        // 미리보기를 꺼 두고 쓰던 사람의 설정이어도 켜고 시작한다.
-        if !app.previewShown { app.setPreviewShown(true) }
-        if !app.previewFollows || app.previewFollowsAtTop { app.setPreviewFollow(true, atTop: false) }
         if app.lineNumbers.isShown { app.setLineNumbers(number: false, relative: false) }
-        if app.previewDetached { app.setPreviewDetached(false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
         setbuf(stdout, nil)
         fonts()
@@ -99,8 +95,7 @@ final class SelfTest {
         composition()
         normalKeysInHangul()
         undo()
-        preview()
-        detachedPreview()
+        fontSize()
         sessionRestore()
         themes()
         blockCursor()
@@ -374,36 +369,9 @@ final class SelfTest {
     func zenAndRecovery() {
         app.load("# 집중\n글")
         app.toggleZen(fullscreen: false)
-        check("집중 모드는 미리보기를 치움", app.isZen && app.preview.isHidden)
-        check("글을 가운데에", view.textContainerInset.height == 32)
+        check("집중 모드는 글을 가운데에", app.isZen && view.textContainerInset.height == 32)
         app.toggleZen(fullscreen: false)
-        check("집중 모드를 나가면 미리보기가 돌아옴", !app.isZen && !app.preview.isHidden && view.textContainerInset.height == 12)
-
-        // 미리보기는 끄고 켤 수 있다. 집중 모드를 나가도 집중 모드 밖에서 고른 대로 돌아온다.
-        let width = app.preview.frame.width
-        app.togglePreview()
-        check("미리보기를 끔", !app.previewShown && app.preview.isHidden && app.previewMenuItem.state == .off)
-        check("끈 미리보기를 기억", UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool == false)
-        app.toggleZen(fullscreen: false)
-        app.toggleZen(fullscreen: false)
-        check("꺼 둔 미리보기는 집중 모드를 나가도 꺼져 있음", app.preview.isHidden)
-        app.toggleZen(fullscreen: false)
-        app.togglePreview()
-        check("집중 모드 중에는 켜도 숨겨 둠", app.preview.isHidden && app.previewMenuItem.state == .on)
-        app.toggleZen(fullscreen: false)
-        check("집중 모드를 나가면 켠 미리보기가 앞서 쓰던 폭으로 보임", !app.preview.isHidden && abs(app.preview.frame.width - width) < 2, "\(width) → \(app.preview.frame.width)")
-        press(kVK_Space, characters: " ")
-        press(kVK_ANSI_T, characters: "t")
-        press(kVK_ANSI_P, characters: "p")
-        check("Space t p로 끔", app.preview.isHidden)
-
-        // 꺼진 채로 시작한 것처럼 쓰던 폭이 없으면 글과 반씩 나눈다.
-        app.previewWidthBeforeHiding = 0
-        app.togglePreview()
-        let editorWidth = view.enclosingScrollView!.frame.width
-        check("꺼진 채로 시작했으면 반씩 나눔", !app.preview.isHidden && abs(app.preview.frame.width - editorWidth) < 2, "\(editorWidth) | \(app.preview.frame.width)")
-        check("다시 켠 것을 기억", UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool == true)
-        app.mainSplit.setPosition(app.mainSplit.bounds.width - width - app.mainSplit.dividerThickness, ofDividerAt: 1)
+        check("집중 모드를 나가면 돌아옴", !app.isZen && view.textContainerInset.height == 12)
 
         // 저장하지 않은 글은 복사본으로 남고, 주인이 없어지면 다음 실행에서 살린다.
         try? FileManager.default.removeItem(at: AppDelegate.recoveryFolder)
@@ -488,6 +456,8 @@ final class SelfTest {
         app.closeSidebar()
         app.open(deepNote)
         app.openSidebar()
+        // 이름이 넘칠 만큼 좁은 사이드바에서 본다.
+        app.mainSplit.setPosition(220, ofDividerAt: 0)
         // 표가 줄을 만들고 폭을 정하는 차례 그대로 본다. 직접 배치를 부르면 폭이 정해지기 전의 잘못을 놓친다.
         let rowOf = { (row: Int) -> SidebarRowView? in
             self.settle()
@@ -639,20 +609,6 @@ final class SelfTest {
         check("닫으면 표시를 지움", editor.highlight == nil && !bar.isOpen)
     }
 
-    // 미리보기 페이지에서 스크립트를 실행하고 결과를 기다린다.
-    func js(_ script: String) -> Any? {
-        var result: Any?
-        var done = false
-        app.preview.web.evaluateJavaScript(script) { value, error in
-            result = value
-            if let error, ProcessInfo.processInfo.environment["MDPAD_DEBUG"] != nil { print("js error: \(error)") }
-            done = true
-        }
-        let limit = Date().addingTimeInterval(5)
-        while !done && Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        return result
-    }
-
     // 앱에 넣은 Maple Mono NF KR로 영문, 한글, 아이콘을 그리고, 굵게·기울임 모양도 앱 글꼴에 있다.
     func fonts() {
         let font = AppDelegate.writingFont(15)
@@ -671,118 +627,15 @@ final class SelfTest {
         }
     }
 
-    func waitFor(_ script: String) -> Bool {
-        let limit = Date().addingTimeInterval(5)
-        while Date() < limit {
-            if js(script) as? Bool == true { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        return false
-    }
-
-    func preview() {
-        let fixtures = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
-        app.open(fixtures.appendingPathComponent("media.md"))
-        check("미리보기가 그려짐", waitFor("document.querySelector('blockquote') !== null"))
-        check("문서 폴더의 그림을 상대 경로로 보여 줌", waitFor("document.querySelector('img[src=\"pic.svg\"]')?.naturalWidth > 0"))
-        // onerror 속성 글은 남아 있으므로 글 전체가 아니라 그 스크립트가 바꿨을 결과를 본다.
-        check("마크다운 속 스크립트는 실행되지 않음", js("document.body.textContent.trim() !== 'SCRIPT RAN' && document.querySelector('blockquote') !== null") as? Bool == true)
-        check("블록마다 줄 번호", js("document.querySelector('blockquote').dataset.line") as? String == "6")
-
-        app.load("**\"인용\"**을 강조\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] 끝")
-        check("한글 조사 앞의 강조", waitFor("document.querySelector('strong')?.textContent === '\"인용\"'"))
-        check("표", js("document.querySelectorAll('td').length") as? Int == 2)
-        check("체크리스트", js("document.querySelector('.task-list-item input')?.checked") as? Bool == true)
-
-        // 구역만 보기 중에는 그 구역만 보여 준다.
-        app.load("# A\na\n\n# B\nb")
-        editor.narrow(7, 12)
-        check("구역만 미리보기", waitFor("document.body.textContent.trim() === 'B\\nb'"), js("document.body.textContent") as? String ?? "")
-        editor.widen()
-
-        // 커서를 따라 스크롤한다.
-        app.load((0..<200).map { "줄 \($0)\n" }.joined(separator: "\n"))
-        // 첫 블록이 화면에 들어가므로 그 위쪽 여백까지 보인다.
-        check("처음에는 맨 위", waitFor("scrollY < 40"), "\(js("scrollY") ?? "nil")")
-        editor.select((editor.text as NSString).range(of: "줄 150").location)
-        check("커서를 따라 내려감", waitFor("scrollY > 1000"), "\(js("scrollY") ?? "nil")")
-        // 따라가기를 끄면 커서가 움직이고 다시 그려도 미리보기는 그 자리에 있고, 다시 켜면 바로 커서로 간다.
-        app.togglePreviewFollow()
-        check("따라가기를 끔", !app.previewFollows && app.previewFollowOffMenuItem.state == .on && app.previewFollowSameMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool == false)
-        // 미리보기를 손으로 굴려 둔 것처럼 커서와 먼 곳에 둔다.
-        _ = js("scrollTo(0, 3000), true")
-        let stayed = js("scrollY") as? Double ?? -1
-        editor.select((editor.text as NSString).range(of: "줄 10").location)
-        app.renderPreview()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        check("따라가기를 끄면 커서가 움직여도 그 자리", js("scrollY") as? Double == stayed, "\(stayed) → \(js("scrollY") ?? "nil")")
-        app.togglePreviewFollow()
-        check("다시 켜면 바로 커서로", waitFor("scrollY < 600") && app.previewFollows, "\(js("scrollY") ?? "nil")")
-        editor.select((editor.text as NSString).range(of: "줄 150").location)
-        check("다시 따라감", waitFor("scrollY > 1000"))
-        check("커서가 있는 문단이 보임", js("(() => { const r = document.querySelector('[data-line=\"300\"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()") as? Bool == true)
-
-        // Space t S: 커서 줄을 미리보기 맨 위에 두고 따라간다. 다시 누르면 같은 높이로 돌아간다.
-        let caretTop = "document.querySelector('[data-line=\"300\"]').getBoundingClientRect().top"
-        // 편집기에서 커서 줄이 화면 가운데쯤 오게 굴려 두어, 같은 높이일 때와 맨 위일 때가 다르게 한다.
-        editor.scrollLine(editor.selectionStart, to: 0.5)
-        app.followCaret()
-        check("같은 높이는 맨 위가 아님", waitFor("\(caretTop) > 100"), "\(js(caretTop) ?? "nil")")
-        app.togglePreviewFollowPlace()
-        check("맨 위에 두기를 고름", app.previewFollows && app.previewFollowsAtTop && app.previewFollowTopMenuItem.state == .on && app.previewFollowSameMenuItem.state == .off && UserDefaults.standard.bool(forKey: AppDelegate.previewFollowTopKey))
-        // 문단 위 여백(16)만 남기고 맨 위에 둔다.
-        check("커서 줄이 미리보기 맨 위", waitFor("Math.abs(\(caretTop) - 16) < 4"), "\(js(caretTop) ?? "nil")")
-        editor.select((editor.text as NSString).range(of: "줄 120").location)
-        check("맨 위에 두고 따라감", waitFor("Math.abs(document.querySelector('[data-line=\"240\"]').getBoundingClientRect().top - 16) < 4"))
-        // 끄고 다시 켜면 맨 위에 두는 방식 그대로다.
-        app.togglePreviewFollow()
-        app.togglePreviewFollow()
-        check("다시 켜도 맨 위에 두기", app.previewFollowsAtTop && app.previewFollowTopMenuItem.state == .on)
-        app.togglePreviewFollowPlace()
-        check("같은 높이로 돌아옴", !app.previewFollowsAtTop && app.previewFollowSameMenuItem.state == .on)
-        // 꺼져 있을 때 Space t S는 켠다.
-        app.togglePreviewFollow()
-        app.togglePreviewFollowPlace()
-        check("꺼져 있으면 켜며 맨 위에", app.previewFollows && app.previewFollowsAtTop)
-        app.setPreviewFollow(true, atTop: false)
-
-        // 글자 크기는 편집기와 미리보기를 함께 바꾼다.
+    // 줄 번호와 상대 줄 번호. 상대 줄 번호는 접혀서 숨은 줄을 세지 않고, 구역만 보기 중에는 구역의 첫 줄이 1이다.
+    // 글자 크기를 바꾸고 다음 실행에도 기억한다.
+    func fontSize() {
         let before = app.fontSize
         app.setFontSize(before + 2)
-        check("편집기 글자", Int(app.view.font?.pointSize ?? 0) == before + 2)
-        check("미리보기 글자는 1 크게", waitFor("document.body.style.fontSize === '\(before + 3)px'"))
+        check("편집기 글자", Int(app.view.font?.pointSize ?? 0) == before + 2 && UserDefaults.standard.integer(forKey: AppDelegate.fontSizeKey) == before + 2)
         app.setFontSize(before)
-
-        // 미리보기를 두 번 누르면 편집기 커서가 누른 글자 앞으로 가고 편집기로 돌아온다.
-        app.load("# 제목\n\n앞 **굵은 글** 뒤\n\n- 하나\n- 둘")
-        check("두 번 누를 미리보기", waitFor("document.querySelector('strong') !== null && document.querySelectorAll('li').length === 2"))
-        func doubleClick(_ selector: String, _ offset: Int) -> Int {
-            window.makeFirstResponder(app.preview.web)
-            _ = js("""
-                (() => {
-                  const node = document.querySelector('\(selector)').firstChild;
-                  // 글 끝 아래 빈 공간 때문에 미리보기가 커서를 따라 내려가 있을 수 있으니 누를 곳을 보이게 한다.
-                  node.parentElement.scrollIntoView();
-                  const range = document.createRange();
-                  range.setStart(node, \(offset));
-                  range.setEnd(node, \(offset + 1));
-                  const box = range.getBoundingClientRect();
-                  node.parentElement.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: box.left + 1, clientY: box.top + box.height / 2 }));
-                  return true;
-                })()
-                """)
-            for _ in 0..<40 where window.firstResponder !== view { settle() }
-            return editor.selectionStart
-        }
-        let text = editor.text as NSString
-        check("굵게 안의 글자로", doubleClick("strong", 3) == text.range(of: "글**").location, "\(editor.selectionStart)")
-        check("편집기로 돌아옴", window.firstResponder === view)
-        check("목록 항목의 글자로", doubleClick("li:last-child", 0) == text.range(of: "둘").location, "\(editor.selectionStart)")
-        check("제목의 글자로", doubleClick("h1", 1) == text.range(of: "목").location, "\(editor.selectionStart)")
     }
 
-    // 줄 번호와 상대 줄 번호. 상대 줄 번호는 접혀서 숨은 줄을 세지 않고, 구역만 보기 중에는 구역의 첫 줄이 1이다.
     func lineNumbers() {
         let ruler = app.lineNumbers!
         let scroll = view.enclosingScrollView!
@@ -866,63 +719,6 @@ final class SelfTest {
         check("끈 것을 기억", !UserDefaults.standard.bool(forKey: AppDelegate.relativeLineNumbersKey))
     }
 
-    // 미리보기를 따로 띄워도 그리기, 커서 따라가기, 두 번 눌러 옮기기가 그대로다. 창을 닫으면 글 옆에 다시 붙는다.
-    func detachedPreview() {
-        let lines = (0..<200).map { "줄 \($0)" }.joined(separator: "\n\n")
-        app.load(lines)
-        check("옆 칸에서 그려짐", waitFor("document.querySelectorAll('p').length === 200"))
-        // 글과 미리보기를 반씩이 아니게 나눠 둔다. 다시 붙이면 반씩으로 돌아가야 한다.
-        app.mainSplit.setPosition(app.mainSplit.bounds.width - 300 - app.mainSplit.dividerThickness, ofDividerAt: 1)
-        check("떼기 전에는 반씩이 아님", abs(app.preview.frame.width - 300) < 2, "\(app.preview.frame.width)")
-
-        app.togglePreviewWindow()
-        guard let holder = app.previewWindow else {
-            check("미리보기 창이 생김", false)
-            return
-        }
-        check("미리보기를 따로 띄움", app.previewDetached && app.preview.window === holder && holder.isVisible && !app.mainSplit.arrangedSubviews.contains(app.preview) && app.previewWindowMenuItem.state == .on)
-        check("따로 띄운 것을 기억", UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool == true)
-        check("글 작성 창으로 돌아옴", window.firstResponder === view)
-        check("미리보기 창 제목은 문서 이름", holder.title == "미리보기 — " + app.current.name, holder.title)
-
-        app.load("# 따로\n\n앞 **굵은 글** 뒤\n\n" + lines)
-        check("따로 띄운 창에서도 그려짐", waitFor("document.querySelector('h1')?.textContent === '따로'"))
-        editor.select((editor.text as NSString).range(of: "줄 150").location)
-        check("따로 띄운 창도 커서를 따라감", waitFor("scrollY > 1000"), "\(js("scrollY") ?? "nil")")
-
-        holder.makeFirstResponder(app.preview.web)
-        _ = js("""
-            (() => {
-              const node = document.querySelector('strong').firstChild;
-              node.parentElement.scrollIntoView();
-              const range = document.createRange();
-              range.setStart(node, 3);
-              range.setEnd(node, 4);
-              const box = range.getBoundingClientRect();
-              node.parentElement.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: box.left + 1, clientY: box.top + box.height / 2 }));
-              return true;
-            })()
-            """)
-        for _ in 0..<40 where editor.selectionStart != (editor.text as NSString).range(of: "글**").location { settle() }
-        check("따로 띄운 창에서 두 번 누르면 글자로", editor.selectionStart == (editor.text as NSString).range(of: "글**").location && window.firstResponder === view, "\(editor.selectionStart)")
-
-        app.togglePreview()
-        check("미리보기를 끄면 창을 숨김", !holder.isVisible && app.previewDetached)
-        app.togglePreview()
-        check("다시 켜면 창이 보임", holder.isVisible)
-        app.toggleZen(fullscreen: false)
-        check("집중 모드는 미리보기 창도 숨김", !holder.isVisible)
-        app.toggleZen(fullscreen: false)
-        check("집중 모드를 나가면 미리보기 창이 다시 보임", holder.isVisible && app.preview.window === holder)
-
-        holder.performClose(nil)
-        check("미리보기 창을 닫으면 글 옆에 붙음", !app.previewDetached && !holder.isVisible && app.mainSplit.arrangedSubviews.contains(app.preview) && !app.preview.isHidden && app.previewWindowMenuItem.state == .off)
-        let editorWidth = view.enclosingScrollView!.frame.width
-        check("글과 반씩 나눠 붙음", abs(app.preview.frame.width - editorWidth) < 2, "\(editorWidth) : \(app.preview.frame.width)")
-        app.load("# 다시 옆")
-        check("붙인 뒤에도 그려짐", waitFor("document.querySelector('h1')?.textContent === '다시 옆'"))
-    }
-
     // 끝낼 때의 문서, 커서, 사이드바, 집중 모드를 저장하고 다시 연다. 없어진 파일은 건너뛰고 알린다.
     func sessionRestore() {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-session-\(UUID().uuidString)").standardizedFileURL
@@ -980,7 +776,6 @@ final class SelfTest {
         check("제목에 색", same(painted(0), "heading1"))
         check("굵게와 인라인 코드에 색", same(painted(text().range(of: "**굵게**").location), "strong") && same(painted(text().range(of: "`코드`").location), "code"))
         check("링크와 목록 기호에 색", same(painted(text().range(of: "[링크]").location), "link") && same(painted(text().range(of: "- [").location), "marker"))
-        check("미리보기도 테마 색", waitFor("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#1a1b26'"))
         app.load("# 제목\n\n본문 **굵게** 와 `코드`\n\n- [링크](a.md)\n")
         check("테마를 고른 뒤 연 글도 테마 글자색", same(view.textStorage?.attribute(.foregroundColor, at: 3, effectiveRange: nil), "foreground") && same(painted(0), "heading1"))
         editor.replace(0, 0, "## 둘\n")
@@ -1003,34 +798,21 @@ final class SelfTest {
         check("시스템 따라가기는 Latte나 Mocha", [Theme.systemLight, Theme.systemDark].contains(app.theme?.id ?? "") && NSApp.appearance == nil, app.theme?.id ?? "")
         check("메뉴의 고른 테마에 체크 표시", app.themeMenu.items.first { $0.representedObject as? String == Theme.systemID }?.state == .on)
 
-        // 테마마다 화면을 그림으로 남긴다. 미리보기는 따로 그려지므로 따로 찍고, 붙일 자리를 함께 적는다.
+        // 테마마다 화면을 그림으로 남긴다.
         if let folder = ProcessInfo.processInfo.environment["MDPAD_SNAPSHOT_DIR"] {
             if app.isSidebarOpen { app.closeSidebar() }
             window.setFrame(NSRect(x: 0, y: 0, width: 1100, height: 680), display: true)
-            app.mainSplit.setPosition(540, ofDividerAt: 1)
             app.load("# 테마 미리보기\n\n## 둘째 제목\n\n본문에 **굵은 글**, *기울인 글*, `인라인 코드`, [링크](https://example.com)가 있습니다.\n\n- [ ] 할 일\n- [x] 끝낸 일\n  1. 번호 목록\n\n> 인용한 글\n\n### 셋째 제목\n\n```swift\nlet answer = 42\n```\n")
             for theme in app.themes {
                 app.setTheme(theme.id)
                 editor.select(0)
                 view.enclosingScrollView?.contentView.scroll(to: .zero)
-                _ = waitFor("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '\(theme.colors["background"]!)' && document.querySelector('h3') !== null")
                 settle()
                 let content = window.contentView!
                 if let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
                     content.cacheDisplay(in: content.bounds, to: image)
                     try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("theme-\(theme.id).png"))
                 }
-                var done = false
-                app.preview.web.takeSnapshot(with: nil) { image, _ in
-                    if let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
-                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("theme-\(theme.id)-preview.png"))
-                    }
-                    done = true
-                }
-                _ = waitUntil { done }
-                let frame = app.preview.convert(app.preview.bounds, to: content)
-                let place = "\(Int(frame.minX)) \(Int(content.bounds.height - frame.maxY)) \(Int(frame.width)) \(Int(frame.height))"
-                try? place.write(to: URL(fileURLWithPath: folder).appendingPathComponent("theme-\(theme.id).place"), atomically: true, encoding: .utf8)
             }
         }
         app.setTheme(Theme.defaultID)

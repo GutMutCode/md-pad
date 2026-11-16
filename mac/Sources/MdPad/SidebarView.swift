@@ -303,7 +303,9 @@ extension AppDelegate: FileSidebarHost {
 
         sidebarPane.isHidden = false
         mainSplit.adjustSubviews()
-        if mainSplit.subviews.first?.frame.width ?? 0 < 120 { mainSplit.setPosition(220, ofDividerAt: 0) }
+        // 숨겼던 칸을 다시 보이면 NSSplitView가 편집기와 반씩 나누므로, 알맞은 폭이 아니면 220으로 둔다.
+        let width = mainSplit.subviews.first?.frame.width ?? 0
+        if width < 120 || width > mainSplit.bounds.width * 0.4 { mainSplit.setPosition(220, ofDividerAt: 0) }
         sidebarPane.sync()
         window.makeFirstResponder(sidebarPane.table)
         scheduleSessionSave()
@@ -355,9 +357,7 @@ extension AppDelegate: FileSidebarHost {
             saveRecoveryCopy(document)
         }
         sidebarPane.sidebar.tree.current = path?.path
-        preview.folder = path?.deletingLastPathComponent()
         updateTitle()
-        scheduleRender()
     }
 
     // 자체 검사는 휴지통 대신 임시 폴더로 보낸다.

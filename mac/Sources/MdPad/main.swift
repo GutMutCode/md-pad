@@ -1,18 +1,12 @@
 import AppKit
 import MdPadCore
 
-// 왼쪽에 쓰면 오른쪽 미리보기에 바로 반영되는 창 하나.
+// 마크다운 글을 쓰는 창 하나. 미리보기 칸은 따로 없고, 편집기 안에서 글 모양을 보여 준다(EditorLook).
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NSWindowDelegate {
     static let vimKey = "VimMode"
     static let fontSizeKey = "FontSize"
-    static let previewKey = "PreviewShown"
-    static let previewFollowKey = "PreviewFollowsCaret"
-    static let previewFollowTopKey = "PreviewFollowsAtTop"
     static let defaultFontSize = 15
     static let fontSizes = 8...48
-
-    // 미리보기의 줄은 편집기보다 높으므로, 커서가 편집기 맨 아래에 있어도 그 줄이 화면 밖으로 밀리지 않게 이 높이까지만 맞춘다.
-    static let maxFollowHeight = 0.85
 
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
@@ -27,10 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     lazy var commandRow = NSStackView(views: [commandLabel, commandField])
     var commandPrompt: Character = ":"
     let layout = HidingLayoutManager()
-    // 미리보기에 마지막으로 그린 글.
-    var renderedText = ""
     var titleShowsNarrow = false
-    let preview = PreviewView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
     lazy var findBar = FindBar(self)
     let picker = PickerPanel(frame: .zero)
     // 다음 키 안내.
@@ -42,7 +33,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var keyHintBottom: NSLayoutConstraint!
     lazy var sidebarPane = SidebarPane(self)
     let mainSplit = NSSplitView()
-    var renderTimer: Timer?
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     var view: EditorView!
     var editor: EditorBuffer!
@@ -54,15 +44,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var isZen = false
     var zenFullscreen = false
     var sidebarBeforeZen = false
-    var previewShown = UserDefaults.standard.object(forKey: AppDelegate.previewKey) as? Bool ?? true
-    var previewWidthBeforeHiding: CGFloat = 0
-    var previewMenuItem: NSMenuItem!
-    var previewFollows = UserDefaults.standard.object(forKey: AppDelegate.previewFollowKey) as? Bool ?? true
-    // 켰을 때 커서 줄을 편집기에서와 같은 높이가 아니라 미리보기 맨 위에 둔다.
-    var previewFollowsAtTop = UserDefaults.standard.bool(forKey: AppDelegate.previewFollowTopKey)
-    var previewFollowOffMenuItem: NSMenuItem!
-    var previewFollowSameMenuItem: NSMenuItem!
-    var previewFollowTopMenuItem: NSMenuItem!
     // 편집기 왼쪽의 줄 번호 칸(LineNumbers).
     var lineNumbers: LineNumberRuler!
     var lineNumbersMenuItem: NSMenuItem?
@@ -84,9 +65,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var lookSpans: [MarkdownHighlight.Span] = []
     var lookFonts: [EditorLook.Style: NSFont] = [:]
     var rawLine: NSRange?
-    var previewDetached = UserDefaults.standard.object(forKey: AppDelegate.previewDetachedKey) as? Bool ?? false
-    var previewWindow: NSWindow?
-    var previewWindowMenuItem: NSMenuItem!
     // 마지막으로 저장한 작업 상태(SessionRestore).
     var savedSession: Session?
     // 색 테마(ThemeCommands).
@@ -141,7 +119,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if !window.setFrameUsingName(AppDelegate.mainWindowFrameName) { window.center() }
         window.setFrameAutosaveName(AppDelegate.mainWindowFrameName)
         window.makeKeyAndOrderFront(nil)
-        if previewDetached { setPreviewDetached(true) }
 
         // 지난번 상태를 연 다음, 파일을 두 번 눌러 켰으면 그 파일을 열어 앞에 둔다.
         restoreSession()
@@ -194,8 +171,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             lineNumbers?.refresh()
             // 접기는 제목을 바꾸지 않는다. 제목은 저장 여부를 보려고 글 전체를 비교하므로 큰 문서에서는 이것도 몇 ms 걸린다.
             if editor.isNarrowed != titleShowsNarrow { updateTitle() }
-            // 접기는 글을 바꾸지 않으므로 미리보기를 다시 그리지 않는다. 구역만 보기는 미리보기도 그 구역만 보인다.
-            if editor.text as String != renderedText { scheduleRender() }
         }
         view.onVimChanged = { [unowned self] in
             updateStatus()
@@ -209,22 +184,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             return true
         }
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
-        preview.onJump = { [unowned self] line, end, before, after in
-            let index = PreviewJump.caret(editor.text as String, line: line, end: end, before: before, after: after)
-            // 따로 띄운 미리보기에서 눌렀으면 글 작성 창을 앞으로 가져온다.
-            window.makeKeyAndOrderFront(nil)
-            window.makeFirstResponder(view)
-            goTo(index)
-        }
-        preview.onLink = { [unowned self] in
-            view.vim?.recordJump()
-            if let problem = linkProblem($0) {
-                notice(problem)
-            } else if !Links.isWebAddress($0) {
-                window.makeKeyAndOrderFront(nil)
-                window.makeFirstResponder(view)
-            }
-        }
 
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
         scroll.documentView = EditorDocumentView(view)
@@ -242,8 +201,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         sidebarPane.isHidden = true
         split.addArrangedSubview(sidebarPane)
         split.addArrangedSubview(scroll)
-        split.addArrangedSubview(preview)
-        preview.isHidden = !previewShown
 
         for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
         commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -279,7 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             split.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
-            preview.widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
             commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             commandRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
@@ -298,7 +254,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.contentView = content
         window.delegate = self
         window.makeFirstResponder(view)
-        split.setPosition(window.frame.width / 2, ofDividerAt: 1)
     }
 
     // 앱과 함께 배포하는 글꼴(Maple Mono NF KR)이 있는 폴더. build.sh가 앱에 넣고, swift run에서는 저장소에서 읽는다.
@@ -374,25 +329,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("이전 찾기", #selector(findPrevious), "g", [.command, .shift]),
             .separator(),
         ] + finderMenuItems(item))
-        previewMenuItem = item("미리보기", #selector(togglePreview), "p", [.command, .option])
-        previewMenuItem.state = previewShown ? .on : .off
-        previewFollowOffMenuItem = item("따라가지 않기", #selector(previewFollowOff), "")
-        previewFollowSameMenuItem = item("편집기와 같은 높이", #selector(previewFollowSame), "")
-        previewFollowTopMenuItem = item("커서 줄을 맨 위에", #selector(previewFollowTop), "")
-        updatePreviewFollowMenu()
-        let previewFollowMenu = NSMenu(title: "미리보기가 커서 따라가기")
-        for entry in [previewFollowOffMenuItem!, previewFollowSameMenuItem!, previewFollowTopMenuItem!] { previewFollowMenu.addItem(entry) }
         lineNumbersMenuItem = item("줄 번호", #selector(toggleLineNumbers), "")
         relativeLineNumbersMenuItem = item("상대 줄 번호", #selector(toggleRelativeLineNumbers), "")
         showLineNumbers(number: lineNumbers.number, relative: lineNumbers.relative)
-        previewWindowMenuItem = item("미리보기를 따로 띄우기", #selector(togglePreviewWindow), "", [])
-        previewWindowMenuItem.state = previewDetached ? .on : .off
         add("보기", [
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
-            previewMenuItem,
-            submenu("미리보기가 커서 따라가기", previewFollowMenu),
-            previewWindowMenuItem,
             submenu("테마", themeMenu),
             item("테마 고르기…", #selector(pickTheme), ""),
             item("Vim 모드", #selector(toggleVim), ""),
@@ -469,7 +411,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.title = current.name + (editor.isNarrowed ? " [구역만 보기]" : "") + failed
         window.representedURL = current.path
         window.isDocumentEdited = current.isDirty
-        previewWindow?.title = "미리보기 — " + current.name
         updateTabs()
     }
 
@@ -481,7 +422,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func textDidChange(_ notification: Notification) {
         updateTitle()
         scheduleRecoveryCopy()
-        scheduleRender()
         if findBar.isOpen { findBar.update(jumpFromOrigin: false) } else if editor.highlight != nil { applyHighlights() }
         applySyntax()
     }
@@ -510,50 +450,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         }
     }
 
-    // MARK: 미리보기
+    // MARK: 커서
 
-    // 커서가 움직일 때만 따라간다. 미리보기나 편집기를 굴려서 읽는 동안에는 끌어오지 않는다.
     func textViewDidChangeSelection(_ notification: Notification) {
         // 마우스로 옮긴 커서나 고른 글을 Vim이 따라간다.
         if let vim = view.vim, !view.isProcessingKey { vim.syncFromEditor() }
-        followCaret()
         lineNumbers?.caretMoved()
         updateShownLine()
         scheduleSessionSave()
-    }
-
-    func scheduleRender() {
-        renderTimer?.invalidate()
-        renderTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in self?.renderPreview() }
-    }
-
-    func renderPreview() {
-        renderTimer?.invalidate()
-        // 꺼 둔 미리보기는 그리지 않는다. 켤 때 다시 그린다.
-        if preview.isHidden { return }
-        // 미리보기 글자는 편집기보다 1 크게 둔다.
-        renderedText = editor.text as String
-        preview.render(renderedText, fontSize: fontSize + 1)
-        followCaret()
-    }
-
-    func followCaret() {
-        guard previewFollows else { return }
-        let text = editor.text
-        let caret = editor.selectionStart
-        let spans = Outline.lineSpans(text)
-        let (line, column) = Outline.locate(text, caret)
-        // 줄 끝도 그 줄 안이다. 1에 닿으면 다음 줄의 시작과 같아져 미리보기가 다음 블록으로 넘어간다.
-        let along = Double(column) / Double(spans[line].end - spans[line].start + 1)
-
-        // 맨 위에 두는 방식이면 0, 아니면 편집기에서 커서가 있는 높이다.
-        var height = 0.0
-        if !previewFollowsAtTop, let scroll = view.enclosingScrollView, scroll.contentView.bounds.height > 0, layout.numberOfGlyphs > 0 {
-            let glyph = layout.glyphIndexForCharacter(at: min(caret + editor.base, max(layout.numberOfGlyphs - 1, 0)))
-            let top = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + view.textContainerOrigin.y
-            height = min(max((top - scroll.contentView.bounds.minY) / scroll.contentView.bounds.height, 0), AppDelegate.maxFollowHeight)
-        }
-        preview.follow(line: Double(line) + along, lines: Double(spans.count), height: height)
     }
 
     // 링크를 따라간다. 웹 주소는 기본 브라우저로, 파일은 이 창에서, #제목은 그 제목으로 간다. 따라가지 못한 이유를 돌려준다.
@@ -598,12 +502,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     // MARK: 글자 크기
 
-    // 편집기와 미리보기를 함께 바꾸고, 다음 실행에도 크기를 기억한다.
+    // 다음 실행에도 크기를 기억한다.
     func setFontSize(_ size: Int) {
         fontSize = AppDelegate.fontSizes.clamped(size)
         UserDefaults.standard.set(fontSize, forKey: AppDelegate.fontSizeKey)
         applyFontSize()
-        renderPreview()
     }
 
     func applyFontSize() {

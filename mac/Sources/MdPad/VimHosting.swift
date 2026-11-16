@@ -55,14 +55,10 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .keySearch: openKeySearch()
         case .toggleZen: toggleZen(fullscreen: false)
         case .toggleZenFullscreen: toggleZen(fullscreen: true)
-        case .togglePreview: togglePreview()
-        case .togglePreviewFollow: togglePreviewFollow()
-        case .togglePreviewFollowPlace: togglePreviewFollowPlace()
         case .toggleLineNumbers: toggleLineNumbers()
         case .toggleRelativeLineNumbers: toggleRelativeLineNumbers()
         case .toggleHeadingSize: toggleHeadingSize()
         case .toggleHideMarkup: toggleHideMarkup()
-        case .togglePreviewWindow: togglePreviewWindow()
         case .pickTheme: pickTheme()
         case .quit: window.performClose(nil)
         }
@@ -156,7 +152,6 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         let limit = max(0, view.scrollableHeight - visible)
         scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: min(max(0, y), limit)))
         scroll.reflectScrolledClipView(scroll.contentView)
-        followCaret()
     }
 
     // MARK: 명령 줄

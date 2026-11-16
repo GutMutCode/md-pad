@@ -48,24 +48,12 @@ extension AppDelegate {
         lineNumbers.caretLineColor = color("foreground", .textColor)
         lineNumbers.needsDisplay = true
         window.backgroundColor = color("panel", .windowBackgroundColor)
-        previewWindow?.backgroundColor = background
         sidebarPane.table.backgroundColor = color("panel", .clear)
         applyFontSize()
         applyHighlights()
         applySyntax()
-        preview.applyTheme(previewColors())
         for item in themeMenu.items { item.state = (item.representedObject as? String) == themeID ? .on : .off }
         view.needsDisplay = true
-    }
-
-    // 미리보기는 글자와 배경, 테두리, 코드 배경, 링크만 테마를 따른다. 제목은 글자색이다.
-    func previewColors() -> [String: String] {
-        guard let theme else { return [:] }
-        return [
-            "bg": theme.colors["background"]!, "fg": theme.colors["foreground"]!, "muted": theme.colors["quote"]!,
-            "border": theme.colors["border"]!, "code-bg": theme.colors["codeBackground"]!, "link": theme.colors["link"]!,
-            "scheme": theme.isDark ? "dark" : "light",
-        ]
     }
 
     // 보기 메뉴의 테마. 고른 테마에 체크 표시가 붙는다.

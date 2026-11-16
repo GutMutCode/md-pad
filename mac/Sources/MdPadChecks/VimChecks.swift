@@ -447,19 +447,14 @@ func vimHostCommands() {
     command(" tz", .toggleZen)
     command(" uz", .toggleZen)
     command(" tZ", .toggleZenFullscreen)
-    command(" tp", .togglePreview)
-    command(" ts", .togglePreviewFollow)
-    command(" tS", .togglePreviewFollowPlace)
     command(" tl", .toggleLineNumbers)
     command(" tr", .toggleRelativeLineNumbers)
-    command(" tw", .togglePreviewWindow)
     command(" tc", .pickTheme)
     command(" qq", .quit)
-    command(" mp", .togglePreview)
 
-    // Doom Emacs의 SPC p는 프로젝트 명령이라, m을 거치지 않으면 미리보기가 아니다.
+    // SPC p는 Doom Emacs의 프로젝트 명령 자리라 비워 둔다.
     let (_, noPreview, notToggled) = run("|a", " p")
-    check("SPC p is not the preview", noPreview.message, "없는 명령입니다: SPC p")
+    check("SPC p is left empty", noPreview.message, "없는 명령입니다: SPC p")
     check("SPC p runs nothing", notToggled.commands.isEmpty)
 
     // zt zz zb는 화면만 굴리고 커서는 그대로다. 화면이 없는 여기서는 커서만 보고, 화면 위치는 Windows의 tests/logic이 본다.

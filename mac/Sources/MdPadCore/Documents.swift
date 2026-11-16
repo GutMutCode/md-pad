@@ -139,14 +139,10 @@ public enum HostCommand {
     case toggleZenFullscreen
     case saveAs
     case keySearch
-    case togglePreview
-    case togglePreviewFollow
-    case togglePreviewFollowPlace
     case toggleLineNumbers
     case toggleRelativeLineNumbers
     case toggleHeadingSize
     case toggleHideMarkup
-    case togglePreviewWindow
     case pickTheme
     case quit
 }
