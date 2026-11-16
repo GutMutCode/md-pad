@@ -276,7 +276,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             return holder
         }
 
-        add("MdPad", [item("MdPad 종료", #selector(NSApplication.terminate(_:)), "q")])
+        add("MdPad", [
+            // macOS 관례대로 ⌘,로 설정을 연다. 지금은 글 폴더와 Git 동기화 설정이다.
+            item("설정…", #selector(showSyncSetup), ","),
+            .separator(),
+            item("MdPad 종료", #selector(NSApplication.terminate(_:)), "q"),
+        ])
         add("파일", [
             item("새로 만들기", #selector(newDocument), "n"),
             item("열기…", #selector(showOpenPanel), "o"),

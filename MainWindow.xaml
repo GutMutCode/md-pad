@@ -305,6 +305,7 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.CloseOtherDocuments}" Executed="CloseOtherDocuments_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.CloseAllDocuments}" Executed="CloseAllDocuments_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.OpenNotesFolder}" Executed="OpenNotesFolder_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.OpenSettings}" Executed="OpenSettings_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.SplitPaneRight}" Executed="SplitPaneRight_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.SplitPaneDown}" Executed="SplitPaneDown_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ClosePane}" Executed="ClosePane_Executed" />
@@ -352,6 +353,7 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleNarrow}" Gesture="Ctrl+Shift+N" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleSidebar}" Gesture="Ctrl+Shift+E" />
         <KeyBinding Command="{x:Static local:OutlineCommands.OpenNotesFolder}" Gesture="Ctrl+Alt+N" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.OpenSettings}" Gesture="Ctrl+OemComma" />
         <KeyBinding Command="{x:Static local:OutlineCommands.Find}" Gesture="Ctrl+F" />
         <KeyBinding Command="{x:Static local:OutlineCommands.FindReplace}" Gesture="Ctrl+H" />
         <KeyBinding Command="{x:Static local:OutlineCommands.FindFile}" Gesture="Ctrl+P" />
@@ -377,7 +379,7 @@
                 <Separator />
                 <MenuItem x:Name="SyncNowMenuItem" Header="지금 동기화(_Y)" Click="SyncNow_Click" />
                 <MenuItem x:Name="SyncMenuItem" Header="Git 자동 동기화(_G)" Click="SyncToggle_Click" />
-                <MenuItem Header="Git 동기화 설정(_E)..." Click="SyncSetup_Click" />
+                <MenuItem Header="Git 동기화 설정(_E)..." Command="{x:Static local:OutlineCommands.OpenSettings}" InputGestureText="Ctrl+," />
                 <Separator />
                 <MenuItem Header="끝내기(_X)" Command="ApplicationCommands.Close" InputGestureText="Alt+F4" />
             </MenuItem>

@@ -49,6 +49,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | 최근 파일 키 없음 | ⌘E |
 | 문서 목록 키 없음 | ⇧⌘B |
 | Ctrl+Alt+N 글 폴더 열기 | ⌥⌘N |
+| Ctrl+, 설정 | ⌘, (MdPad 메뉴의 "설정…"과 파일 메뉴의 "Git 동기화 설정…") |
 | Alt+F4 끝내기 | ⌘Q (묻지 않고 끝내고, 저장하지 않은 글은 다음 실행 때 복구). `Space q q`는 Windows처럼 하나씩 물음 |
 | 찾기 막대의 Alt+A | ⌥A |
 | 사이드바의 Alt+Shift+H/L | ⌥⇧H/L |

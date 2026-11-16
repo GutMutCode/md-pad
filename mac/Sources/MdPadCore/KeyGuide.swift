@@ -192,6 +192,7 @@ public enum KeyGuide {
         KeyEntry("글자 크게", "⌘=", words: "글자 크기 확대 폰트 zoom font", command: "increaseFontSize"),
         KeyEntry("글자 작게", "⌘-", words: "글자 크기 축소 폰트 zoom font", command: "decreaseFontSize"),
         KeyEntry("기본 글자 크기", "⌘0", words: "글자 크기 되돌리기 폰트 zoom font", command: "resetFontSize"),
+        KeyEntry("설정 (글 폴더, Git 동기화)", "⌘,", words: "설정 환경설정 preferences settings 글 폴더 git 동기화 원격 저장소 sync", command: "showSyncSetup"),
         KeyEntry("글 폴더 열기", "⌥⌘N", vim: "Space n o", words: "노트 기본 폴더 홈 사이드바 notes home", command: "openNotesFolder"),
         KeyEntry("파일 사이드바", "⇧⌘E", vim: "Space e|Space o p", words: "파일 탐색기 트리 폴더 explorer treemacs neotree", command: "toggleSidebarPane"),
         // 칸: 한 창 안에서 편집기를 나눈다(Vim의 창). 칸마다 다른 문서를 띄우거나 같은 문서를 함께 띄운다.

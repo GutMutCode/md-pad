@@ -232,7 +232,8 @@ public partial class MainWindow
         }
     }
 
-    void SyncSetup_Click(object sender, RoutedEventArgs e) => ShowSyncSetup();
+    // 파일 메뉴의 "Git 동기화 설정..."과 Ctrl+,(설정).
+    void OpenSettings_Executed(object sender, System.Windows.Input.ExecutedRoutedEventArgs e) => ShowSyncSetup();
 
     // 파일 메뉴의 "Git 동기화 설정...". 터미널 없이 글 폴더를 고르고 원격 저장소와 잇는다(GitSetup).
     async void ShowSyncSetup()

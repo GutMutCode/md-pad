@@ -3481,7 +3481,7 @@ static class Program
         var xaml = File.ReadAllText(SourceFile("MainWindow.xaml"));
         var bound = System.Text.RegularExpressions.Regex.Matches(xaml, "Gesture=\"([^\"]+)\"")
             .Select(match => match.Groups[1].Value
-                .Replace("OemPlus", "+").Replace("Add", "+").Replace("OemMinus", "-").Replace("Subtract", "-")
+                .Replace("OemPlus", "+").Replace("Add", "+").Replace("OemMinus", "-").Replace("Subtract", "-").Replace("OemComma", ",")
                 .Replace("NumPad0", "0").Replace("D0", "0")
                 .Replace("Left", "←").Replace("Right", "→").Replace("Up", "↑").Replace("Down", "↓")
                 .Replace("Ctrl+Shift++", "Ctrl++"))
