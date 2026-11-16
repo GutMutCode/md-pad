@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace MdPad;
@@ -206,5 +207,148 @@ public partial class MainWindow
         {
             // 닫는 중이라 알릴 곳이 없다. 커밋은 남아 있으면 다음 동기화 때 올라간다.
         }
+    }
+
+    // 사용자가 고른 글 폴더. 비어 있으면 문서 폴더의 MdPad다.
+    static readonly string NotesFolderFile = Path.Combine(DataFolder, "notes-folder.txt");
+
+    static void LoadNotesFolder()
+    {
+        try
+        {
+            var saved = File.ReadAllText(NotesFolderFile).Trim();
+            NotesFolder.Chosen = saved.Length > 0 ? saved : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 고른 적이 없으면 기본 글 폴더다.
+        }
+    }
+
+    void SyncSetup_Click(object sender, RoutedEventArgs e) => ShowSyncSetup();
+
+    // 파일 메뉴의 "Git 동기화 설정...". 터미널 없이 글 폴더를 고르고 원격 저장소와 잇는다(GitSetup).
+    async void ShowSyncSetup()
+    {
+        var author = GitSetup.Identity(NotesFolder.Current);
+        var folder = new TextBox { Text = NotesFolder.Current, MinWidth = 360, Margin = new Thickness(0, 0, 0, 8) };
+        var remote = new TextBox { Text = GitSetup.Remote(NotesFolder.Current) ?? "", Margin = new Thickness(0, 0, 0, 8), ToolTip = "예: https://github.com/이름/notes.git" };
+        var name = new TextBox { Text = author.Name, Margin = new Thickness(0, 0, 0, 8) };
+        var email = new TextBox { Text = author.Email, Margin = new Thickness(0, 0, 0, 8) };
+        var choose = new Button { Content = "고르기(_B)...", Margin = new Thickness(8, 0, 0, 8), Padding = new Thickness(8, 0, 8, 0) };
+        choose.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "글 폴더 고르기", InitialDirectory = Directory.Exists(folder.Text) ? folder.Text : "" };
+            if (dialog.ShowDialog() == true) folder.Text = dialog.FolderName;
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        void Row(int row, string label, UIElement field, UIElement? extra = null)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var text = new TextBlock { Text = label, Margin = new Thickness(0, 3, 12, 8) };
+            Grid.SetRow(text, row);
+            Grid.SetRow(field, row);
+            Grid.SetColumn(field, 1);
+            grid.Children.Add(text);
+            grid.Children.Add(field);
+            if (extra is null) return;
+            Grid.SetRow(extra, row);
+            Grid.SetColumn(extra, 2);
+            grid.Children.Add(extra);
+        }
+        Row(0, "글 폴더", folder, choose);
+        Row(1, "원격 저장소", remote);
+        Row(2, "이름", name);
+        Row(3, "이메일", email);
+
+        var ok = new Button { Content = "설정", IsDefault = true, MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "취소", IsCancel = true, MinWidth = 80 };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock { Text = "글 폴더를 Git 원격 저장소와 이어 여러 컴퓨터에서 같은 글을 씁니다.", Margin = new Thickness(0, 0, 0, 12) });
+        panel.Children.Add(grid);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "주소를 비워 두면 글 폴더만 바꿉니다. 글 폴더가 비어 있으면 원격 저장소의 글을 받아 오고, 글이 있으면 그 글을 원격 저장소에 올립니다. 비공개 저장소는 미리 로그인해 두어야 합니다.",
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 480,
+            Opacity = 0.7,
+        });
+        panel.Children.Add(buttons);
+        var window = new Window
+        {
+            Title = "Git 동기화 설정",
+            Content = panel,
+            Owner = this,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        ok.Click += (_, _) => window.DialogResult = true;
+        window.Loaded += (_, _) => remote.Focus();
+        if (window.ShowDialog() != true) return;
+
+        if (await ApplySyncSetup(folder.Text, remote.Text, name.Text, email.Text) is { } problem)
+            MessageBox.Show(this, problem, AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    // 글 폴더를 바꾸고, 주소가 있으면 원격 저장소와 잇는다. 문제가 있으면 그 이유를 돌려준다(없으면 null).
+    async Task<string?> ApplySyncSetup(string folder, string remote, string name, string email)
+    {
+        folder = folder.Trim();
+        if (folder.Length == 0) return "글 폴더를 고르세요.";
+        folder = FileTree.Normalize(Environment.ExpandEnvironmentVariables(folder));
+        // 기본 자리를 고르면 따로 기억하지 않는다.
+        var chosen = string.Equals(folder, FileTree.Normalize(NotesFolder.Standard), StringComparison.OrdinalIgnoreCase) ? null : folder;
+
+        string message;
+        if (remote.Trim().Length == 0)
+        {
+            message = $"글 폴더를 {folder}로 바꿨습니다.";
+        }
+        else
+        {
+            _vim?.ShowMessage("Git 동기화를 준비하는 중...");
+            _syncBusy = true;
+            try
+            {
+                var outcome = await Task.Run(() => GitSetup.Prepare(folder, remote, name, email));
+                message = outcome switch
+                {
+                    GitSetup.Outcome.Cloned => $"원격 저장소의 글을 {folder}로 받았습니다. 이제 자동으로 동기화합니다.",
+                    GitSetup.Outcome.Created => $"{folder}의 글을 원격 저장소에 올렸습니다. 이제 자동으로 동기화합니다.",
+                    _ => $"{folder}를 원격 저장소와 이었습니다. 이제 자동으로 동기화합니다.",
+                };
+            }
+            catch (Exception ex)
+            {
+                return ex is GitSyncException ? ex.Message : $"Git 동기화를 준비하지 못했습니다: {ex.Message}";
+            }
+            finally
+            {
+                _syncBusy = false;
+            }
+        }
+
+        NotesFolder.Chosen = chosen;
+        SaveSetting(NotesFolderFile, chosen ?? "");
+        NotesFolder.Ensure();
+        _sync = GitSync.For(NotesFolder.Current);
+        if (_sync is not null && !_syncOn)
+        {
+            _syncOn = true;
+            SaveSetting(GitSyncFile, "on");
+        }
+        UpdateSyncMenu();
+        if (IsSidebarOpen) OpenNotesFolder();
+        _vim?.ShowMessage(message);
+        return null;
     }
 }

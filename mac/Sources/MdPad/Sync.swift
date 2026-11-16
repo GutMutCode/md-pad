@@ -162,3 +162,125 @@ extension AppDelegate: NSMenuItemValidation {
         return true
     }
 }
+
+// 파일 메뉴의 "Git 동기화 설정…". 터미널 없이 글 폴더를 고르고 원격 저장소와 잇는다(GitSetup).
+extension AppDelegate {
+    static let notesFolderKey = "NotesFolder"
+
+    // 켤 때 사용자가 고른 글 폴더를 읽어 둔다. 자가 검사는 사용자의 설정을 쓰지 않는다.
+    static func loadNotesFolder() {
+        guard !CommandLine.arguments.contains("--self-test") else { return }
+        NotesFolder.chosen = UserDefaults.standard.string(forKey: notesFolderKey)
+    }
+
+    @objc func showSyncSetup() {
+        let folderField = NSTextField(string: NotesFolder.current.path)
+        let remoteField = NSTextField(string: "")
+        remoteField.placeholderString = "https://github.com/이름/notes.git"
+        remoteField.stringValue = GitSetup.remote(NotesFolder.current.path) ?? ""
+        let author = GitSetup.identity(NotesFolder.current.path)
+        let nameField = NSTextField(string: author.name)
+        let emailField = NSTextField(string: author.email)
+        nameField.placeholderString = "커밋에 쓸 이름"
+        emailField.placeholderString = "커밋에 쓸 이메일"
+        let choose = NSButton(title: "고르기…", target: nil, action: nil)
+        let chooser = FolderChooser(field: folderField)
+        choose.target = chooser
+        choose.action = #selector(FolderChooser.choose)
+        let hint = NSTextField(wrappingLabelWithString: "주소를 비워 두면 글 폴더만 바꿉니다. 글 폴더가 비어 있으면 원격 저장소의 글을 받아 오고, 글이 있으면 그 글을 원격 저장소에 올립니다. 비공개 저장소는 미리 로그인해 두어야 합니다.")
+        hint.textColor = .secondaryLabelColor
+        hint.font = .systemFont(ofSize: 11)
+
+        for field in [folderField, remoteField, nameField, emailField] { field.widthAnchor.constraint(equalToConstant: 340).isActive = true }
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "글 폴더"), folderField, choose],
+            [NSTextField(labelWithString: "원격 저장소"), remoteField, NSGridCell.emptyContentView],
+            [NSTextField(labelWithString: "이름"), nameField, NSGridCell.emptyContentView],
+            [NSTextField(labelWithString: "이메일"), emailField, NSGridCell.emptyContentView],
+        ])
+        grid.rowSpacing = 8
+        grid.columnSpacing = 8
+        let stack = NSStackView(views: [grid, hint])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        hint.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
+        stack.frame = NSRect(x: 0, y: 0, width: 520, height: 180)
+        stack.layoutSubtreeIfNeeded()
+        stack.frame.size = stack.fittingSize
+
+        let alert = NSAlert()
+        alert.messageText = "Git 동기화 설정"
+        alert.informativeText = "글 폴더를 Git 원격 저장소와 이어 여러 컴퓨터에서 같은 글을 씁니다."
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "설정")
+        alert.addButton(withTitle: "취소")
+        alert.window.initialFirstResponder = remoteField
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        _ = chooser
+        applySyncSetup(folder: folderField.stringValue, remote: remoteField.stringValue, name: nameField.stringValue, email: emailField.stringValue) { [weak self] problem in
+            if let problem { self?.show(problem) }
+        }
+    }
+
+    // 글 폴더를 바꾸고, 주소가 있으면 원격 저장소와 잇는다. 끝나면 문제를 알린다(없으면 nil).
+    func applySyncSetup(folder: String, remote: String, name: String, email: String, done: @escaping (String?) -> Void) {
+        let folder = FileTreeModel.normalize((folder.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath)
+        guard !folder.isEmpty, folder != "/" else { return done("글 폴더를 고르세요.") }
+        // 기본 자리를 고르면 따로 기억하지 않는다.
+        let chosen = folder == FileTreeModel.normalize(NotesFolder.standard.path) ? nil : folder
+
+        func finish(_ message: String) {
+            NotesFolder.chosen = chosen
+            if !CommandLine.arguments.contains("--self-test") { UserDefaults.standard.set(chosen, forKey: AppDelegate.notesFolderKey) }
+            _ = NotesFolder.ensure()
+            sync = GitSync.at(NotesFolder.current.path)
+            if sync != nil && !syncOn {
+                syncOn = true
+                UserDefaults.standard.set(true, forKey: AppDelegate.gitSyncKey)
+            }
+            updateSyncMenu()
+            if isSidebarOpen { openNotesFolder() }
+            notice(message)
+            done(nil)
+        }
+
+        guard !remote.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return finish("글 폴더를 \(folder)로 바꿨습니다.")
+        }
+        notice("Git 동기화를 준비하는 중…")
+        syncBusy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = Result { try GitSetup.prepare(folder: folder, remote: remote, name: name, email: email) }
+            DispatchQueue.main.async { [self] in
+                syncBusy = false
+                switch result {
+                case .success(.cloned): finish("원격 저장소의 글을 \(folder)로 받았습니다. 이제 자동으로 동기화합니다.")
+                case .success(.created): finish("\(folder)의 글을 원격 저장소에 올렸습니다. 이제 자동으로 동기화합니다.")
+                case .success(.connected): finish("\(folder)를 원격 저장소와 이었습니다. 이제 자동으로 동기화합니다.")
+                case .failure(let error):
+                    notice("")
+                    done((error as? GitSyncError)?.message ?? error.localizedDescription)
+                }
+            }
+        }
+    }
+}
+
+// 설정 창의 "고르기…". 글 폴더로 쓸 폴더를 고른다.
+final class FolderChooser: NSObject {
+    let field: NSTextField
+
+    init(field: NSTextField) {
+        self.field = field
+    }
+
+    @objc func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: field.stringValue)
+        panel.prompt = "글 폴더로"
+        if panel.runModal() == .OK, let url = panel.url { field.stringValue = url.path }
+    }
+}

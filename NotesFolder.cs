@@ -18,10 +18,16 @@ static class NotesFolder
         return Path.Combine(documents.Length == 0 || synced ? home : documents, Name);
     }
 
+    // 사용자가 고른 글 폴더(Git 동기화 설정). 없으면 문서 폴더의 MdPad다. 앱이 켤 때 설정에서 읽어 둔다.
+    public static string? Chosen { get; set; }
+
     // 테스트가 사용자의 폴더를 건드리지 않도록 MDPAD_NOTES_DIR로 폴더를 바꿀 수 있다.
     public static string Current => Environment.GetEnvironmentVariable("MDPAD_NOTES_DIR") is { Length: > 0 } custom
         ? custom
-        : Choose(
+        : Chosen is { Length: > 0 } chosen ? chosen : Standard;
+
+    // 고르지 않았을 때의 글 폴더.
+    public static string Standard => Choose(
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             [

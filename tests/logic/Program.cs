@@ -254,6 +254,7 @@ static class Program
         SidebarIcons();
         MarkupMarks();
         GitSyncing();
+        GitSetupPreparing();
         TextFileReading();
         Recovery();
         SearchText();
@@ -2521,6 +2522,115 @@ static class Program
     }
 
     // 글 폴더의 Git 동기화. 임시 폴더에 원격(bare) 저장소와 두 컴퓨터 몫의 복제본을 만들어 진짜 git으로 확인한다.
+    // Git 동기화 설정: 터미널 없이 글 폴더를 원격 저장소와 잇는다. 진짜 git으로 경우마다 본다(macOS 앱의 gitSetupChecks와 같다).
+    static void GitSetupPreparing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mdpad-setup-" + Guid.NewGuid().ToString("N"));
+        string Run(string folder, params string[] args)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            return output;
+        }
+        string Bare(string name)
+        {
+            Run(root, "init", "-q", "--bare", "-b", "main", name);
+            return Path.Combine(root, name);
+        }
+        void Write(string folder, string name, string text)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, name), text);
+        }
+        string Outcome(string folder, string remote, string name = "test", string email = "test@example.com")
+        {
+            try
+            {
+                return GitSetup.Prepare(folder, remote, name, email).ToString();
+            }
+            catch (GitSyncException ex)
+            {
+                return ex.Message;
+            }
+        }
+
+        // 이 컴퓨터의 git 전체 설정을 보지 않도록 빈 설정 파일을 쓴다.
+        Directory.CreateDirectory(root);
+        var globalConfig = Path.Combine(root, "gitconfig");
+        File.WriteAllText(globalConfig, "");
+        var before = Environment.GetEnvironmentVariable("GIT_CONFIG_GLOBAL");
+        Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", globalConfig);
+        try
+        {
+            // 글이 있는 폴더 + 빈 원격 → 저장소로 만들고 첫 커밋을 올린다.
+            var first = Bare("first.git");
+            var notes = Path.Combine(root, "notes");
+            Write(notes, "할일.md", "- [ ] 장보기\n");
+            Check("notes and an empty remote: created", Outcome(notes, first), "Created");
+            Check("the first commit reached the remote", Run(root, "--git-dir", first, "log", "--format=%s", "main").Contains("MdPad 글 첫 커밋"));
+            Check("the folder now syncs", GitSync.For(notes) is not null);
+            Check("the author is kept in the repo", GitSetup.Identity(notes) == ("test", "test@example.com"));
+
+            // 빈 폴더 + 글이 있는 원격 → 받아 온다. 탐색기의 desktop.ini는 빈 폴더로 본다.
+            var other = Path.Combine(root, "other");
+            Write(other, "desktop.ini", "x");
+            Check("an empty folder: cloned", Outcome(other, first), "Cloned");
+            Check("the notes arrived", File.ReadAllText(Path.Combine(other, "할일.md")).Replace("\r\n", "\n"), "- [ ] 장보기\n");
+            Check("the clone syncs", GitSync.For(other) is not null);
+
+            // 글이 있는 폴더 + 글이 있는 원격 → 섞지 않고 멈춘다.
+            var mixed = Path.Combine(root, "mixed");
+            Write(mixed, "다른.md", "다른 글\n");
+            Check("notes on both sides are not mixed", Outcome(mixed, first), "원격 저장소에 이미 글이 있습니다. 비어 있는 폴더를 글 폴더로 고르면 그 글을 받아 옵니다.");
+            Check("the folder is left alone", !Directory.Exists(Path.Combine(mixed, ".git")));
+
+            // 이미 Git 저장소인데 origin이 없으면 잇고 올린다.
+            var second = Bare("second.git");
+            var local = Path.Combine(root, "local");
+            Write(local, "a.md", "a\n");
+            Run(local, "init", "-q", "-b", "main");
+            Check("a repo without origin: connected", Outcome(local, second), "Connected");
+            Check("its notes reached the remote", Run(root, "--git-dir", second, "log", "--format=%s", "main").Contains("MdPad 글 첫 커밋"));
+            Check("it syncs", GitSync.For(local) is not null);
+
+            // 작성자가 없으면 묻는다.
+            var third = Bare("third.git");
+            var nobody = Path.Combine(root, "nobody");
+            Write(nobody, "a.md", "a\n");
+            var asked = false;
+            try
+            {
+                GitSetup.Prepare(nobody, third);
+            }
+            catch (GitSyncException ex)
+            {
+                asked = ex.NeedsIdentity;
+            }
+            Check("without an author it asks for one", asked);
+            Check("asking changes nothing", !Directory.Exists(Path.Combine(nobody, ".git")));
+
+            // 잘못된 주소와 빈 주소.
+            Check("a wrong address is explained", Outcome(Path.Combine(root, "x"), Path.Combine(root, "없는.git")), "원격 저장소를 찾을 수 없습니다. 주소를 확인하세요. 비공개 저장소면 로그인도 되어 있어야 합니다.");
+            Check("an empty address is refused", Outcome(Path.Combine(root, "x"), "  "), "원격 저장소 주소를 입력하세요.");
+            Check("a login failure says what to do", GitSetup.Explain("fatal: Authentication failed for 'https://github.com/a/b.git/'", "https://github.com/a/b.git").StartsWith("원격 저장소에 로그인하지 못했습니다."));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", before);
+            try
+            {
+                foreach (var file in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(root, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     static void GitSyncing()
     {
         var root = Path.Combine(Path.GetTempPath(), "mdpad-sync-" + Guid.NewGuid().ToString("N"));

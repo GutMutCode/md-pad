@@ -94,11 +94,13 @@ sealed class GitSync
 
     static string FirstLine(string text) => text.Trim().Split('\n').FirstOrDefault()?.Trim() ?? "";
 
-    (bool Ok, string Output) Git(params string[] args)
+    (bool Ok, string Output) Git(params string[] args) => Run(Folder, args);
+
+    internal static (bool Ok, string Output) Run(string folder, params string[] args)
     {
         var start = new ProcessStartInfo("git")
         {
-            WorkingDirectory = Folder,
+            WorkingDirectory = folder,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
@@ -125,7 +127,157 @@ sealed class GitSync
     }
 }
 
-sealed class GitSyncException(string message, bool conflict = false) : Exception(message)
+sealed class GitSyncException(string message, bool conflict = false, bool needsIdentity = false) : Exception(message)
 {
     public bool IsConflict { get; } = conflict;
+
+    // 커밋에 쓸 이름과 이메일이 없어 멈췄다.
+    public bool NeedsIdentity { get; } = needsIdentity;
+}
+
+// 글 폴더를 Git 원격 저장소와 잇는다(파일 메뉴의 "Git 동기화 설정..."). 터미널 없이 앱에서 처음 한 번 준비한다.
+// - 글 폴더가 비어 있으면 원격 저장소를 받아 온다(clone).
+// - 글이 있고 Git 저장소가 아니면 저장소로 만들고 첫 커밋을 올린다. 원격에 이미 글이 있으면 섞지 않고 멈춘다.
+// - 이미 Git 저장소면 origin을 그 주소로 잇고, 원격이 비어 있으면 올린다.
+// macOS 앱의 GitSetup과 같다.
+static class GitSetup
+{
+    public enum Outcome { Cloned, Created, Connected }
+
+    static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    static (bool Ok, string Output) Run(string folder, params string[] args)
+    {
+        try
+        {
+            return GitSync.Run(folder, args);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        {
+            return (false, "git을 실행하지 못했습니다: " + ex.Message);
+        }
+    }
+
+    // git이 쓸 작성자. 글 폴더(저장소면 그 설정, 아니면 전체 설정)에서 읽는다. 없으면 빈 글자다.
+    public static (string Name, string Email) Identity(string folder)
+    {
+        var at = Directory.Exists(Path.Combine(folder, ".git")) ? folder : Home;
+        string Read(string key)
+        {
+            var result = Run(at, "config", key);
+            return result.Ok ? result.Output.Trim() : "";
+        }
+        return (Read("user.name"), Read("user.email"));
+    }
+
+    // 글 폴더가 이어진 원격 저장소의 주소. 없으면 null.
+    public static string? Remote(string folder)
+    {
+        if (!Directory.Exists(folder)) return null;
+        var origin = Run(folder, "remote", "get-url", "origin");
+        return origin.Ok && origin.Output.Trim().Length > 0 ? origin.Output.Trim() : null;
+    }
+
+    // 준비한다. name과 email이 있으면 이 저장소의 작성자로 정한다. 없는데 git에도 작성자가 없으면 멈춘다.
+    public static Outcome Prepare(string folder, string remote, string name = "", string email = "")
+    {
+        remote = remote.Trim();
+        name = name.Trim();
+        email = email.Trim();
+        if (remote.Length == 0) throw new GitSyncException("원격 저장소 주소를 입력하세요.");
+        if (!Run(Home, "--version").Ok) throw new GitSyncException("git이 설치되어 있지 않습니다. Git for Windows를 설치한 뒤 다시 해 주세요(https://git-scm.com).");
+        var current = Identity(folder);
+        if ((name.Length == 0 && current.Name.Length == 0) || (email.Length == 0 && current.Email.Length == 0))
+            throw new GitSyncException("커밋에 쓸 이름과 이메일을 입력하세요.", needsIdentity: true);
+
+        // 원격에 닿는지와 원격이 비어 있는지 먼저 본다. 로그인이 안 되면 여기서 알린다.
+        var heads = Run(Home, "ls-remote", "--heads", remote);
+        if (!heads.Ok) throw new GitSyncException(Explain(heads.Output, remote));
+        var remoteEmpty = heads.Output.Trim().Length == 0;
+
+        Directory.CreateDirectory(folder);
+        void SetIdentity()
+        {
+            if (name.Length > 0) Require(Run(folder, "config", "user.name", name), "이름을 정하지 못했습니다");
+            if (email.Length > 0) Require(Run(folder, "config", "user.email", email), "이메일을 정하지 못했습니다");
+        }
+
+        if (Directory.Exists(Path.Combine(folder, ".git")))
+        {
+            var origin = Run(folder, "remote", "get-url", "origin");
+            Require(origin.Ok ? Run(folder, "remote", "set-url", "origin", remote) : Run(folder, "remote", "add", "origin", remote), "원격 저장소를 잇지 못했습니다");
+            SetIdentity();
+            CommitAll(folder);
+            if (remoteEmpty)
+            {
+                Require(Run(folder, "push", "-u", "origin", "HEAD"), "올리지 못했습니다");
+            }
+            else
+            {
+                Require(Run(folder, "fetch", "-q", "origin"), "받아 오지 못했습니다");
+                var branch = Run(folder, "rev-parse", "--abbrev-ref", "HEAD").Output.Trim();
+                Require(Run(folder, "branch", "--set-upstream-to", "origin/" + branch), $"원격의 {branch} 브랜치와 잇지 못했습니다");
+                var pull = Run(folder, "pull", "-q", "--rebase", "--autostash");
+                if (!pull.Ok)
+                {
+                    Run(folder, "rebase", "--abort");
+                    throw new GitSyncException("원격 저장소의 글과 합치지 못했습니다. 글 폴더에서 git pull로 직접 합쳐 주세요: " + FirstLine(pull.Output));
+                }
+                Require(Run(folder, "push", "-q", "origin", "HEAD"), "올리지 못했습니다");
+            }
+            return Outcome.Connected;
+        }
+
+        // 탐색기가 만드는 desktop.ini, Thumbs.db만 있으면 빈 폴더로 본다.
+        string[] ignorable = ["desktop.ini", "Thumbs.db", ".DS_Store"];
+        var entries = Directory.EnumerateFileSystemEntries(folder).Where(entry => !ignorable.Contains(Path.GetFileName(entry), StringComparer.OrdinalIgnoreCase)).ToList();
+        if (entries.Count == 0)
+        {
+            foreach (var entry in Directory.EnumerateFiles(folder)) File.Delete(entry);
+            Require(Run(Path.GetDirectoryName(folder)!, "clone", "-q", remote, folder), "받아 오지 못했습니다");
+            SetIdentity();
+            return Outcome.Cloned;
+        }
+
+        // 글이 있는 폴더에 원격의 다른 글을 섞으면 같은 이름의 파일이 부딪치므로 하지 않는다.
+        if (!remoteEmpty) throw new GitSyncException("원격 저장소에 이미 글이 있습니다. 비어 있는 폴더를 글 폴더로 고르면 그 글을 받아 옵니다.");
+        Require(Run(folder, "init", "-q", "-b", "main"), "Git 저장소로 만들지 못했습니다");
+        Require(Run(folder, "remote", "add", "origin", remote), "원격 저장소를 잇지 못했습니다");
+        SetIdentity();
+        CommitAll(folder);
+        Require(Run(folder, "push", "-q", "-u", "origin", "main"), "올리지 못했습니다");
+        return Outcome.Created;
+    }
+
+    // 바뀐 글이 있으면 첫 커밋으로 남긴다.
+    static void CommitAll(string folder)
+    {
+        Require(Run(folder, "add", "-A"), "글을 모으지 못했습니다");
+        var staged = Run(folder, "diff", "--cached", "--name-only");
+        if (staged.Ok && staged.Output.Trim().Length > 0) Require(Run(folder, "commit", "-q", "-m", "MdPad 글 첫 커밋"), "커밋하지 못했습니다");
+    }
+
+    // git의 실패를 무엇을 하면 되는지로 바꿔 알린다.
+    public static string Explain(string output, string remote)
+    {
+        var text = output.ToLowerInvariant();
+        if (text.Contains("authentication failed") || text.Contains("could not read username") || text.Contains("terminal prompts disabled")
+            || text.Contains("permission denied") || text.Contains("invalid username or password") || text.Contains("403"))
+        {
+            return $"원격 저장소에 로그인하지 못했습니다. 터미널에서 git ls-remote {remote}를 한 번 실행해 로그인해 두세요"
+                + "(GitHub는 Git Credential Manager 창이나 gh auth login, SSH 주소면 SSH 키를 등록). 그 뒤 다시 설정하면 됩니다.";
+        }
+        if (text.Contains("not found") || text.Contains("does not appear to be a git repository") || text.Contains("does not exist"))
+            return "원격 저장소를 찾을 수 없습니다. 주소를 확인하세요. 비공개 저장소면 로그인도 되어 있어야 합니다.";
+        if (text.Contains("could not resolve host") || text.Contains("unable to access"))
+            return "원격 저장소에 닿지 못했습니다. 인터넷 연결과 주소를 확인하세요: " + FirstLine(output);
+        return "원격 저장소를 읽지 못했습니다: " + FirstLine(output);
+    }
+
+    static void Require((bool Ok, string Output) result, string failure)
+    {
+        if (!result.Ok) throw new GitSyncException($"{failure}: {FirstLine(result.Output)}");
+    }
+
+    static string FirstLine(string text) => text.Trim().Split('\n').FirstOrDefault()?.Trim() ?? "";
 }

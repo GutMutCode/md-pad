@@ -391,6 +391,7 @@ runNotesFolderChecks()
 runLineNumberChecks()
 runMarkupChecks()
 gitSyncChecks()
+gitSetupChecks()
 try sessionChecks()
 for file in try jsonFiles("highlight") { try runHighlight(file) }
 themeChecks(spec.appendingPathComponent("themes"))

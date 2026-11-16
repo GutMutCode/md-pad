@@ -68,7 +68,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 - 지운 파일은 macOS 휴지통으로 갑니다.
 - [글 폴더](../README.md#글-폴더)는 `~/Documents/MdPad`이고, 문서 폴더가 OneDrive 안이면 `~/MdPad`입니다. 문서 폴더는 링크를 따라간 실제 위치로 판단합니다. iCloud Drive의 "데스크탑 및 문서 폴더"를 켜 두었다면 `~/Documents`는 iCloud로 동기화됩니다.
 - 자동 복구 복사본은 `~/Library/Application Support/MdPad/recovery`에 씁니다. 창마다 쥔 잠금은 flock입니다.
-- 설정(Vim 모드, 글자 크기, 줄 번호, 제목 크게, 꾸밈 기호 숨기기, Git 자동 동기화, 작업 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
+- 설정(Vim 모드, 글자 크기, 줄 번호, 제목 크게, 꾸밈 기호 숨기기, Git 자동 동기화, 고른 글 폴더, 작업 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
 - 짝 글자가 고친 글은 실행 취소 한 번에 따로 되돌아갑니다. Windows는 이어서 친 글과 함께 되돌립니다.
 - 한 앱이 창 하나를 씁니다. 이미 떠 있을 때 파일을 열면 새 창이 아니라 탭으로 엽니다.
 - Windows는 화면 오류가 나도 프로그램이 꺼지지 않게 막지만, Swift는 오류로 꺼지는 것을 막을 수 없습니다. 꺼져도 자동 복구가 2초 전까지의 글을 살립니다.

@@ -679,6 +679,29 @@ final class SelfTest {
         app.pushPending = false
         app.afterSaved(path(root, "밖.md"))
         check("글 폴더 밖은 올리지 않음", !app.pushPending)
+
+        // Git 동기화 설정: 빈 폴더를 글 폴더로 고르고 주소를 넣으면 원격의 글을 받아 와 동기화한다.
+        let chosenBefore = NotesFolder.chosen
+        defer { NotesFolder.chosen = chosenBefore }
+        let fresh = path(root, "새 글 폴더")
+        var problem: String?? = .none
+        app.applySyncSetup(folder: fresh, remote: path(root, "remote.git"), name: "test", email: "test@example.com") { problem = .some($0) }
+        check("설정이 끝남", waitUntil { problem != nil } && problem! == nil, "\(String(describing: problem))")
+        check("고른 폴더가 글 폴더", NotesFolder.current.path == fresh, NotesFolder.current.path)
+        check("원격의 글을 받아 옴", FileManager.default.fileExists(atPath: path(fresh, "할일.md")))
+        check("고른 글 폴더를 동기화함", app.syncActive && app.sync?.folder == fresh && app.syncMenuItem.state == .on)
+        check("작성자를 저장소에 정함", GitSetup.identity(fresh).name == "test")
+
+        // 주소를 비우면 글 폴더만 바꾼다. Git 저장소가 아니면 동기화하지 않는다.
+        let plain = path(root, "그냥 폴더")
+        problem = .none
+        app.applySyncSetup(folder: plain, remote: "", name: "", email: "") { problem = .some($0) }
+        check("글 폴더만 바꿈", waitUntil { problem != nil } && NotesFolder.current.path == plain && FileManager.default.fileExists(atPath: plain) && app.sync == nil)
+
+        // 원격에 닿지 않으면 바꾸지 않고 이유를 알린다.
+        problem = .none
+        app.applySyncSetup(folder: fresh, remote: path(root, "없는.git"), name: "test", email: "test@example.com") { problem = .some($0) }
+        check("잘못된 주소는 이유를 알림", waitUntil { problem != nil } && (problem!)?.hasPrefix("원격 저장소를 찾을 수 없습니다") == true && NotesFolder.current.path == plain, "\(String(describing: problem))")
     }
 
     // 여러 문서와 탭.

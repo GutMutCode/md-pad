@@ -101,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var recoveryTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppDelegate.loadNotesFolder()
         buildWindow()
         buildMenu()
         initSync()
@@ -289,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             .separator(),
             item("지금 동기화", #selector(syncNow), ""),
             syncMenuItem,
+            item("Git 동기화 설정…", #selector(showSyncSetup), ""),
         ])
         add("편집", [
             item("실행 취소", Selector(("undo:")), "z"),

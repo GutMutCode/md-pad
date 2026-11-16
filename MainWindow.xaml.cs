@@ -86,6 +86,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     public MainWindow()
     {
         InitializeComponent();
+        LoadNotesFolder();
         _focused = CreatePane();
         PaneHost.Child = _focused.View;
         CurrentDocument = AddDocument(Buffer.Current);

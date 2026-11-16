@@ -377,6 +377,7 @@
                 <Separator />
                 <MenuItem x:Name="SyncNowMenuItem" Header="지금 동기화(_Y)" Click="SyncNow_Click" />
                 <MenuItem x:Name="SyncMenuItem" Header="Git 자동 동기화(_G)" Click="SyncToggle_Click" />
+                <MenuItem Header="Git 동기화 설정(_E)..." Click="SyncSetup_Click" />
                 <Separator />
                 <MenuItem Header="끝내기(_X)" Command="ApplicationCommands.Close" InputGestureText="Alt+F4" />
             </MenuItem>

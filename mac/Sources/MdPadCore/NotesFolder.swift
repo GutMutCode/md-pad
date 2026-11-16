@@ -12,11 +12,22 @@ public enum NotesFolder {
         return ((documents.isEmpty || synced ? home : documents) as NSString).appendingPathComponent(name)
     }
 
+    // 사용자가 고른 글 폴더(Git 동기화 설정). 없으면 문서 폴더의 MdPad다. 앱이 켤 때 설정에서 읽어 둔다.
+    public static var chosen: String?
+
     // 확인 프로그램과 자체 검사가 사용자의 폴더를 건드리지 않도록 MDPAD_NOTES_DIR로 폴더를 바꿀 수 있다.
     public static var current: URL {
         if let custom = ProcessInfo.processInfo.environment["MDPAD_NOTES_DIR"], !custom.isEmpty {
             return URL(fileURLWithPath: custom, isDirectory: true)
         }
+        if let chosen, !chosen.isEmpty { return URL(fileURLWithPath: chosen, isDirectory: true) }
+        let files = FileManager.default
+        let documents = files.urls(for: .documentDirectory, in: .userDomainMask).first?.resolvingSymlinksInPath().path ?? ""
+        return URL(fileURLWithPath: choose(documents: documents, home: files.homeDirectoryForCurrentUser.path), isDirectory: true)
+    }
+
+    // 고르지 않았을 때의 글 폴더.
+    public static var standard: URL {
         let files = FileManager.default
         let documents = files.urls(for: .documentDirectory, in: .userDomainMask).first?.resolvingSymlinksInPath().path ?? ""
         return URL(fileURLWithPath: choose(documents: documents, home: files.homeDirectoryForCurrentUser.path), isDirectory: true)
