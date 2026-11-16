@@ -280,11 +280,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         split.setPosition(window.frame.width / 2, ofDividerAt: 1)
     }
 
-    // 영문은 Maple Mono, 한글은 Paperlogy. 없으면 시스템 글꼴로 넘어간다.
+    // 앱과 함께 배포하는 글꼴(Maple Mono NF KR)이 있는 폴더. build.sh가 앱에 넣고, swift run에서는 저장소에서 읽는다.
+    static var fontFolder: URL {
+        Bundle.main.url(forResource: "fonts", withExtension: nil)
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../assets/fonts").standardized
+    }
+
+    // 앱 글꼴은 설치하지 않고 이 앱에서만 쓰도록 등록한다. 처음 글꼴을 찾을 때 한 번 한다.
+    static let registeredFonts: Bool = {
+        let files = (try? FileManager.default.contentsOfDirectory(at: fontFolder, includingPropertiesForKeys: nil)) ?? []
+        let fonts = files.filter { $0.pathExtension.lowercased() == "ttf" }
+        for font in fonts { CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil) }
+        return !fonts.isEmpty
+    }()
+
+    // 글 쓰는 곳의 글꼴. 영문, 한글, 아이콘은 앱에 넣은 Maple Mono NF KR로 나온다.
+    // 한자는 KR에 없으므로 설치된 Maple Mono NF CN이 있으면 그것으로, 없으면 시스템 글꼴로 나온다.
     static func writingFont(_ points: Int) -> NSFont {
+        _ = registeredFonts
         let size = CGFloat(points)
-        let base = NSFont(name: "Maple Mono NF CN", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-        let cascade = ["Paperlogy 4", "Paperlogy", "Apple SD Gothic Neo"].map { NSFontDescriptor(name: $0, size: size) }
+        let base = NSFont(name: "MapleMono-NF-KR-Regular", size: size)
+            ?? NSFont(name: "Maple Mono NF CN", size: size)
+            ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        let cascade = ["Maple Mono NF CN", "Paperlogy 4", "Paperlogy", "Apple SD Gothic Neo"].map { NSFontDescriptor(name: $0, size: size) }
         return NSFont(descriptor: base.fontDescriptor.addingAttributes([.cascadeList: cascade]), size: size) ?? base
     }
 

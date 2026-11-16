@@ -87,6 +87,7 @@ final class SelfTest {
         if app.lineNumbers.isShown { app.setLineNumbers(number: false, relative: false) }
         if app.previewDetached { app.setPreviewDetached(false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
+        fonts()
         hiding()
         largeFolds()
         narrowing()
@@ -647,6 +648,24 @@ final class SelfTest {
         return result
     }
 
+    // 앱에 넣은 Maple Mono NF KR로 영문, 한글, 아이콘을 그리고, 굵게·기울임 모양도 앱 글꼴에 있다.
+    func fonts() {
+        let font = AppDelegate.writingFont(15)
+        check("앱 글꼴", font.familyName == "Maple Mono NF KR", font.familyName ?? "nil")
+        let glyphs = { (text: String) -> Bool in
+            let units = Array(text.utf16)
+            var found = [CGGlyph](repeating: 0, count: units.count)
+            return CTFontGetGlyphsForCharacters(font as CTFont, units, &found, units.count) && !found.contains(0)
+        }
+        check("앱 글꼴에 한글이 있음", glyphs("한글"))
+        check("앱 글꼴에 아이콘이 있음", glyphs("\u{F07B}"))
+        let manager = NSFontManager.shared
+        for (name, traits) in [("굵게", NSFontTraitMask.boldFontMask), ("기울임", .italicFontMask), ("굵은 기울임", [.boldFontMask, .italicFontMask])] {
+            let converted = manager.convert(font, toHaveTrait: traits)
+            check("앱 글꼴의 \(name)", converted.familyName == "Maple Mono NF KR" && manager.traits(of: converted).contains(traits), converted.fontName)
+        }
+    }
+
     func waitFor(_ script: String) -> Bool {
         let limit = Date().addingTimeInterval(5)
         while Date() < limit {
@@ -1021,7 +1040,8 @@ final class SelfTest {
         editor.select(0)
         check("영문 위의 커서는 영문 한 글자 폭", abs(view.blockRect(NSRect(x: 0, y: 0, width: 1, height: 10)).width - a) < 0.5 && a < widest - 1, "\(view.blockRect(NSRect(x: 0, y: 0, width: 1, height: 10)).width) / \(a) / \(widest)")
         let hangul = view.characterWidth(at: 2)
-        check("한글 위의 커서는 한글 한 글자 폭", hangul > a + 1 && hangul < widest, "\(hangul)")
+        // Maple Mono NF KR의 한글은 영문 두 칸 폭이다.
+        check("한글 위의 커서는 한글 한 글자 폭", abs(hangul - 2 * a) < 0.5, "\(hangul) / \(a)")
         check("두 코드로 된 글자도 한 글자로 잼", view.characterWidth(at: 3) > a, "\(view.characterWidth(at: 3))")
         check("줄 끝의 커서는 영문 한 글자 폭", abs(view.characterWidth(at: 5) - a) < 0.5 && abs(view.characterWidth(at: 6) - a) < 0.5)
     }
