@@ -45,7 +45,7 @@ public final class FileTreeModel {
         return standardized.count > 1 && standardized.hasSuffix("/") ? String(standardized.dropLast()) : standardized
     }
 
-    // Doom Emacs처럼 프로젝트 폴더(.git이 있는 곳)에서 시작한다. 없으면 그 폴더 자신이다.
+    // 작업 폴더 밖의 파일을 열었을 때 대신 쓸 기준 폴더. Git 저장소 안이면 그 맨 위(.git이 있는 곳), 아니면 그 폴더 자신이다.
     public static func projectRoot(_ folder: String) -> String {
         Links.projectRoot(URL(fileURLWithPath: folder)).path
     }

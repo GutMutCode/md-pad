@@ -118,7 +118,8 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
     // 오른쪽 클릭 메뉴. 키와 같은 명령을 부른다.
     func contextMenu() -> NSMenu {
         let menu = NSMenu()
-        for (title, keys) in [("열기", "l"), ("새 파일…", "cf"), ("새 폴더…", "cd"), ("이름 바꾸기…", "R"), ("옮기기…", "m"), ("복사…", "yf"), ("휴지통으로 보내기", "d"), ("전체 경로 복사", "ya"), ("상대 경로 복사", "yr"), ("이름 복사", "yn"), ("새로 고침", "gr"), ("숨김 파일 보이기·숨기기", "th")] {
+        // 맨 위 폴더를 바꾸는 두 명령은 ⌥⇧ 키라 키 글자 대신 이름을 넘긴다(menuChosen).
+        for (title, keys) in [("열기", "l"), ("새 파일…", "cf"), ("새 폴더…", "cd"), ("이름 바꾸기…", "R"), ("옮기기…", "m"), ("복사…", "yf"), ("휴지통으로 보내기", "d"), ("전체 경로 복사", "ya"), ("상대 경로 복사", "yr"), ("이름 복사", "yn"), ("새로 고침", "gr"), ("숨김 파일 보이기·숨기기", "th"), ("위 폴더 보기 (⌥⇧H)", "rootUp"), ("이 폴더를 맨 위로 (⌥⇧L)", "rootDown")] {
             let item = NSMenuItem(title: title, action: #selector(menuChosen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = keys
@@ -129,7 +130,11 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
 
     @objc func menuChosen(_ sender: NSMenuItem) {
         if table.clickedRow >= 0 { sidebar.tree.select(table.clickedRow) }
-        for c in sender.representedObject as! String { sidebar.process(c) }
+        switch sender.representedObject as! String {
+        case "rootUp": sidebar.rootUp()
+        case "rootDown": sidebar.rootDown()
+        case let keys: for c in keys { sidebar.process(c) }
+        }
         window?.makeFirstResponder(table)
     }
 
@@ -165,9 +170,10 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
 
     static let rootKey = "SidebarRoot"
 
+    // 마지막으로 보던 사이드바의 맨 위 폴더. 없거나 지워졌으면 글 폴더에서 시작한다.
     static func lastRoot() -> String {
-        if let saved = UserDefaults.standard.string(forKey: rootKey), FileManager.default.fileExists(atPath: saved) { return saved }
-        return NotesFolder.ensure().path
+        if let saved = UserDefaults.standard.string(forKey: rootKey), !saved.isEmpty, FileManager.default.fileExists(atPath: saved) { return FileTreeModel.normalize(saved) }
+        return FileTreeModel.normalize(NotesFolder.ensure().path)
     }
 
     func ask(_ label: String, _ initial: String, _ selectionLength: Int, _ accept: @escaping (String) -> Void) {
@@ -290,9 +296,11 @@ extension AppDelegate: FileSidebarHost {
     func openSidebar() {
         let tree = sidebarPane.sidebar.tree
         tree.current = path?.path
+        // 켠 뒤 처음 열 때는 작업 폴더(마지막으로 보던 맨 위 폴더)에서 시작한다. 보는 파일이 작업 폴더 밖에
+        // 있어 사이드바에 보이지 않으면, 그 파일을 기준으로 다시 고른다(scopeFor).
         if let path {
-            if !tree.reveal(path.path) {
-                tree.setRoot(FileTreeModel.projectRoot(path.deletingLastPathComponent().path))
+            if tree.root.isEmpty || !tree.reveal(path.path) {
+                tree.setRoot(scopeFor(path.deletingLastPathComponent().path))
                 tree.reveal(path.path)
             }
         } else if tree.root.isEmpty {
@@ -309,6 +317,21 @@ extension AppDelegate: FileSidebarHost {
         sidebarPane.sync()
         window.makeFirstResponder(sidebarPane.table)
         scheduleSessionSave()
+    }
+
+    // 작업 폴더: 사이드바의 맨 위 폴더. 사이드바를 아직 열지 않았으면 마지막으로 보던 곳, 처음이면 글 폴더다.
+    // 사이드바, 파일 찾기, 폴더 검색, /로 시작하는 링크가 모두 이 폴더를 기준으로 한다(VS Code의 폴더 열기, Obsidian의 보관함).
+    func workFolder() -> String {
+        let root = sidebarPane.sidebar.tree.root
+        return root.isEmpty ? SidebarPane.lastRoot() : root
+    }
+
+    // folder에 있는 파일의 기준 폴더. 작업 폴더 안이면 작업 폴더이고, 밖이면 대신할 곳을 고른다:
+    // Git 저장소 안이면 그 맨 위(.git이 있는 곳), 아니면 그 파일의 폴더다. 화면에는 작업 폴더라는 말만 쓴다.
+    func scopeFor(_ folder: String) -> String {
+        let work = workFolder()
+        let folder = FileTreeModel.normalize(folder)
+        return FileTree.isInside(folder, work) ? work : FileTreeModel.projectRoot(folder)
     }
 
     func closeSidebar() {

@@ -165,7 +165,7 @@ public enum KeyGuide {
         KeyEntry("다음 찾은 곳", "⌘G", words: "검색 next", command: "findNext"),
         KeyEntry("이전 찾은 곳", "⇧⌘G", words: "검색 previous", command: "findPrevious"),
         KeyEntry("제목으로 이동", "⇧⌘O", vim: "Space m .|Space s i", words: "헤딩 목차 개요 heading outline", command: "pickHeading"),
-        KeyEntry("폴더에서 찾기", "⇧⌘F", vim: "Space /|Space s p", words: "전체 검색 프로젝트 grep search", command: "pickFolderSearch"),
+        KeyEntry("폴더에서 찾기", "⇧⌘F", vim: "Space /|Space s p", words: "전체 검색 작업 폴더 프로젝트 grep search", command: "pickFolderSearch"),
         KeyEntry("줄 찾기", "⌥⌘L", vim: "Space s s|Space s b", words: "검색 line search", command: "pickLine"),
         KeyEntry("아래로 찾기", vim: "/", words: "검색 search"),
         KeyEntry("위로 찾기", vim: "?", words: "검색 search"),

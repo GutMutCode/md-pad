@@ -483,6 +483,28 @@ final class SelfTest {
             check("깊은 줄이 그려짐", false, "\(selectedRow) / \(pane.table.numberOfRows)")
         }
 
+        // 작업 폴더: 사이드바의 맨 위 폴더가 파일 찾기와 링크의 기준이고, 오른쪽 클릭 메뉴로도 바꾼다.
+        let work = pane.sidebar.tree.root
+        check("작업 폴더는 사이드바의 맨 위 폴더", app.workFolder() == work && app.searchRoot().path == work, "\(work) \(app.searchRoot().path)")
+        func menu(_ title: String) {
+            guard let item = pane.contextMenu().items.first(where: { $0.title.hasPrefix(title) }) else { return check("메뉴에 \(title)", false) }
+            pane.menuChosen(item)
+        }
+        menu("위 폴더 보기")
+        let parent = (work as NSString).deletingLastPathComponent
+        check("메뉴로 위 폴더를 맨 위로", pane.sidebar.tree.root == parent && app.workFolder() == parent && UserDefaults.standard.string(forKey: SidebarPane.rootKey) == parent, pane.sidebar.tree.root)
+        check("하위 폴더의 글도 작업 폴더에서 찾음", app.searchRoot().path == parent)
+        check("올라온 폴더에 커서", pane.sidebar.tree.selectedItem?.fullPath == work)
+        menu("이 폴더를 맨 위로")
+        check("메뉴로 고른 폴더를 맨 위로", pane.sidebar.tree.root == work, pane.sidebar.tree.root)
+        // 작업 폴더 밖의 파일은 그 파일의 Git 저장소 맨 위를 기준으로 삼고, 사이드바도 다시 열 때 그리로 바뀐다.
+        app.open(fixtures.appendingPathComponent("sample.md"))
+        let repository = FileTreeModel.normalize(fixtures.deletingLastPathComponent().deletingLastPathComponent().path)
+        check("작업 폴더 밖의 파일은 그 저장소에서 찾음", app.searchRoot().path == repository, app.searchRoot().path)
+        app.closeSidebar()
+        app.openSidebar()
+        check("사이드바도 그 저장소로", pane.sidebar.tree.root == repository && pane.sidebar.tree.selectedItem?.name == "sample.md", pane.sidebar.tree.root)
+
         pane.sidebar.process("q")
         check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
     }

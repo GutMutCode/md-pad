@@ -471,7 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if !file.isEmpty {
             guard let path else { return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다." }
             let folder = path.deletingLastPathComponent()
-            guard let found = Links.resolveFile(file, documentFolder: folder, projectRoot: Links.projectRoot(folder)) else {
+            guard let found = Links.resolveFile(file, documentFolder: folder, projectRoot: URL(fileURLWithPath: scopeFor(folder.path))) else {
                 return "파일을 찾을 수 없습니다: \(file)"
             }
             if let problem = openPath(found.path) { return problem }
