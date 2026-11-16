@@ -56,6 +56,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 지금 칸의 줄 번호 칸(LineNumbers). 켜고 끄는 것은 모든 칸이 같다.
     var lineNumbers: LineNumberRuler! { focused?.lineNumbers }
     var lineNumbersShown = (number: false, relative: false)
+    // 글 폴더의 Git 동기화(Sync).
+    var sync: GitSync?
+    var syncOn = true
+    var syncBusy = false
+    var pushPending = false
+    var lastPull = Date.distantPast
+    var pushTimer: Timer?
+    lazy var syncMenuItem = NSMenuItem(title: "Git 자동 동기화", action: #selector(toggleSync), keyEquivalent: "")
     var lineNumbersMenuItem: NSMenuItem?
     var relativeLineNumbersMenuItem: NSMenuItem?
     // 편집기 안의 글 모양(EditorLook). 둘 다 처음에는 켜져 있다.
@@ -95,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildWindow()
         buildMenu()
+        initSync()
         themes = Theme.loadAll(AppDelegate.themeFolder)
         buildThemeMenu()
         applyTheme()
@@ -139,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func applicationWillTerminate(_ notification: Notification) {
         if !CommandLine.arguments.contains("--self-test") { saveSession() }
         finishRecovery()
+        pushBeforeClosing()
     }
 
     func buildWindow() {
@@ -275,6 +285,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("문서 닫기", #selector(closeCurrentDocument), "w"),
             item("다른 문서 모두 닫기", #selector(closeOtherDocuments), ""),
             item("모든 문서 닫기", #selector(closeAllDocuments), ""),
+            .separator(),
+            item("지금 동기화", #selector(syncNow), ""),
+            syncMenuItem,
         ])
         add("편집", [
             item("실행 취소", Selector(("undo:")), "z"),

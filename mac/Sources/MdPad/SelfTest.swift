@@ -108,6 +108,7 @@ final class SelfTest {
         pickers()
         documents()
         panes()
+        gitSync()
         sidebar()
         zenAndRecovery()
         keys()
@@ -585,6 +586,81 @@ final class SelfTest {
         check("Ctrl+W o로 지금 칸만 남김", app.panes.count == 1 && app.focused === keep && app.paneHost.subviews.first === keep.root)
         check("남은 칸에서 고칠 수 있음", window.firstResponder === keep.view && view.vim?.editor === keep.editor)
         while app.documents.items.count > 1 { app.removeDocument(app.current) }
+    }
+
+    // 글 폴더의 Git 동기화. 임시 원격 저장소와 "다른 컴퓨터" 복제본으로 저장하면 올라가고, 받으면 열린 문서를 다시 읽는지 본다.
+    func gitSync() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-selftest-sync-\(UUID().uuidString)").standardizedFileURL.path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        @discardableResult
+        func git(_ folder: String, _ args: String...) -> String {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["git"] + args
+            process.currentDirectoryURL = URL(fileURLWithPath: folder)
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            try? process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(decoding: data, as: UTF8.self)
+        }
+        func path(_ folder: String, _ name: String) -> String { (folder as NSString).appendingPathComponent(name) }
+        func clone(_ name: String) -> String {
+            git(root, "clone", "-q", path(root, "remote.git"), name)
+            git(path(root, name), "config", "user.name", "test")
+            git(path(root, name), "config", "user.email", "test@example.com")
+            return path(root, name)
+        }
+        try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        git(root, "init", "-q", "--bare", "-b", "main", "remote.git")
+        let notes = clone("notes")
+        try? "- [ ] 장보기\n".write(toFile: path(notes, "할일.md"), atomically: true, encoding: .utf8)
+        git(notes, "add", "-A")
+        git(notes, "commit", "-q", "-m", "first")
+        git(notes, "push", "-q", "-u", "origin", "main")
+        let other = clone("other")
+
+        let previous = (app.sync, app.syncOn)
+        app.sync = GitSync.at(notes)
+        app.syncOn = true
+        defer { (app.sync, app.syncOn) = previous }
+        check("글 폴더를 동기화함", app.syncActive)
+
+        // 저장하면 올릴 것이 생기고, 올리면 다른 컴퓨터가 받는다.
+        app.open(URL(fileURLWithPath: path(notes, "할일.md")))
+        editor.replace(0, 0, "# 할 일\n")
+        _ = app.save(app.current)
+        check("글 폴더의 글을 저장하면 올릴 것이 생김", app.pushPending && app.pushTimer?.isValid == true)
+        app.pushTimer?.invalidate()
+        app.pushNow()
+        check("올림", waitUntil { !app.syncBusy } && !app.pushPending, app.status.stringValue)
+        git(other, "pull", "-q")
+        check("다른 컴퓨터가 받음", (try? String(contentsOfFile: path(other, "할일.md"), encoding: .utf8)) == "# 할 일\n- [ ] 장보기\n")
+        check("커밋 메시지에 글 이름", git(notes, "log", "-1", "--format=%s").hasPrefix("MdPad 자동 저장: 할일 ("))
+
+        // 다른 컴퓨터가 고친 글을 받으면 열린 문서를 다시 읽는다.
+        try? "# 할 일\n- [x] 장보기\n".write(toFile: path(other, "할일.md"), atomically: true, encoding: .utf8)
+        git(other, "commit", "-q", "-am", "other")
+        git(other, "push", "-q")
+        app.pullNow()
+        check("받은 글로 문서를 다시 읽음", waitUntil { !app.syncBusy } && app.current.text == "# 할 일\n- [x] 장보기\n" && !app.current.isDirty, app.current.text)
+
+        // 고치는 중인 문서는 다시 읽지 않고 알린다.
+        editor.replace(0, 0, "고치는 중 ")
+        try? "# 할 일\n- [x] 장보기\n- [ ] 빨래\n".write(toFile: path(other, "할일.md"), atomically: true, encoding: .utf8)
+        git(other, "commit", "-q", "-am", "other 2")
+        git(other, "push", "-q")
+        app.pullNow()
+        check("고치는 중인 문서는 그대로", waitUntil { !app.syncBusy } && app.current.text.hasPrefix("고치는 중 ") && app.status.stringValue.contains("할일.md"), app.status.stringValue)
+        app.current.savedText = app.current.text
+        app.removeDocument(app.current)
+
+        // 글 폴더 밖에 저장한 글은 올리지 않는다.
+        app.pushPending = false
+        app.afterSaved(path(root, "밖.md"))
+        check("글 폴더 밖은 올리지 않음", !app.pushPending)
     }
 
     // 여러 문서와 탭.
