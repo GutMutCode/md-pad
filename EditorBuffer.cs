@@ -153,6 +153,10 @@ sealed class EditorBuffer
 
     public bool IsNarrowed => _narrow is not null;
 
+    // 명령이 줄을 넣을 때 쓰는 줄바꿈. 문서의 첫 줄바꿈을 따른다(Mac에서 만든 글은 LF, Windows 메모장 글은 CRLF).
+    // Windows의 기본값(CRLF)을 섞어 넣으면, 저장한 파일과 편집기의 글이 달라져 Git 동기화가 문서를 다시 읽는다.
+    public string Newline => _document.GetLineByNumber(1).DelimiterLength == 2 ? "\r\n" : "\n";
+
     // 이 글이 문서에서 시작하는 위치.
     public int Base => _narrow?.Start ?? 0;
 

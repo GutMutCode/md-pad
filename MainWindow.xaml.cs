@@ -444,10 +444,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     bool WriteFile(OpenDocument document, string path)
     {
         var text = document.State.Document.Text;
-
-        // 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
-        var content = text.Replace("\r\n", "\n");
-        if (document.Newline == "\r\n") content = content.Replace("\n", "\r\n");
+        var content = document.FileContent(text);
 
         try
         {

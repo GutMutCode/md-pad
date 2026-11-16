@@ -1466,8 +1466,8 @@ sealed partial class VimMode
         var (open, close) = SurroundPair(c);
         if (target.Linewise)
         {
-            open += Environment.NewLine;
-            close = Environment.NewLine + close;
+            open += _editor.Newline;
+            close = _editor.Newline + close;
         }
 
         _editor.BeginChange();
@@ -1571,7 +1571,7 @@ sealed partial class VimMode
     // Doom Emacs의 ] SPC, [ SPC: 커서는 그대로 두고 빈 줄만 넣는다.
     void InsertBlankLines(bool below, int count)
     {
-        var lines = string.Concat(Enumerable.Repeat(Environment.NewLine, count));
+        var lines = string.Concat(Enumerable.Repeat(_editor.Newline, count));
         if (below)
         {
             var end = LineEnd(_cursor);
@@ -2378,10 +2378,12 @@ sealed partial class VimMode
     void Paste(bool after, int count)
     {
         PickUpClipboard();
-        var newline = Environment.NewLine;
+        // 다른 프로그램이나 다른 문서에서 온 글은 줄바꿈이 다를 수 있으므로 이 문서의 줄바꿈으로 맞춘다.
+        var newline = _editor.Newline;
+        var register = _register.Replace("\r\n", "\n").Replace("\n", newline);
         if (_registerLinewise)
         {
-            var lines = string.Join(newline, Enumerable.Repeat(_register, count));
+            var lines = string.Join(newline, Enumerable.Repeat(register, count));
             if (after)
             {
                 var end = _editor.Folds.EndOwnedBy(LineEnd(_cursor)) ?? LineEnd(_cursor);
@@ -2397,10 +2399,10 @@ sealed partial class VimMode
         }
         else
         {
-            if (_register.Length == 0) return;
+            if (register.Length == 0) return;
 
             var at = after && _cursor < LineEnd(_cursor) ? StepRight(_cursor) : _cursor;
-            var pasted = string.Concat(Enumerable.Repeat(_register, count));
+            var pasted = string.Concat(Enumerable.Repeat(register, count));
             ReplaceRange(at, at, pasted);
             MoveTo(pasted.Contains('\n') ? at : at + pasted.Length - 1);
         }
@@ -2411,7 +2413,7 @@ sealed partial class VimMode
     {
         var start = LineStart(_cursor);
         var indent = Text[start..IndentEnd(start)];
-        var newline = Environment.NewLine;
+        var newline = _editor.Newline;
         if (below)
         {
             var end = _editor.Folds.EndOwnedBy(LineEnd(_cursor)) ?? LineEnd(_cursor);

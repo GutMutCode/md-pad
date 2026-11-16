@@ -164,7 +164,7 @@ public partial class MainWindow
             {
                 continue;
             }
-            if (text is null || text == document.SavedText) continue;
+            if (text is null || document.IsSavedAs(text)) continue;
             if (document.IsDirty)
             {
                 skipped.Add(document.Name);

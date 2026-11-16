@@ -997,6 +997,18 @@ static class Program
         host.Clipboard = "L1\r\n";
         Feed(editor, vim, "p");
         Check("outside copy ending in a newline pastes as a line", Result(editor, vim), "aXYZb\n|L1");
+
+        // 명령이 넣는 줄바꿈은 문서를 따른다. Windows의 CRLF가 LF 글에 섞이면 저장한 파일과 글이 달라진다.
+        host = new FakeHost();
+        (editor, vim, _) = Run("|a\nb", "yyp", host);
+        host.Clipboard = "c1\r\nc2\r\n";
+        Feed(editor, vim, "P");
+        Feed(editor, vim, "ox");
+        Feed(editor, vim, VimMode.EscapeKey.ToString());
+        Feed(editor, vim, "Ox");
+        Check("an LF document gets no CRLF from p, P, o, O", !editor.Text.Contains('\r'));
+        (editor, vim, _) = Run("|a\r\nb", "yypox", new FakeHost());
+        Check("a CRLF document keeps CRLF", !editor.Text.Replace("\r\n", "").Contains('\n'));
     }
 
     static void VimOtherEdits()
@@ -2362,6 +2374,17 @@ static class Program
         Check("text makes it not blank", !document.IsBlank);
         document.SavedText = "x";
         Check("matching the saved text makes it clean", !document.IsDirty);
+
+        // 저장한 파일은 줄바꿈을 맞춰 쓰므로, 편집기의 글에 줄바꿈이 섞였어도 같은 글로 본다(Git 동기화가 다시 읽지 않는다).
+        document.SavedText = "a\r\nb\nc";
+        Check("the file gets LF", document.FileContent(document.SavedText), "a\nb\nc");
+        Check("a saved file with mixed newlines in the editor is the same", document.IsSavedAs("a\nb\nc"));
+        Check("a changed file is not", !document.IsSavedAs("a\nb\nd"));
+        document.Newline = "\r\n";
+        Check("a CRLF file gets CRLF", document.FileContent(document.SavedText), "a\r\nb\r\nc");
+        Check("a CRLF file read back is the same", document.IsSavedAs("a\r\nb\r\nc"));
+        document.Newline = "\n";
+        document.SavedText = "x";
         document.Path = @"C:\notes\today.md";
         Check("the name comes from the path", document.Name, "today.md");
         Check("a document with a path is not blank", !new OpenDocument(new DocumentState(new TextDocument()), store) { Path = @"C:\a.md" }.IsBlank);

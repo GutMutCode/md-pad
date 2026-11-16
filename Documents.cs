@@ -158,6 +158,16 @@ sealed class OpenDocument(DocumentState state, RecoveryStore recovery)
 
     public bool IsDirty => State.Document.Text != SavedText;
 
+    // 파일에 쓸 글. 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
+    public string FileContent(string text)
+    {
+        var content = text.Replace("\r\n", "\n");
+        return Newline == "\r\n" ? content.Replace("\n", "\r\n") : content;
+    }
+
+    // 파일의 글이 마지막으로 저장한 그대로인가. 편집기의 글에는 줄바꿈이 섞여 있을 수 있어 파일에 쓴 모양으로 견준다.
+    public bool IsSavedAs(string fileText) => FileContent(SavedText) == fileText;
+
     // 다른 파일이 이 자리에 들어와도 잃을 것이 없는 문서.
     public bool IsBlank => Path is null && State.Document.TextLength == 0;
 

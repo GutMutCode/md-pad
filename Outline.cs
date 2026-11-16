@@ -1087,7 +1087,7 @@ static class Outline
 
         var text = editor.Text;
         var spans = LineSpans(text);
-        var newline = Environment.NewLine;
+        var newline = editor.Newline;
         var added = string.Join(newline, after.Skip(first).Take(lastAfter - first + 1));
         var (changeStart, changeEnd, value) = (0, 0, "");
         if (lastBefore >= first && lastAfter >= first)
