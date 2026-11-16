@@ -239,7 +239,7 @@ public partial class MainWindow
     async void ShowSyncSetup()
     {
         var author = GitSetup.Identity(NotesFolder.Current);
-        var folder = new TextBox { Text = NotesFolder.Current, MinWidth = 360, Margin = new Thickness(0, 0, 0, 8) };
+        var folder = new TextBox { Text = NotesFolder.Current, Margin = new Thickness(0, 0, 0, 8) };
         var remote = new TextBox { Text = GitSetup.Remote(NotesFolder.Current) ?? "", Margin = new Thickness(0, 0, 0, 8), ToolTip = "예: https://github.com/이름/notes.git" };
         var name = new TextBox { Text = author.Name, Margin = new Thickness(0, 0, 0, 8) };
         var email = new TextBox { Text = author.Email, Margin = new Thickness(0, 0, 0, 8) };
@@ -285,20 +285,35 @@ public partial class MainWindow
         {
             Text = "주소를 비워 두면 글 폴더만 바꿉니다. 글 폴더가 비어 있으면 원격 저장소의 글을 받아 오고, 글이 있으면 그 글을 원격 저장소에 올립니다. 비공개 저장소는 미리 로그인해 두어야 합니다.",
             TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 480,
-            Opacity = 0.7,
+            Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),
         });
         panel.Children.Add(buttons);
+
+        // 폭을 정해 두어 긴 경로가 창을 넓히지 않게 한다. 칸 안에서 경로가 길면 칸 안에서 굴러간다.
+        // 색은 본 창의 테마를 그대로 쓴다. 본 창의 리소스(테마 색과 입력 칸 모양)를 이 창에도 잇는다.
         var window = new Window
         {
             Title = "Git 동기화 설정",
             Content = panel,
             Owner = this,
-            SizeToContent = SizeToContent.WidthAndHeight,
+            Width = 640,
+            SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI, Malgun Gothic"),
         };
+        window.Resources.MergedDictionaries.Add(Resources);
+        window.SetResourceReference(BackgroundProperty, "PanelBrush");
+        window.SetResourceReference(ForegroundProperty, "ForegroundBrush");
+        foreach (var button in new[] { choose, ok, cancel })
+        {
+            button.SetResourceReference(BackgroundProperty, "BackgroundBrush");
+            button.SetResourceReference(ForegroundProperty, "ForegroundBrush");
+            button.SetResourceReference(BorderBrushProperty, "LineBrush");
+            button.Padding = new Thickness(10, 3, 10, 3);
+        }
+        window.SourceInitialized += (_, _) => SetTitleBar(window, _theme);
         ok.Click += (_, _) => window.DialogResult = true;
         window.Loaded += (_, _) => remote.Focus();
         if (window.ShowDialog() != true) return;
