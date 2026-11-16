@@ -32,6 +32,8 @@ public final class VimMode {
     static let togglePrefix: Character = "\u{1a}"
     static let interfacePrefix: Character = "\u{1f}"
     static let quitPrefix: Character = "\u{05}"
+    // Doom Emacs의 SPC w. Ctrl+W와 같은 칸 명령을 받는다.
+    static let windowPrefix: Character = "\u{1d}"
 
     // 감싸기(vim-surround): ys는 연산자처럼 범위를 받고, cs와 ds는 바꾸거나 지울 글자를 받는다.
     static let surroundOperator: Character = "\u{0e}"
@@ -60,7 +62,8 @@ public final class VimMode {
         let linewise: Bool
     }
 
-    let editor: EditorBuffer
+    // 지금 칸의 편집기. 칸을 옮기면 바뀐다(useEditor). 레지스터와 찾기, 점프 기록, . 은 모든 칸이 함께 쓴다.
+    public internal(set) var editor: EditorBuffer
     // 확인 프로그램의 가짜 앱은 VimMode만 붙잡고 있으므로 강하게 잡는다. 앱은 창이 살아 있는 동안 함께 산다.
     let host: VimHost
 
@@ -138,6 +141,7 @@ public final class VimMode {
         case VimMode.togglePrefix: return "Space t"
         case VimMode.interfacePrefix: return "Space u"
         case VimMode.quitPrefix: return "Space q"
+        case VimMode.windowPrefix: return "Space w"
         case VimMode.openPrefix: return "Space o"
         case VimMode.ctrlW: return "Ctrl+W"
         case VimMode.surroundCharKey: return "ys 글자"
@@ -358,8 +362,15 @@ public final class VimMode {
             if host.save() { host.closeWindow(discardChanges: false) }
         case "x":
             if !host.isDirty || host.save() { host.closeWindow(discardChanges: false) }
-        case "q":
-            if host.isDirty { message = "저장하지 않은 변경이 있습니다. 저장은 :w, 버리고 닫기는 :q!" } else { host.closeWindow(discardChanges: false) }
+        case "q", "quit":
+            // 칸을 나누었으면 칸만 닫고 문서는 그대로 남으므로 저장할지 묻지 않는다.
+            if host.isDirty && !host.isSplit { message = "저장하지 않은 변경이 있습니다. 저장은 :w, 버리고 닫기는 :q!" } else { host.closeWindow(discardChanges: false) }
+        case "clo", "close":
+            runWindowCommand("c", "")
+        case "on", "only":
+            runWindowCommand("o", "")
+        case "new", "vnew":
+            if host.splitPane(sideBySide: command == "vnew", path: nil) == nil { host.run(.newDocument) }
         case "q!":
             host.closeWindow(discardChanges: true)
         case "wa":
@@ -393,6 +404,10 @@ public final class VimMode {
             } else if command.hasPrefix("e ") || command.hasPrefix("edit ") {
                 let path = command[command.index(after: command.firstIndex(of: " ")!)...].trimmingCharacters(in: .whitespaces)
                 if let problem = host.openPath(path) { message = problem }
+            } else if let split = VimMode.splitCommand.firstMatch(in: command, range: NSRange(location: 0, length: (command as NSString).length)) {
+                let name = (command as NSString).substring(with: split.range(at: 1))
+                let path = split.range(at: 2).location == NSNotFound ? "" : (command as NSString).substring(with: split.range(at: 2)).trimmingCharacters(in: .whitespaces)
+                if let problem = host.splitPane(sideBySide: name.hasPrefix("v"), path: path.isEmpty ? nil : path) { message = problem }
             } else if command.hasPrefix("se ") || command.hasPrefix("set ") {
                 setOptions(String(command[command.index(after: command.firstIndex(of: " ")!)...]))
             } else if !trySubstitute(command, visualLines) {
@@ -402,6 +417,41 @@ public final class VimMode {
     }
 
     static let substitutePattern = try! NSRegularExpression(pattern: #"^(%|'<|\d+|\.|\$)?(?:,('>|\d+|\.|\$))?s([^\sA-Za-z0-9\\])(.*)$"#)
+
+    // :vs [파일]과 :sp [파일]. :vsplit, :vsp, :split도 같다.
+    static let splitCommand = try! NSRegularExpression(pattern: "^(vs|vsp|vsplit|sp|split)(?:\\s+(.*))?$")
+
+    // 다른 칸으로 옮겨 갔을 때. 입력 모드와 Visual은 떠난 칸에서 끝내고, 새 칸에서는 그 칸의 커서에서 Normal로 시작한다.
+    // 찾은 글 표시는 새 칸으로 옮긴다.
+    public func useEditor(_ next: EditorBuffer) {
+        if next === editor { return }
+        if isVisual { leaveVisual() }
+        if searchShown { editor.highlight(nil) }
+        editor = next
+        if searchShown { showSearchHighlight() }
+        afterDocumentSwitch()
+    }
+
+    // 칸(Vim의 창) 명령. Ctrl+W와 Space w 뒤에 누르는 키다. prefix는 없는 키를 알릴 때 쓴다.
+    func runWindowCommand(_ c: Character, _ prefix: String) {
+        switch c {
+        case "v": _ = host.splitPane(sideBySide: true, path: nil)
+        case "s": _ = host.splitPane(sideBySide: false, path: nil)
+        case "h":
+            // 맨 왼쪽 칸에서는 사이드바로 간다.
+            if !host.focusPane("h") && !host.focusSidebar() { message = "파일 사이드바가 닫혀 있습니다. Space e로 엽니다." }
+        case "j", "k", "l", "w", "W", "p":
+            _ = host.focusPane(c)
+        case "q": executeEx("q")
+        // Doom Emacs는 SPC w d로도 닫는다. Vim의 Ctrl+W d는 다른 명령이라 받지 않는다.
+        case "c", "d" where c == "c" || prefix == "SPC w":
+            if !host.closePane() { message = "마지막 칸은 닫지 않습니다. 창을 닫으려면 :q" }
+        case "o":
+            if !host.onlyPane() { message = "칸이 하나뿐입니다." }
+        case "=": host.equalizePanes()
+        default: message = "없는 명령입니다: \(prefix) \(c)"
+        }
+    }
 
     // :set은 줄 번호만 안다. nu는 켜고, nonu는 끄고, nu!와 invnu는 뒤집는다. :set nu rnu처럼 여럿을 한 번에 줄 수 있다.
     func setOptions(_ options: String) {
@@ -774,8 +824,9 @@ public final class VimMode {
         case "z":
             if ["t", "z", "b", VimMode.enter, ".", "-"].contains(c) { scrollCursorLine(c) } else { runFoldCommand(c) }
         case VimMode.ctrlW:
-            if c != "h" { message = "없는 명령입니다: Ctrl+W \(c)" }
-            else if !host.focusSidebar() { message = "파일 사이드바가 닫혀 있습니다. Space e로 엽니다." }
+            runWindowCommand(c, "Ctrl+W")
+        case VimMode.windowPrefix:
+            runWindowCommand(c, "SPC w")
         case VimMode.openPrefix:
             if c == "p" { host.toggleSidebar() } else { message = "없는 명령입니다: SPC o \(c)" }
         case VimMode.surroundCharKey:
@@ -842,6 +893,7 @@ public final class VimMode {
         case "t": return togglePrefix
         case "u": return interfacePrefix
         case "q": return quitPrefix
+        case "w": return windowPrefix
         default: return nil
         }
     }

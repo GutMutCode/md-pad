@@ -37,25 +37,33 @@ extension AppDelegate {
         theme = resolveTheme()
         if themeID != Theme.systemID, let theme { NSApp.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua) }
 
-        let background = color("background", .textBackgroundColor)
-        view.backgroundColor = background
-        view.enclosingScrollView?.backgroundColor = background
-        view.enclosingScrollView?.documentView?.needsDisplay = true
-        view.insertionPointColor = color("cursor", .textColor)
-        view.selectedTextAttributes = [.backgroundColor: color("selection", .selectedTextBackgroundColor)]
-        layout.placeholderColor = color("muted", .secondaryLabelColor)
-        lineNumbers.lineColor = color("muted", .secondaryLabelColor)
-        lineNumbers.caretLineColor = color("foreground", .textColor)
-        lineNumbers.needsDisplay = true
+        for pane in panes { applyTheme(to: pane) }
+        updatePaneLabels()
         window.backgroundColor = color("panel", .windowBackgroundColor)
         sidebarPane.table.backgroundColor = color("panel", .clear)
         sidebarPane.iconColor = { [unowned self] name in color(theme?.colorKey(name) ?? name, .secondaryLabelColor) }
         sidebarPane.table.reloadData()
         applyFontSize()
-        applyHighlights()
-        applySyntax()
+        for pane in panes {
+            applyHighlights(pane)
+            applySyntax(pane)
+            pane.view.needsDisplay = true
+        }
         for item in themeMenu.items { item.state = (item.representedObject as? String) == themeID ? .on : .off }
-        view.needsDisplay = true
+    }
+
+    // 칸 하나의 편집기 색.
+    func applyTheme(to pane: EditorPane) {
+        let background = color("background", .textBackgroundColor)
+        pane.view.backgroundColor = background
+        pane.scroll.backgroundColor = background
+        pane.scroll.documentView?.needsDisplay = true
+        pane.view.insertionPointColor = color("cursor", .textColor)
+        pane.view.selectedTextAttributes = [.backgroundColor: color("selection", .selectedTextBackgroundColor)]
+        pane.layout.placeholderColor = color("muted", .secondaryLabelColor)
+        pane.lineNumbers.lineColor = color("muted", .secondaryLabelColor)
+        pane.lineNumbers.caretLineColor = color("foreground", .textColor)
+        pane.lineNumbers.needsDisplay = true
     }
 
     // 보기 메뉴의 테마. 고른 테마에 체크 표시가 붙는다.
@@ -102,17 +110,18 @@ extension AppDelegate {
     }
 
     // 편집기의 마크다운 색 칠하기. 글에 넣지 않고 화면에만 칠하므로 저장과 실행 취소에 들어가지 않는다.
-    func applySyntax() {
-        guard let storage = view.textStorage, let theme else { return }
+    func applySyntax(_ pane: EditorPane? = nil) {
+        let pane = pane ?? focused!
+        guard let storage = pane.view.textStorage, let theme else { return }
         let all = NSRange(location: 0, length: storage.length)
-        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        pane.layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         var colors: [MarkdownHighlight.Kind: NSColor] = [:]
         let spans = MarkdownHighlight.spans(storage.string as NSString)
-        applyLook(spans)
+        applyLook(spans, pane)
         for span in spans where NSMaxRange(span.range) <= storage.length {
             let color = colors[span.kind] ?? NSColor(theme, AppDelegate.themeKey(span.kind)) ?? .textColor
             colors[span.kind] = color
-            layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: span.range)
+            pane.layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: span.range)
         }
     }
 

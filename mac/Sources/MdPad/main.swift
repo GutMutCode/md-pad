@@ -20,7 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     let commandField = NSTextField()
     lazy var commandRow = NSStackView(views: [commandLabel, commandField])
     var commandPrompt: Character = ":"
-    let layout = HidingLayoutManager()
     var titleShowsNarrow = false
     lazy var findBar = FindBar(self)
     let picker = PickerPanel(frame: .zero)
@@ -34,18 +33,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     lazy var sidebarPane = SidebarPane(self)
     let mainSplit = NSSplitView()
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
-    var view: EditorView!
-    var editor: EditorBuffer!
+    // 편집 칸(EditorPane). 편집 명령은 모두 지금 칸(focused)의 편집기와 문서를 쓴다.
+    var panes: [EditorPane] = []
+    var focused: EditorPane!
+    var previousPane: EditorPane?
+    // 칸들을 놓는 자리. 칸을 나누면 NSSplitView가 그 안에 들어간다.
+    let paneHost = NSView()
+    var view: EditorView! { focused?.view }
+    var editor: EditorBuffer! { focused?.editor }
+    var layout: HidingLayoutManager { focused.layout }
     let documents = DocumentList<OpenDocument>()
-    var current: OpenDocument!
+    var current: OpenDocument! {
+        get { focused?.document }
+        set { focused.document = newValue }
+    }
     // 문서 탭. 문서가 둘 이상일 때만 보인다.
     let tabs = NSStackView()
     var tabLabels: [String] = []
     var isZen = false
     var zenFullscreen = false
     var sidebarBeforeZen = false
-    // 편집기 왼쪽의 줄 번호 칸(LineNumbers).
-    var lineNumbers: LineNumberRuler!
+    // 지금 칸의 줄 번호 칸(LineNumbers). 켜고 끄는 것은 모든 칸이 같다.
+    var lineNumbers: LineNumberRuler! { focused?.lineNumbers }
+    var lineNumbersShown = (number: false, relative: false)
     var lineNumbersMenuItem: NSMenuItem?
     var relativeLineNumbersMenuItem: NSMenuItem?
     // 편집기 안의 글 모양(EditorLook). 둘 다 처음에는 켜져 있다.
@@ -64,7 +74,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 마지막으로 칠한 마크다운 자리. 커서 줄이 바뀔 때 글꼴만 다시 맞추려고 둔다.
     var lookSpans: [MarkdownHighlight.Span] = []
     var lookFonts: [EditorLook.Style: NSFont] = [:]
-    var rawLine: NSRange?
     // 마지막으로 저장한 작업 상태(SessionRestore).
     var savedSession: Session?
     // 색 테마(ThemeCommands).
@@ -133,63 +142,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     func buildWindow() {
-        let storage = NSTextStorage()
-        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
-        storage.addLayoutManager(layout)
-        layout.addTextContainer(container)
-
-        view = EditorView(frame: NSRect(x: 0, y: 0, width: 900, height: 600), textContainer: container)
-        view.delegate = self
-        view.allowsUndo = true
-        view.isRichText = false
-        view.isAutomaticQuoteSubstitutionEnabled = false
-        view.isAutomaticDashSubstitutionEnabled = false
-        view.isAutomaticTextReplacementEnabled = false
-        view.isAutomaticSpellingCorrectionEnabled = false
-        view.textContainerInset = NSSize(width: 12, height: 12)
-        view.isVerticallyResizable = true
-        // 정하지 않으면 처음 창 높이보다 커지지 않아 긴 문서가 굴러가지 않는다.
-        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        // 편집기 뷰는 글 높이 그대로다. 창을 채우는 것과 마지막 줄 아래 빈 공간은 감싸는 뷰가 한다.
-        view.minSize = .zero
-        view.autoresizingMask = .width
+        let pane = makePane()
+        focused = pane
         let first = makeDocument()
-        current = first
         documents.use(first)
-        layout.replaceTextStorage(store(first).storage)
-        applyFontSize()
-
-        editor = EditorBuffer(document: first.state)
-        editor.display = self
-        editor.onSwitch = { [unowned self] in show(storeOf: $0) }
-        view.editor = editor
-        layout.editor = editor
-        editor.onHighlightChanged = { [unowned self] in applyHighlights() }
-        editor.onVisibilityChanged = { [unowned self] in
-            layout.refresh()
-            lineNumbers?.refresh()
-            // 접기는 제목을 바꾸지 않는다. 제목은 저장 여부를 보려고 글 전체를 비교하므로 큰 문서에서는 이것도 몇 ms 걸린다.
-            if editor.isNarrowed != titleShowsNarrow { updateTitle() }
-        }
-        view.onVimChanged = { [unowned self] in
-            updateStatus()
-            updateShownLine()
-        }
-        view.onMouseUp = { [unowned self] in updateShownLine() }
-        view.onOptionKey = { [unowned self] in handleOptionKey($0) }
-        view.onEscapeWithoutVim = { [unowned self] in
-            guard isZen else { return false }
-            exitZen()
-            return true
-        }
+        pane.show(first)
+        connect(pane)
         setVim(UserDefaults.standard.object(forKey: AppDelegate.vimKey) as? Bool ?? true)
+        loadLineNumbers()
+        place(pane.root, in: paneHost)
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 450, height: 600))
-        scroll.documentView = EditorDocumentView(view)
-        scroll.hasVerticalScroller = true
-        scroll.contentView.postsBoundsChangedNotifications = true
-        buildLineNumbers(scroll)
         status.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         status.textColor = .secondaryLabelColor
         status.translatesAutoresizingMaskIntoConstraints = false
@@ -200,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         split.translatesAutoresizingMaskIntoConstraints = false
         sidebarPane.isHidden = true
         split.addArrangedSubview(sidebarPane)
-        split.addArrangedSubview(scroll)
+        split.addArrangedSubview(paneHost)
 
         for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
         commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -229,8 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         content.addSubview(findBar)
         content.addSubview(picker)
         content.addSubview(keyHint)
-        keyHintTop = keyHint.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8)
-        keyHintBottom = keyHint.bottomAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -8)
+        keyHintTop = keyHint.topAnchor.constraint(equalTo: paneHost.topAnchor, constant: 8)
+        keyHintBottom = keyHint.bottomAnchor.constraint(equalTo: paneHost.bottomAnchor, constant: -8)
         NSLayoutConstraint.activate([
             tabArea.topAnchor.constraint(equalTo: content.topAnchor),
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -239,14 +201,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             commandRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            keyHint.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: 12),
-            keyHint.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -12),
+            keyHint.leadingAnchor.constraint(equalTo: paneHost.leadingAnchor, constant: 12),
+            keyHint.trailingAnchor.constraint(lessThanOrEqualTo: paneHost.trailingAnchor, constant: -12),
             keyHintBottom,
-            picker.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 12),
-            picker.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            picker.widthAnchor.constraint(equalTo: scroll.widthAnchor, multiplier: 0.9),
-            findBar.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 8),
-            findBar.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -20),
+            picker.topAnchor.constraint(equalTo: paneHost.topAnchor, constant: 12),
+            picker.centerXAnchor.constraint(equalTo: paneHost.centerXAnchor),
+            picker.widthAnchor.constraint(equalTo: paneHost.widthAnchor, multiplier: 0.9),
+            findBar.topAnchor.constraint(equalTo: paneHost.topAnchor, constant: 8),
+            findBar.trailingAnchor.constraint(equalTo: paneHost.trailingAnchor, constant: -20),
             status.topAnchor.constraint(equalTo: tabArea.bottomAnchor, constant: 4),
             status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
@@ -359,6 +321,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("글자 작게", #selector(decreaseFontSize), "-"),
             item("기본 글자 크기", #selector(resetFontSize), "0"),
         ])
+        // 편집 칸(Vim의 창). Vim 모드에서는 Ctrl+W와 Space w로도 쓴다.
+        add("칸", [
+            item("좌우로 나누기", #selector(splitPaneRight), ""),
+            item("위아래로 나누기", #selector(splitPaneDown), ""),
+            .separator(),
+            item("다음 칸", #selector(nextPaneCommand), ""),
+            item("칸 닫기", #selector(closePaneCommand), ""),
+            item("이 칸만 남기기", #selector(onlyPaneCommand), ""),
+            item("칸 크기 똑같이 맞추기", #selector(equalizePanesCommand), ""),
+        ])
         add("도움말", [
             item("단축키 찾기…", #selector(keySearch), String(UnicodeScalar(NSF1FunctionKey)!), []),
             item("명령 찾기…", #selector(keySearch), "p", [.command, .shift]),
@@ -370,13 +342,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if on {
             let vim = VimMode(editor, host: self)
             vim.onChanged = { [unowned self] in updateStatus() }
-            view.vim = vim
+            // Vim은 하나를 모든 칸이 함께 쓴다(레지스터, 찾기, 점프 기록, .). 칸을 옮기면 useEditor로 바꾼다.
+            for pane in panes { pane.view.vim = vim }
             vim.enterNormal()
         } else {
-            view.vim = nil
+            for pane in panes { pane.view.vim = nil }
         }
         UserDefaults.standard.set(on, forKey: AppDelegate.vimKey)
-        view.needsDisplay = true
+        for pane in panes { pane.view.needsDisplay = true }
         updateStatus()
     }
 
@@ -414,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.representedURL = current.path
         window.isDocumentEdited = current.isDirty
         updateTabs()
+        updatePaneLabels()
     }
 
     // 문서마다 실행 취소 기록이 따로다.
@@ -426,6 +400,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         scheduleRecoveryCopy()
         if findBar.isOpen { findBar.update(jumpFromOrigin: false) } else if editor.highlight != nil { applyHighlights() }
         applySyntax()
+        // 같은 문서를 띄운 다른 칸도 다시 칠한다.
+        for pane in panes where pane !== focused && pane.document === current { applySyntax(pane) }
     }
 
     // MARK: 찾기
@@ -442,19 +418,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     // 찾은 곳을 편집기 배경에 표시한다. 글에는 넣지 않는다.
-    func applyHighlights() {
-        guard let storage = view.textStorage else { return }
+    func applyHighlights(_ pane: EditorPane? = nil) {
+        let pane = pane ?? focused!
+        guard let storage = pane.view.textStorage, let editor = pane.editor else { return }
         let all = NSRange(location: 0, length: storage.length)
-        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        pane.layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
         for (range, isCurrent) in editor.highlightRanges() where NSMaxRange(range) <= storage.length {
             let color = isCurrent ? self.color("searchCurrent", NSColor.systemOrange.withAlphaComponent(0.7)) : self.color("search", NSColor.systemYellow.withAlphaComponent(0.45))
-            layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
+            pane.layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
         }
     }
 
     // MARK: 커서
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        // 지금 칸이 아닌 칸은 줄 번호와 꾸밈 기호만 맞춘다.
+        if let other = panes.first(where: { $0.view === notification.object as? NSTextView && $0 !== focused }) {
+            other.lineNumbers.caretMoved()
+            updateShownLine(other)
+            return
+        }
         // 마우스로 옮긴 커서나 고른 글을 Vim이 따라간다.
         if let vim = view.vim, !view.isProcessingKey { vim.syncFromEditor() }
         lineNumbers?.caretMoved()
@@ -513,17 +496,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func applyFontSize() {
         let font = AppDelegate.writingFont(fontSize)
+        for pane in panes { applyFontSize(to: pane) }
         let style = NSMutableParagraphStyle()
         style.lineHeightMultiple = 1.2
-        view.font = font
         let foreground = color("foreground", .textColor)
-        view.typingAttributes = [.font: font, .foregroundColor: foreground, .paragraphStyle: style]
         for document in documents.items {
             let storage = store(document).storage
             if storage.length > 0 { storage.addAttributes([.font: font, .foregroundColor: foreground, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length)) }
         }
-        lineNumbers?.refresh()
+        for pane in panes { pane.lineNumbers.refresh() }
         applyLookFonts()
+    }
+
+    // 칸의 편집기 글꼴. 글 자체의 글꼴은 applyFontSize가 문서마다 바꾼다.
+    func applyFontSize(to pane: EditorPane) {
+        let font = AppDelegate.writingFont(fontSize)
+        let style = NSMutableParagraphStyle()
+        style.lineHeightMultiple = 1.2
+        pane.view.font = font
+        pane.view.typingAttributes = [.font: font, .foregroundColor: color("foreground", .textColor), .paragraphStyle: style]
     }
 
     @objc func increaseFontSize() { setFontSize(fontSize + 1) }

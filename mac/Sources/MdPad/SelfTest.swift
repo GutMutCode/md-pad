@@ -107,6 +107,7 @@ final class SelfTest {
         commandLine()
         pickers()
         documents()
+        panes()
         sidebar()
         zenAndRecovery()
         keys()
@@ -374,9 +375,12 @@ final class SelfTest {
         check("집중 모드를 나가면 돌아옴", !app.isZen && view.textContainerInset.height == 12)
 
         // 저장하지 않은 글은 복사본으로 남고, 주인이 없어지면 다음 실행에서 살린다.
-        try? FileManager.default.removeItem(at: AppDelegate.recoveryFolder)
         while app.documents.items.count > 1 { app.removeDocument(app.current) }
-        app.load("")
+        // 앞선 검사에서 고친 문서는 이미 복사본을 잠가 두었으므로 새 문서에서 시작한다.
+        let used = app.current!
+        app.showDocument(app.makeDocument())
+        app.removeDocument(used)
+        try? FileManager.default.removeItem(at: AppDelegate.recoveryFolder)
         editor.replace(0, 0, "살릴 글")
         app.saveRecoveryCopy(app.current)
         let store = app.recovery(app.current)
@@ -507,6 +511,80 @@ final class SelfTest {
 
         pane.sidebar.process("q")
         check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
+    }
+
+    // 편집 칸(Vim의 창): 나누고, 옮겨 다니고, 닫는다. 같은 문서를 두 칸에 띄우면 한쪽에서 고친 글이 다른 쪽에도 보인다.
+    func panes() {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../tests/fixtures").standardized
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.load("# 칸\n하나\n둘")
+        view.vim?.enterNormal()
+        let first = app.focused!
+        func ctrlW(_ keyCode: Int, _ c: String, shift: Bool = false) {
+            press(kVK_ANSI_W, characters: "\u{17}", flags: .control)
+            press(keyCode, characters: c, flags: shift ? .shift : [])
+            settle()
+        }
+
+        ctrlW(kVK_ANSI_V, "v")
+        let right = app.focused!
+        check("Ctrl+W v로 좌우로 나눔", app.panes.count == 2 && right !== first && window.firstResponder === right.view)
+        let split = app.paneHost.subviews.first as? SplitGrid
+        split?.layoutSubtreeIfNeeded()
+        check("나눈 칸은 나란히", split?.sideBySide == true && split?.items.count == 2 && split?.frame.size == app.paneHost.bounds.size)
+        let widths = split?.items.map(\.frame.width) ?? []
+        check("새 칸과 반씩", widths.count == 2 && abs(widths[0] - widths[1]) < 3, "\(widths)")
+        check("새 칸은 같은 문서", right.document === first.document && right.view.textStorage === first.view.textStorage)
+        check("칸이 둘이면 이름을 보여 줌", !first.label.isHidden && !right.label.isHidden && right.label.stringValue == app.current.name)
+
+        // 한쪽에서 고친 글이 다른 칸에도 보인다.
+        press(kVK_ANSI_G, characters: "G", flags: .shift)
+        press(kVK_ANSI_O, characters: "o")
+        view.insertText("셋", replacementRange: view.selectedRange())
+        press(kVK_Escape, characters: "\u{1b}")
+        check("고친 글이 다른 칸에도 보임", first.view.string.hasSuffix("셋"), first.view.string)
+        check("칸마다 커서가 따로", first.view.selectedRange().location != right.view.selectedRange().location)
+
+        ctrlW(kVK_ANSI_H, "h")
+        check("Ctrl+W h로 왼쪽 칸", app.focused === first && window.firstResponder === first.view && view.vim?.editor === first.editor)
+        // Ctrl을 누른 채로 Ctrl+W Ctrl+W.
+        press(kVK_ANSI_W, characters: "\u{17}", flags: .control)
+        press(kVK_ANSI_W, characters: "\u{17}", flags: .control)
+        settle()
+        check("Ctrl+W Ctrl+W로 다음 칸", app.focused === right)
+        ctrlW(kVK_ANSI_P, "p")
+        check("Ctrl+W p로 바로 전 칸", app.focused === first)
+
+        // :sp 파일은 위아래로 나누고 새 칸에 그 파일을 연다. 다른 칸은 그대로다.
+        view.vim?.executeCommandLine(":", "sp " + fixtures.appendingPathComponent("sample.md").path)
+        settle()
+        let below = app.focused!
+        check(":sp 파일로 위아래로 나눔", app.panes.count == 3 && below !== first && below.document.name == "sample.md" && first.document.name != "sample.md", below.document.name)
+        check("위아래 칸은 왼쪽 칸 안에", (below.root.superview as? SplitGrid)?.sideBySide == false && below.root.superview?.superview === split)
+        check("탭과 제목은 지금 칸의 문서", window.title.hasPrefix("sample.md"), window.title)
+        check("칸 차례는 왼쪽 위부터", app.orderedPanes().map { $0 === first ? "a" : $0 === below ? "b" : "c" }.joined() == "abc")
+        ctrlW(kVK_ANSI_K, "k")
+        check("Ctrl+W k로 위 칸", app.focused === first)
+        ctrlW(kVK_ANSI_L, "l")
+        check("Ctrl+W l로 오른쪽 칸", app.focused === right)
+
+        // 칸을 닫으면 문서는 남는다. :q도 칸만 닫는다.
+        ctrlW(kVK_ANSI_C, "c")
+        check("Ctrl+W c로 칸을 닫음", app.panes.count == 2 && !app.panes.contains { $0 === right } && app.documents.items.count == 2)
+        view.vim?.executeCommandLine(":", "q")
+        settle()
+        check(":q는 칸만 닫음", app.panes.count == 1 && app.documents.items.count == 2, "\(app.panes.count) \(app.documents.items.count) \(window.isVisible) \(view.vim?.message ?? "")")
+        check("칸이 하나면 이름을 감춤", app.focused.label.isHidden && app.paneHost.subviews.first === app.focused.root)
+
+        // Ctrl+W o는 지금 칸만 남긴다.
+        ctrlW(kVK_ANSI_V, "v")
+        ctrlW(kVK_ANSI_S, "s")
+        check("세 칸", app.panes.count == 3)
+        let keep = app.focused!
+        ctrlW(kVK_ANSI_O, "o")
+        check("Ctrl+W o로 지금 칸만 남김", app.panes.count == 1 && app.focused === keep && app.paneHost.subviews.first === keep.root)
+        check("남은 칸에서 고칠 수 있음", window.firstResponder === keep.view && view.vim?.editor === keep.editor)
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
     }
 
     // 여러 문서와 탭.

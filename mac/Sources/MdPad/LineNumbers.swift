@@ -178,21 +178,18 @@ extension AppDelegate {
     static let relativeLineNumbersKey = "RelativeLineNumbers"
 
     // 처음에는 둘 다 꺼져 있다.
-    func buildLineNumbers(_ scroll: NSScrollView) {
-        lineNumbers = LineNumberRuler(view, in: scroll)
-        scroll.verticalRulerView = lineNumbers
-        scroll.hasVerticalRuler = true
+    func loadLineNumbers() {
         let defaults = UserDefaults.standard
         showLineNumbers(number: defaults.bool(forKey: AppDelegate.lineNumbersKey), relative: defaults.bool(forKey: AppDelegate.relativeLineNumbersKey))
     }
 
-    @objc func toggleLineNumbers() { setLineNumbers(number: !lineNumbers.number, relative: lineNumbers.relative) }
-    @objc func toggleRelativeLineNumbers() { setLineNumbers(number: lineNumbers.number, relative: !lineNumbers.relative) }
+    @objc func toggleLineNumbers() { setLineNumbers(number: !lineNumbersShown.number, relative: lineNumbersShown.relative) }
+    @objc func toggleRelativeLineNumbers() { setLineNumbers(number: lineNumbersShown.number, relative: !lineNumbersShown.relative) }
 
     // 줄 번호(Vim의 number)와 상대 줄 번호(relativenumber). 둘은 따로 켜고 끄며, 다음 실행에도 기억한다.
     func setLineNumbers(number: Bool?, relative: Bool?) {
-        let number = number ?? lineNumbers.number
-        let relative = relative ?? lineNumbers.relative
+        let number = number ?? lineNumbersShown.number
+        let relative = relative ?? lineNumbersShown.relative
         showLineNumbers(number: number, relative: relative)
         UserDefaults.standard.set(number, forKey: AppDelegate.lineNumbersKey)
         UserDefaults.standard.set(relative, forKey: AppDelegate.relativeLineNumbersKey)
@@ -205,7 +202,8 @@ extension AppDelegate {
     }
 
     func showLineNumbers(number: Bool, relative: Bool) {
-        lineNumbers.set(number: number, relative: relative)
+        lineNumbersShown = (number, relative)
+        for pane in panes { pane.lineNumbers.set(number: number, relative: relative) }
         lineNumbersMenuItem?.state = number ? .on : .off
         relativeLineNumbersMenuItem?.state = relative ? .on : .off
     }

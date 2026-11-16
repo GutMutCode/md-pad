@@ -27,8 +27,19 @@ public final class DocumentState {
         weak var anchor: Anchor?
     }
 
+    // 이 문서를 띄운 편집기들(칸마다 하나). 글이 바뀌면 모두에게 알린다.
+    var listeners: [ObjectIdentifier: (Int, Int, Int) -> Void] = [:]
+
     public init(store: TextStore) {
         self.store = store
+        store.onChange = { [unowned self] offset, removed, inserted in
+            moveAnchors(offset, removed, inserted)
+            for listener in listeners.values { listener(offset, removed, inserted) }
+        }
+    }
+
+    func listen(_ owner: AnyObject, _ listener: ((Int, Int, Int) -> Void)?) {
+        listeners[ObjectIdentifier(owner)] = listener
     }
 
     public func createAnchor(_ offset: Int) -> Anchor {
@@ -178,6 +189,25 @@ public protocol VimHost: AnyObject {
 
     // 줄 번호(:set number)와 상대 줄 번호(:set relativenumber)를 켜거나 끈다. nil은 그대로 둔다.
     func setLineNumbers(number: Bool?, relative: Bool?)
+
+    // 편집 칸(Vim의 창). 칸이 둘 이상이면 :q는 문서 대신 지금 칸을 닫는다(closeWindow).
+    var isSplit: Bool { get }
+
+    // 지금 칸을 좌우(sideBySide)나 위아래로 나누고 새 칸으로 간다. path가 있으면 새 칸에 그 파일을 연다.
+    // 열지 못한 이유가 있으면 돌려준다.
+    func splitPane(sideBySide: Bool, path: String?) -> String?
+
+    // h j k l은 그쪽 칸으로, w W는 다음·이전 칸으로, p는 바로 전 칸으로 간다. 갈 칸이 없으면 false.
+    func focusPane(_ direction: Character) -> Bool
+
+    // 지금 칸을 닫는다. 마지막 칸이면 닫지 않고 false.
+    func closePane() -> Bool
+
+    // 지금 칸만 남긴다. 이미 하나뿐이면 false.
+    func onlyPane() -> Bool
+
+    // 칸들의 크기를 똑같이 맞춘다.
+    func equalizePanes()
 }
 
 // 화면 줄 계산. 앱은 실제 배치로, 확인 프로그램은 글의 줄로 답한다.

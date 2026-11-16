@@ -99,17 +99,22 @@ extension AppDelegate {
     }
 
     // 마크다운 자리가 새로 칠해졌다. 꾸밈 기호와 글꼴 모양을 맞춘다.
-    func applyLook(_ spans: [MarkdownHighlight.Span]) {
-        lookSpans = spans
-        guard let storage = view.textStorage else { return }
-        updateShownLine()
-        layout.setMarks(hideMarkup ? MarkdownHighlight.marks(storage.string as NSString, spans) : [])
-        applyLookFonts()
+    func applyLook(_ spans: [MarkdownHighlight.Span], _ pane: EditorPane) {
+        guard let storage = pane.view.textStorage else { return }
+        updateShownLine(pane)
+        pane.layout.setMarks(hideMarkup ? MarkdownHighlight.marks(storage.string as NSString, spans) : [])
+        applyLookFonts(storage, spans: spans, rawLine: pane.rawLine)
+        if pane === focused { lookSpans = spans }
     }
 
     // 글자마다 있어야 할 글꼴과 지금 글꼴이 다른 곳만 바꾼다. 글을 고치면 글꼴은 글자를 따라 옮겨 가므로 바뀌는 곳은 고친 줄 근처뿐이다.
     func applyLookFonts() {
-        guard let storage = view.textStorage, storage.length > 0 else { return }
+        guard let storage = view.textStorage else { return }
+        applyLookFonts(storage, spans: lookSpans, rawLine: focused.rawLine)
+    }
+
+    func applyLookFonts(_ storage: NSTextStorage, spans: [MarkdownHighlight.Span], rawLine: NSRange?) {
+        guard storage.length > 0 else { return }
         let base = AppDelegate.writingFont(fontSize)
         if lookFonts[EditorLook.Style()]?.pointSize != base.pointSize { lookFonts = [EditorLook.Style(): base] }
         func font(_ style: EditorLook.Style) -> NSFont {
@@ -122,7 +127,7 @@ extension AppDelegate {
             return made
         }
 
-        let segments = EditorLook.segments(lookSpans, length: storage.length, scaleHeadings: scaleHeadings, rawLine: rawLine)
+        let segments = EditorLook.segments(spans, length: storage.length, scaleHeadings: scaleHeadings, rawLine: rawLine)
         var changes: [(NSRange, NSFont)] = []
         var index = 0
         storage.enumerateAttribute(.font, in: NSRange(location: 0, length: storage.length)) { value, run, _ in
@@ -170,17 +175,19 @@ extension AppDelegate {
 
     // 꾸밈 기호를 보여 줄 줄(커서 줄)과 제목을 본문 크기로 둘 줄(Vim 입력 모드의 커서 줄)을 맞춘다.
     // 마우스를 누르는 동안에는 바꾸지 않는다. 누르자마자 기호가 나타나면 글이 밀려 놓기 전에 선택이 생긴다.
-    func updateShownLine() {
-        guard let storage = view.textStorage else { return }
+    func updateShownLine(_ pane: EditorPane? = nil) {
+        let pane = pane ?? focused!
+        guard let storage = pane.view.textStorage else { return }
         if NSEvent.pressedMouseButtons & 1 != 0 { return }
-        let caret = min(view.selectedRange().location, storage.length)
+        let caret = min(pane.view.selectedRange().location, storage.length)
         let line = (storage.string as NSString).lineRange(for: NSRange(location: caret, length: 0))
-        layout.showLine(line)
+        pane.layout.showLine(line)
 
-        let raw = view.vim?.state == .insert ? line : nil
-        if raw != rawLine {
-            rawLine = raw
-            if scaleHeadings { applyLookFonts() }
+        // 입력 모드는 지금 칸에만 있다.
+        let raw = pane === focused && pane.view.vim?.state == .insert ? line : nil
+        if raw != pane.rawLine {
+            pane.rawLine = raw
+            if scaleHeadings && pane === focused { applyLookFonts() }
         }
     }
 }

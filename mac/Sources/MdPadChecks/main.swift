@@ -57,6 +57,38 @@ final class FakeHost: VimHost {
     func run(_ command: HostCommand) { commands.append(command) }
     var lineNumberSets: [(number: Bool?, relative: Bool?)] = []
     func setLineNumbers(number: Bool?, relative: Bool?) { lineNumberSets.append((number, relative)) }
+
+    // 칸 명령은 차례대로 적어 둔다. panes는 지금 칸의 수다.
+    var panes = 1
+    var paneCalls: [String] = []
+    var isSplit: Bool { panes > 1 }
+
+    func splitPane(sideBySide: Bool, path: String?) -> String? {
+        paneCalls.append((sideBySide ? "vsplit" : "split") + (path.map { " " + $0 } ?? ""))
+        panes += 1
+        return nil
+    }
+
+    func focusPane(_ direction: Character) -> Bool {
+        paneCalls.append("focus \(direction)")
+        return panes > 1
+    }
+
+    func closePane() -> Bool {
+        paneCalls.append("close")
+        guard panes > 1 else { return false }
+        panes -= 1
+        return true
+    }
+
+    func onlyPane() -> Bool {
+        paneCalls.append("only")
+        let closed = panes > 1
+        panes = 1
+        return closed
+    }
+
+    func equalizePanes() { paneCalls.append("equalize") }
     func followLink(_ target: String) -> String? { followedLinks.append(target); return linkProblem }
     func openPath(_ path: String) -> String? { openedPaths.append(path); return nil }
     func switchTo(_ document: DocumentState) { switchedTo.append(document); editor?.switchTo(document) }
@@ -349,6 +381,7 @@ for file in try jsonFiles("commands") { try runCommands(file) }
 for file in try jsonFiles("typing") { try runTyping(file) }
 try checkResolve()
 runVimChecks()
+paneVimKeys()
 runFinderChecks()
 runDocumentChecks()
 runSidebarChecks()

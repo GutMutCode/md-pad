@@ -45,8 +45,9 @@ public final class EditorBuffer {
         bind(document)
     }
 
+    // 같은 문서를 여러 칸에 띄우면 칸마다 편집기가 있으므로, 글이 바뀐 것을 문서가 모든 편집기에 알린다.
     func bind(_ document: DocumentState) {
-        document.store.onChange = { [unowned self, unowned document] offset, removed, inserted in
+        document.listen(self) { [unowned self, unowned document] offset, removed, inserted in
             guard document === current else { return }
             watch?(offset, removed)
             if let range = narrow {
@@ -56,9 +57,16 @@ public final class EditorBuffer {
                     EditorBuffer.moved(range.end, offset, removed, inserted, afterInsertion: true)
                 )
             }
-            document.moveAnchors(offset, removed, inserted)
             folds.documentChanged(offset, removed, inserted)
         }
+    }
+
+    // 칸을 닫을 때. 띄운 문서가 이 편집기에 더는 알리지 않는다.
+    public func detach() {
+        current.caret = store.selection.location
+        current.closedFolds = folds.folds
+        current.narrowRange = narrow
+        current.listen(self, nil)
     }
 
     // 다른 문서를 올린다. 지금 문서의 커서, 접힘, 구역은 그 문서에 남겨 두고, 올린 문서의 것을 되살린다.
@@ -68,6 +76,7 @@ public final class EditorBuffer {
         current.closedFolds = folds.folds
         current.narrowRange = narrow
 
+        current.listen(self, nil)
         current = next
         bind(next)
         folds.folds = next.closedFolds

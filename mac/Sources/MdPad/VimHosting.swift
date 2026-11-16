@@ -7,7 +7,11 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     var isDirty: Bool { current.isDirty }
 
     // :q는 지금 문서를 닫고, 마지막 문서면 창을 닫는다.
+    // 칸을 나누었으면 지금 칸만 닫는다. 문서는 문서 목록에 남는다.
+    var isSplit: Bool { panes.count > 1 }
+
     func closeWindow(discardChanges: Bool) {
+        if closePane() { return }
         if documents.items.count > 1 {
             removeDocument(current)
             return

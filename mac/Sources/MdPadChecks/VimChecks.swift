@@ -535,3 +535,61 @@ func runVimChecks() {
     vimLinks()
     vimHostCommands()
 }
+
+// 편집 칸(Vim의 창). tests/logic/Program.cs의 PaneVimKeys를 옮겼다.
+func paneVimKeys() {
+    func calls(_ keys: String, _ host: FakeHost = FakeHost()) -> String {
+        run("|a", keys, host).2.paneCalls.joined(separator: ",")
+    }
+    let ctrlW = String(VimMode.ctrlW)
+    check("Ctrl+W v splits side by side", calls(ctrlW + "v"), "vsplit")
+    check("Ctrl+W s splits top and bottom", calls(ctrlW + "s"), "split")
+    check("Space w v is Doom's split", calls(" wv"), "vsplit")
+    check("Ctrl+W l moves to the pane on the right", calls(ctrlW + "l"), "focus l")
+    check("Ctrl+W w moves to the next pane", calls(ctrlW + "w"), "focus w")
+    check("Ctrl+W = evens the panes", calls(ctrlW + "="), "equalize")
+
+    // 맨 왼쪽 칸에서 Ctrl+W h는 사이드바로 간다.
+    let two = FakeHost()
+    two.panes = 2
+    var host = run("|a", ctrlW + "h", two).2
+    check("Ctrl+W h tries a pane first", host.paneCalls.joined(separator: ","), "focus h")
+    check("Ctrl+W h with a pane on the left stays out of the sidebar", host.sidebarFocuses == 0)
+    host = run("|a", ctrlW + "h").2
+    check("Ctrl+W h from the leftmost pane tries the sidebar", host.sidebarFocuses == 1)
+
+    // 칸을 나누었으면 :q와 Ctrl+W q는 저장하지 않은 문서가 있어도 칸만 닫는다(closeWindow가 칸을 닫는다).
+    let split = FakeHost()
+    split.panes = 2
+    split.dirty = true
+    _ = run("|a", ctrlW + "q", split)
+    check("Ctrl+W q in a split closes it", split.closed)
+    let single = FakeHost()
+    single.dirty = true
+    var vim = run("|a", ctrlW + "q", single).1
+    check("Ctrl+W q on the last pane keeps unsaved text", !single.closed)
+    check("Ctrl+W q on the last pane says why", vim.message.contains(":q!"), vim.message)
+
+    vim = run("|a", ctrlW + "c").1
+    check("Ctrl+W c keeps the last pane", !vim.message.isEmpty, vim.message)
+    let three = FakeHost()
+    three.panes = 3
+    let only = run("|a", ctrlW + "o", three)
+    check("Ctrl+W o keeps only this pane", only.2.panes == 1)
+    check("Ctrl+W o says nothing when it worked", only.1.message, "")
+    let other = FakeHost()
+    other.panes = 2
+    check("Space w d closes the pane like Doom", calls(" wd", other), "close")
+    check("Ctrl+W d is not a pane command", run("|a", ctrlW + "d").1.message, "없는 명령입니다: Ctrl+W d")
+
+    for (command, expected) in [("vs", "vsplit"), ("vsplit notes.md", "vsplit notes.md"), ("sp", "split"), ("split  a b.md ", "split a b.md"), ("close", "close"), ("only", "only")] {
+        let commandHost = FakeHost()
+        let (_, commandVim, _) = vimEditor("|a", commandHost)
+        commandVim.executeCommandLine(":", command)
+        check(":\(command) runs the pane command", commandHost.paneCalls.joined(separator: ","), expected)
+    }
+    let newHost = FakeHost()
+    let (_, newVim, _) = vimEditor("|a", newHost)
+    newVim.executeCommandLine(":", "vnew")
+    check(":vnew splits and opens a new document", newHost.paneCalls.joined(separator: ",") + "|" + newHost.commands.map { "\($0)" }.joined(separator: ","), "vsplit|newDocument")
+}

@@ -259,9 +259,19 @@ extension AppDelegate {
     // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
     func removeDocument(_ document: OpenDocument) {
         if document === current { showDocument(documents.other ?? makeDocument()) }
+        // 다른 칸에 띄운 문서면 그 칸에는 지금 문서를 띄운다.
+        for pane in panes where pane !== focused && pane.document === document {
+            pane.show(current)
+            focused.store.view = view
+            applyHighlights(pane)
+            applySyntax(pane)
+        }
 
         document.state.isClosed = true
         clearRecovery(document)
+        // 닫은 문서의 복구 저장소도 뺀다. 남겨 두면 그 문서가 있던 메모리 자리에 새 문서가 생겼을 때
+        // ObjectIdentifier가 같아 옛 저장소를 이어 쓰고, 지운 잠금 파일 때문에 살아 있는 글을 복구 대상으로 본다.
+        recoveries.removeValue(forKey: ObjectIdentifier(document))?.dispose()
         documents.remove(document)
         updateTitle()
         scheduleSessionSave()

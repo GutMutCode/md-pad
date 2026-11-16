@@ -89,7 +89,7 @@ func keySearchList() {
 
 func keyGuideMatchesVim() {
     let doc = "# 제목\n본|문 \"따옴표\" (괄호)\n\n## 아래\n끝\n"
-    for group in ["Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space q", "Space o", "g", "z", "[", "]", "Z", "Ctrl+W"] {
+    for group in ["Space", "Space m", "Space s", "Space f", "Space b", "Space l", "Space t", "Space u", "Space q", "Space o", "Space w", "g", "z", "[", "]", "Z", "Ctrl+W"] {
         let prefix = String(KeyGuide.chars(group)!)
         let listed = Set(KeyGuide.next(group).flatMap { $0.keys.split(separator: " ").map(String.init) }.map { KeyGuide.chars($0).map { String($0) } ?? $0 })
 
@@ -129,7 +129,7 @@ func keyGuideMatchesVim() {
         }
     }
 
-    for (keys, unknown) in [("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (String(VimMode.ctrlW) + "q", "Ctrl+W q"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q")] {
+    for (keys, unknown) in [("gq", "g q"), ("zq", "z q"), ("]q", "] q"), ("[q", "[ q"), ("Zq", "Z q"), (String(VimMode.ctrlW) + "x", "Ctrl+W x"), (" wx", "SPC w x"), (" qx", "SPC q x"), (" sq", "SPC s q"), (" oq", "SPC o q")] {
         check("an unknown \(unknown) is told", run(doc, keys).1.message, "없는 명령입니다: \(unknown)")
     }
 
@@ -174,7 +174,7 @@ func keyHints() {
     }
 
     waiting("", nil)
-    for (keys, group) in [(" ", "Space"), (" m", "Space m"), (" s", "Space s"), (" ms", "Space s"), (" f", "Space f"), (" b", "Space b"), (" l", "Space l"), (" t", "Space t"), (" u", "Space u"), (" q", "Space q"), (" o", "Space o"), ("g", "g"), ("z", "z"), ("Z", "Z"), ("[", "["), ("]", "]"), (String(VimMode.ctrlW), "Ctrl+W"), ("d", "d"), ("c", "c"), ("y", "y"), (">", ">"), ("<", "<"), ("ys", "ys"), ("di", "i"), ("da", "a"), ("vi", "i"), ("ysi", "i"), ("f", "f"), ("F", "F"), ("t", "t"), ("T", "T"), ("r", "r"), ("m", "m"), ("'", "'"), ("`", "`"), ("ds", "ds"), ("cs", "cs"), ("cs\"", "cs 새 글자"), ("ysiw", "ys 글자"), ("vS", "ys 글자"), ("v ", "Space")] {
+    for (keys, group) in [(" ", "Space"), (" m", "Space m"), (" s", "Space s"), (" ms", "Space s"), (" f", "Space f"), (" b", "Space b"), (" l", "Space l"), (" t", "Space t"), (" u", "Space u"), (" q", "Space q"), (" o", "Space o"), (" w", "Space w"), ("g", "g"), ("z", "z"), ("Z", "Z"), ("[", "["), ("]", "]"), (String(VimMode.ctrlW), "Ctrl+W"), ("d", "d"), ("c", "c"), ("y", "y"), (">", ">"), ("<", "<"), ("ys", "ys"), ("di", "i"), ("da", "a"), ("vi", "i"), ("ysi", "i"), ("f", "f"), ("F", "F"), ("t", "t"), ("T", "T"), ("r", "r"), ("m", "m"), ("'", "'"), ("`", "`"), ("ds", "ds"), ("cs", "cs"), ("cs\"", "cs 새 글자"), ("ysiw", "ys 글자"), ("vS", "ys 글자"), ("v ", "Space")] {
         waiting(keys, group)
     }
 

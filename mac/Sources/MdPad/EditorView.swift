@@ -251,7 +251,8 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
 // 문서 하나의 글. 글(NSTextStorage)과 실행 취소 기록을 문서마다 따로 갖고, 편집기에 올라와 있을 때는 NSTextView를 거쳐 고친다.
 final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
-    unowned let view: NSTextView
+    // 이 글을 고치는 편집기. 같은 글을 여러 칸에 띄우면 지금 칸의 편집기다(EditorPane).
+    unowned var view: NSTextView
     let storage = NSTextStorage()
     let undoManager = UndoManager()
     var onChange: ((Int, Int, Int) -> Void)?
@@ -330,7 +331,7 @@ final class TextViewStore: NSObject, TextStore, NSTextStorageDelegate {
     ) {
         guard editedMask.contains(.editedCharacters) else { return }
         onChange?(editedRange.location, editedRange.length - delta, editedRange.length)
-        if isShown { (view.layoutManager as? HidingLayoutManager)?.recalculate() }
+        for layout in storage.layoutManagers { (layout as? HidingLayoutManager)?.recalculate() }
     }
 }
 
@@ -363,13 +364,13 @@ enum PhysicalKeys {
     static func control(_ event: NSEvent, vim: VimMode) -> Character? {
         let flags = event.modifierFlags.intersection([.control, .shift, .option, .command])
         guard let c = translate(event.keyCode, shift: false) else { return nil }
+        // Vim처럼 Ctrl+W 뒤의 키는 Ctrl을 누른 채여도 같다(Ctrl+W Ctrl+V, Ctrl+W Ctrl+W).
+        if vim.waitingFor == "Ctrl+W", c.isLetter { return flags.contains(.shift) ? Character(c.uppercased()) : c }
         switch c {
         case "r": return VimMode.ctrlR
         case "w": return VimMode.ctrlW
         case "o" where !vim.isVisual && flags == .control: return VimMode.ctrlO
         case "i" where !vim.isVisual && flags == .control: return VimMode.ctrlI
-        case "h" where vim.waitingFor == "Ctrl+W": return "h"
-        case "l" where vim.waitingFor == "Ctrl+W": return "l"
         case "d": return VimMode.ctrlD
         case "u": return VimMode.ctrlU
         case "[": return VimMode.escape
@@ -419,6 +420,14 @@ final class EditorView: NSTextView {
     var onVimChanged: (() -> Void)?
     // 마우스를 놓았다. 꾸밈 기호를 보여 줄 줄은 놓은 뒤에 바꾼다(EditorLook).
     var onMouseUp: (() -> Void)?
+    // 키보드 포커스를 받았다. 그 칸이 지금 칸이 된다(EditorPane).
+    var onFocus: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
     var onEscapeWithoutVim: (() -> Bool)?
     // Vim이 키를 처리하는 동안 바뀌는 선택은 Vim이 직접 정한 것이다.
     var isProcessingKey = false
