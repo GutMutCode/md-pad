@@ -303,6 +303,7 @@ static class Program
         Check("notes: a work OneDrive not in the variables", NotesFolder.Choose(@"C:\Users\a\OneDrive - 회사\Documents", Home, [null]), @"C:\Users\a\MdPad");
         Check("notes: OneDrive on another drive", NotesFolder.Choose(@"D:\Docs", Home, [@"D:\OneDrive"]), @"D:\Docs\MdPad");
         Check("notes: no Documents folder", NotesFolder.Choose("", Home, oneDrive), @"C:\Users\a\MdPad");
+        Check("notes: today's note is in the 노트 folder by date", NotesFolder.DailyNote(@"C:\Users\a\Documents\MdPad", new DateTime(2026, 11, 8, 23, 59, 0)), @"C:\Users\a\Documents\MdPad\노트\20261108.md");
 
         var custom = Path.Combine(Path.GetTempPath(), "MdPad.LogicTests.notes-" + Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("MDPAD_NOTES_DIR", custom);
@@ -3780,6 +3781,7 @@ static class Program
         Command(" bO", HostCommand.CloseOtherDocuments);
         Command(" bK", HostCommand.CloseAllDocuments);
         Command(" no", HostCommand.OpenNotesFolder);
+        Command(" nd", HostCommand.OpenTodayNote);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);

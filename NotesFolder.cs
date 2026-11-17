@@ -36,6 +36,12 @@ static class NotesFolder
                 Environment.GetEnvironmentVariable("OneDriveCommercial"),
             ]);
 
+    // 날짜 노트를 모으는 글 폴더 안의 폴더.
+    public const string DailyFolder = "노트";
+
+    // 그날의 날짜 노트: 글 폴더\노트\20261118.md. 주제와 상관없는 하루 노트다.
+    public static string DailyNote(string notes, DateTime date) => Path.Combine(notes, DailyFolder, $"{date:yyyyMMdd}.md");
+
     // 대화 상자와 사이드바가 그 폴더에서 시작하도록 없으면 만든다. 만들지 못하면 사용자 폴더다.
     public static string Ensure()
     {

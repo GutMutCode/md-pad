@@ -72,6 +72,7 @@ enum HostCommand
     CloseOtherDocuments,
     CloseAllDocuments,
     OpenNotesFolder,
+    OpenTodayNote,
     DiscardDocument,
     NewDocument,
     InsertLink,
@@ -1127,6 +1128,8 @@ sealed partial class VimMode
                 break;
             case NotesPrefix:
                 if (c == 'o') _host.Run(HostCommand.OpenNotesFolder);
+                // Doom Emacs의 SPC n d(날짜 노트).
+                else if (c == 'd') _host.Run(HostCommand.OpenTodayNote);
                 else Message = $"없는 명령입니다: SPC n {c}";
                 break;
             case OpenPrefix:

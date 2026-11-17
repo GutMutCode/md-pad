@@ -230,6 +230,7 @@ static class KeyGuide
         new("기본 글자 크기", "Ctrl+0", Words: "글자 크기 되돌리기 폰트 zoom font", Command: NavigationCommands.Zoom),
         new("설정 (글 폴더, Git 동기화)", "Ctrl+,", Words: "설정 환경설정 preferences settings 글 폴더 git 동기화 원격 저장소 sync", Command: OutlineCommands.OpenSettings),
         new("글 폴더 열기", "Ctrl+Alt+N", "Space n o", "노트 기본 폴더 홈 사이드바 notes home", OutlineCommands.OpenNotesFolder),
+        new("오늘 노트 열기", "Ctrl+Alt+D", "Space n d", "날짜 노트 하루 일기 데일리 저널 daily journal today", OutlineCommands.OpenTodayNote),
         new("파일 사이드바", "Ctrl+Shift+E", "Space e|Space o p", "파일 탐색기 트리 폴더 explorer treemacs neotree", OutlineCommands.ToggleSidebar),
         new("전체 화면 집중 모드", "F11", "Space t Z", "젠 글쓰기 zen fullscreen", OutlineCommands.ToggleZen),
         new("집중 모드", Vim: "Space t z|Space u z", Words: "젠 글쓰기 zen"),

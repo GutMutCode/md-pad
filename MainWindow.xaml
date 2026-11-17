@@ -305,6 +305,7 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.CloseOtherDocuments}" Executed="CloseOtherDocuments_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.CloseAllDocuments}" Executed="CloseAllDocuments_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.OpenNotesFolder}" Executed="OpenNotesFolder_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.OpenTodayNote}" Executed="OpenTodayNote_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.OpenSettings}" Executed="OpenSettings_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.SplitPaneRight}" Executed="SplitPaneRight_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.SplitPaneDown}" Executed="SplitPaneDown_Executed" />
@@ -353,6 +354,7 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleNarrow}" Gesture="Ctrl+Shift+N" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleSidebar}" Gesture="Ctrl+Shift+E" />
         <KeyBinding Command="{x:Static local:OutlineCommands.OpenNotesFolder}" Gesture="Ctrl+Alt+N" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.OpenTodayNote}" Gesture="Ctrl+Alt+D" />
         <KeyBinding Command="{x:Static local:OutlineCommands.OpenSettings}" Gesture="Ctrl+OemComma" />
         <KeyBinding Command="{x:Static local:OutlineCommands.Find}" Gesture="Ctrl+F" />
         <KeyBinding Command="{x:Static local:OutlineCommands.FindReplace}" Gesture="Ctrl+H" />
@@ -372,6 +374,7 @@
                 <MenuItem Header="새로 만들기(_N)" Command="ApplicationCommands.New" />
                 <MenuItem Header="열기(_O)..." Command="ApplicationCommands.Open" />
                 <MenuItem Header="글 폴더 열기(_F)" Command="{x:Static local:OutlineCommands.OpenNotesFolder}" InputGestureText="Ctrl+Alt+N" />
+                <MenuItem Header="오늘 노트 열기(_T)" Command="{x:Static local:OutlineCommands.OpenTodayNote}" InputGestureText="Ctrl+Alt+D" />
                 <MenuItem Header="저장(_S)" Command="ApplicationCommands.Save" />
                 <MenuItem Header="다른 이름으로 저장(_A)..." Command="ApplicationCommands.SaveAs" InputGestureText="Ctrl+Shift+S" />
                 <Separator />

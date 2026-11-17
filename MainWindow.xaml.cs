@@ -821,6 +821,22 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         _vim?.ShowMessage($"글 폴더를 엽니다: {notes}");
     }
 
+    void OpenTodayNote_Executed(object sender, ExecutedRoutedEventArgs e) => OpenTodayNote();
+
+    // 오늘 날짜 노트(글 폴더\노트\20261118.md)를 연다. 없으면 빈 문서로 열고 파일은 저장할 때 생기므로,
+    // 열어 보기만 한 날은 빈 파일이 남지 않는다. 이어 쓰도록 커서는 글 끝에 둔다.
+    void OpenTodayNote()
+    {
+        var path = NotesFolder.DailyNote(NotesFolder.Ensure(), DateTime.Today);
+        _vim?.RecordJump();
+        if (OpenOrCreate(path) is { } problem)
+        {
+            ShowNotice(problem);
+            return;
+        }
+        GoTo(Buffer.Text.Length, record: false);
+    }
+
     void ShowSidebarPanel()
     {
         SidebarColumn.MinWidth = 120;
@@ -1083,6 +1099,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.CloseOtherDocuments: CloseOtherDocuments(); break;
             case HostCommand.CloseAllDocuments: CloseAllDocuments(); break;
             case HostCommand.OpenNotesFolder: OpenNotesFolder(); break;
+            case HostCommand.OpenTodayNote: OpenTodayNote(); break;
             case HostCommand.DiscardDocument: RemoveDocument(CurrentDocument); break;
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;
