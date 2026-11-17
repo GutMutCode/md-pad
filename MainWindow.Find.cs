@@ -27,6 +27,8 @@ public partial class MainWindow
 
     bool IsPickerOpen => PickerPanel.Visibility == Visibility.Visible;
 
+    bool _pickerIsPrompt;
+
     // 문서의 한 곳으로 간다. 접혀 있으면 펴고, Vim이면 Ctrl+O로 돌아올 수 있다.
     void GoTo(int index, bool record = true)
     {
@@ -209,6 +211,7 @@ public partial class MainWindow
         _pickerSearchTimer.Stop();
         _pickerAccept = null;
         _pickerSearch = null;
+        _pickerIsPrompt = false;
         PickerPanel.Visibility = Visibility.Collapsed;
         var closed = _pickerClosed;
         _pickerSelect = null;
@@ -242,7 +245,8 @@ public partial class MainWindow
     {
         PickerList.ItemsSource = _picker.Results;
         SyncPickerSelection();
-        PickerCount.Text = _picker.MatchCount > _picker.Results.Count
+        // 입력만 받는 창(제목으로 새 노트)에는 후보가 없으므로 개수를 쓰지 않는다.
+        PickerCount.Text = _pickerIsPrompt ? "" : _picker.MatchCount > _picker.Results.Count
             ? $"{_picker.Results.Count}/{_picker.MatchCount}개"
             : _picker.MatchCount > 0 ? $"{_picker.MatchCount}개" : "없음";
     }

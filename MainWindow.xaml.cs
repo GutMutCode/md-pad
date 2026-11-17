@@ -851,6 +851,40 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         GoTo(Buffer.Text.Length, record: false);
     }
 
+    void NewNote_Executed(object sender, ExecutedRoutedEventArgs e) => NewNote();
+
+    // 제목 한 줄로 새 노트를 연다. 지금 노트의 폴더(열린 노트가 없으면 글 폴더)에 "# 제목"으로 시작하고,
+    // 바로 이어 쓰도록 커서를 그 아래에 둔다. 같은 이름이 있으면 그 노트를 연다.
+    // 파일은 저장할 때 생기므로, 제목만 넣고 쓰지 않은 노트는 남지 않고 닫을 때 묻지도 않는다.
+    void NewNote()
+    {
+        var folder = CurrentDocument.Path is { } current ? Path.GetDirectoryName(current)! : NotesFolder.Ensure();
+        var shown = FileTree.IsInside(folder, NotesFolder.Current) ? Path.GetRelativePath(NotesFolder.Current, folder) : folder;
+        OpenPicker($"새 노트 제목 ({(shown == "." ? "글 폴더" : shown)}\\, 하위 폴더는 폴더/제목)", (_, typed) =>
+        {
+            if (NotesFolder.NewNote(folder, typed) is not { } note)
+            {
+                if (typed.Trim().Length > 0) ShowNotice("파일 이름으로 쓸 수 있는 글자가 없습니다.");
+                return;
+            }
+
+            var (path, title) = note;
+            _vim?.RecordJump();
+            if (File.Exists(path) || FindDocument(path) is not null)
+            {
+                if (OpenPath(path) is { } problem) ShowNotice(problem);
+                return;
+            }
+
+            ShowDocument(BlankOrNewDocument());
+            SetDocument(path, $"# {title}\n\n");
+            GoTo(Buffer.Text.Length, record: false);
+            _vim?.AfterExternalEdit(enterInsert: true);
+        });
+        _pickerIsPrompt = true;
+        PickerCount.Text = "";
+    }
+
     void ShowSidebarPanel()
     {
         SidebarColumn.MinWidth = 120;
@@ -1114,6 +1148,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.CloseAllDocuments: CloseAllDocuments(); break;
             case HostCommand.OpenNotesFolder: OpenNotesFolder(); break;
             case HostCommand.OpenTodayNote: OpenTodayNote(); break;
+            case HostCommand.NewNote: NewNote(); break;
             case HostCommand.DiscardDocument: RemoveDocument(CurrentDocument); break;
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;

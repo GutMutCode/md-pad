@@ -42,6 +42,25 @@ static class NotesFolder
     // 그날의 날짜 노트: 글 폴더\노트\20261118.md. 주제와 상관없는 하루 노트다.
     public static string DailyNote(string notes, DateTime date) => Path.Combine(notes, DailyFolder, $"{date:yyyyMMdd}.md");
 
+    // 제목 한 줄로 만드는 새 노트. "카론의 노래"는 folder\카론의_노래.md이고 제목은 "카론의 노래"다.
+    // 파일 이름은 지금 노트들처럼 띄어쓰기를 _로 바꾸고 파일 이름에 못 쓰는 글자(? : 등)는 뺀다. 제목은 그대로 둔다.
+    // "스토리/악역"처럼 쓰면 그 하위 폴더에 만든다. 글 폴더 밖으로 나가지 않도록 ..은 무시한다. 이름이 없으면 null.
+    public static (string Path, string Title)? NewNote(string folder, string typed)
+    {
+        var parts = typed.Replace('\\', '/').Split('/').Select(part => part.Trim()).Where(part => part.Length > 0).ToList();
+        if (parts.Count == 0) return null;
+
+        var title = parts[^1];
+        if (title.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) title = title[..^3].Trim();
+        var name = FileName(string.Join('_', title.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        if (name.Length == 0) return null;
+
+        var folders = parts.SkipLast(1).Select(FileName).Where(part => part.Length > 0 && part != "..");
+        return (Path.Combine([folder, .. folders, name + ".md"]), title);
+    }
+
+    static string FileName(string text) => new string(text.Where(c => !Path.GetInvalidFileNameChars().Contains(c)).ToArray()).Trim().Trim('.');
+
     // 대화 상자와 사이드바가 그 폴더에서 시작하도록 없으면 만든다. 만들지 못하면 사용자 폴더다.
     public static string Ensure()
     {

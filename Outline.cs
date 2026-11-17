@@ -42,6 +42,7 @@ static class OutlineCommands
     public static readonly RoutedCommand CloseAllDocuments = new();
     public static readonly RoutedCommand OpenNotesFolder = new();
     public static readonly RoutedCommand OpenTodayNote = new();
+    public static readonly RoutedCommand NewNote = new();
     public static readonly RoutedCommand OpenSettings = new();
     public static readonly RoutedCommand SplitPaneRight = new();
     public static readonly RoutedCommand SplitPaneDown = new();

@@ -304,6 +304,13 @@ static class Program
         Check("notes: a work OneDrive not in the variables", NotesFolder.Choose(@"C:\Users\a\OneDrive - 회사\Documents", Home, [null]), @"C:\Users\a\MdPad");
         Check("notes: OneDrive on another drive", NotesFolder.Choose(@"D:\Docs", Home, [@"D:\OneDrive"]), @"D:\Docs\MdPad");
         Check("notes: no Documents folder", NotesFolder.Choose("", Home, oneDrive), @"C:\Users\a\MdPad");
+        string? Note(string typed) => NotesFolder.NewNote(@"C:\n\림버스", typed) is { } note ? $"{note.Path}|{note.Title}" : null;
+        Check("new note: spaces become _ in the name, not the title", Note("  카론의 노래 "), @"C:\n\림버스\카론의_노래.md|카론의 노래");
+        Check("new note: characters a file name can't have are left out", Note("왜 잘될까?"), @"C:\n\림버스\왜_잘될까.md|왜 잘될까?");
+        Check("new note: .md is not doubled", Note("음악.md"), @"C:\n\림버스\음악.md|음악");
+        Check("new note: a folder in front goes below", Note("사건/AI 안경"), @"C:\n\림버스\사건\AI_안경.md|AI 안경");
+        Check("new note: .. stays inside", Note(@"..\..\밖"), @"C:\n\림버스\밖.md|밖");
+        Check("new note: nothing typed is nothing", Note("  ") is null && Note("??") is null);
         Check("notes: today's note is in the 노트 folder by date", NotesFolder.DailyNote(@"C:\Users\a\Documents\MdPad", new DateTime(2026, 11, 8, 23, 59, 0)), @"C:\Users\a\Documents\MdPad\노트\20261108.md");
 
         var custom = Path.Combine(Path.GetTempPath(), "MdPad.LogicTests.notes-" + Guid.NewGuid().ToString("N"));
@@ -3819,6 +3826,7 @@ static class Program
         Command(" bK", HostCommand.CloseAllDocuments);
         Command(" no", HostCommand.OpenNotesFolder);
         Command(" nd", HostCommand.OpenTodayNote);
+        Command(" nn", HostCommand.NewNote);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);
