@@ -500,6 +500,31 @@ static class Outline
 
     public static List<(int Line, int Level)> Headings(string text) => new Map(text).Headings;
 
+    // 제목으로 이동 창의 후보. 값은 제목 줄의 시작 위치다. 편집기와 같은 단계 아이콘을 붙이고,
+    // 같은 이름의 제목(인물마다 있는 "떡밥")을 구분하도록 상위 제목을 오른쪽에 보여 주며 찾을 때도 함께 본다("단테 떡밥").
+    public static List<PickerItem> HeadingItems(string text)
+    {
+        const int ShownParents = 2;
+        var map = new Map(text);
+        var parents = new List<(int Level, string Text)>();
+        var items = new List<PickerItem>();
+        foreach (var (line, level) in map.Headings)
+        {
+            var span = map.Spans[line];
+            var heading = HeadingText(text[span.Start..span.End]);
+            while (parents.Count > 0 && parents[^1].Level >= level) parents.RemoveAt(parents.Count - 1);
+
+            // 오른쪽 칸은 좁아 끝이 잘리므로, 가까운 상위 제목만 보이고 먼 것은 …로 줄인다.
+            var path = parents.Select(parent => parent.Text).ToList();
+            var shown = string.Join(" › ", path.TakeLast(ShownParents));
+            var detail = path.Count > ShownParents ? "… › " + shown : shown;
+            var label = $"{new string(' ', (level - 1) * 2)}{MarkdownHighlight.HeadingIcons[level - 1]} {heading}";
+            items.Add(new PickerItem(label, detail, span.Start, string.Join(' ', path)));
+            parents.Add((level, heading));
+        }
+        return items;
+    }
+
     // 바로 아래 단계의 하위 제목. 단계를 건너뛴 제목(# 아래 ###)도 직계로 친다.
     public static List<int> ChildHeadings(string text, int line) => new Map(text).ChildHeadings(line);
 

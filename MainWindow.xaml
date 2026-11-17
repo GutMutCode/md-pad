@@ -236,7 +236,7 @@
         </Style>
         <DataTemplate x:Key="PickerRow">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" MaxWidth="240" Margin="12,0,0,0" Text="{Binding Detail}"
+                <TextBlock DockPanel.Dock="Right" MaxWidth="320" Margin="12,0,0,0" Text="{Binding Detail}"
                            FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
             </DockPanel>

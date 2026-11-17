@@ -413,19 +413,17 @@ public partial class MainWindow
 
     void PickHeading()
     {
-        var text = Buffer.Text;
-        var spans = Outline.LineSpans(text);
-        var caretLine = Outline.Locate(text, Buffer.SelectionStart).Line;
-        var items = new List<PickerItem>();
-        var nearest = 0;
-        foreach (var (line, level) in Outline.Headings(text))
-        {
-            if (line <= caretLine) nearest = items.Count;
-            var heading = Outline.HeadingText(text[spans[line].Start..spans[line].End]);
-            items.Add(new PickerItem(new string(' ', (level - 1) * 2) + heading, "", spans[line].Start));
-        }
+        var items = Outline.HeadingItems(Buffer.Text);
+        var caret = Buffer.SelectionStart;
+        var nearest = Math.Max(0, items.FindLastIndex(item => (int)item.Value! <= caret));
 
-        Pick("제목으로 이동", items, item => GoTo((int)item.Value!));
+        // 고른 제목의 본문이 보이도록 제목을 화면 맨 위에 둔다(Vim의 zt).
+        Pick("제목으로 이동", items, item =>
+        {
+            var start = (int)item.Value!;
+            GoTo(start);
+            Buffer.ScrollLineTo(start, 0);
+        });
 
         // 지금 있는 구역의 제목에서 시작한다.
         _picker.Select(nearest);

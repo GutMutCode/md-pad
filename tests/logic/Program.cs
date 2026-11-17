@@ -2147,6 +2147,24 @@ static class Program
         List<PickerItem> Items(params string[] labels) => labels.Select(label => new PickerItem(label, "", label)).ToList();
         string Labels(PickerModel picker) => string.Join(",", picker.Results.Select(item => item.Label));
 
+        // 제목으로 이동: 단계 아이콘, 가까운 상위 제목, 상위 제목까지 넣어 찾기.
+        var outline = "# 세계\n## 멤버\n### 단테\n#### 떡밥\n### 파우스트\n#### 떡밥\n```\n# 코드\n```\n# 끝";
+        var headings = Outline.HeadingItems(outline);
+        Check("every heading outside code is a candidate", headings.Count, 7);
+        Check("a heading shows its icon and depth", headings[3].Label, "      ✿ 떡밥");
+        Check("a top heading has no parents", headings[0].Detail, "");
+        Check("a heading shows its near parents", headings[2].Detail, "세계 › 멤버");
+        Check("far parents are shortened", headings[3].Detail, "… › 멤버 › 단테");
+        Check("a sibling section starts a new path", headings[5].Detail, "… › 멤버 › 파우스트");
+        Check("a later top heading has no parents", headings[6].Detail, "");
+        Check("the value is the heading's start", (int)headings[4].Value!, outline.IndexOf("### 파우스트"));
+        var headingPicker = new PickerModel();
+        headingPicker.SetItems(headings);
+        headingPicker.SetQuery("파우스트 떡밥");
+        Check("a parent narrows same-named headings", headingPicker.Results.Count == 1 && (int)headingPicker.Results[0].Value! == outline.LastIndexOf("#### 떡밥"));
+        headingPicker.SetQuery("세계 떡밥");
+        Check("a far parent is found too", headingPicker.Results.Count, 2);
+
         var picker = new PickerModel();
         Check("an empty picker has no selection", picker.SelectedItem is null);
         picker.Move(1);
