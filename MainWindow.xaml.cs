@@ -1572,11 +1572,20 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        // Git에 올리고 스스로 닫는 중이거나 마친 뒤의 닫기다. 저장 여부는 이미 물었다.
+        if (_closingPushDone || HandleClosingDuringPush(e))
+        {
+            base.OnClosing(e);
+            return;
+        }
+
         // 지금 문서부터 묻는다. 하나라도 취소하면 창을 닫지 않고, 그때까지 고친 글도 모두 남는다.
         var documents = _documents.Items.Where(document => document != CurrentDocument).Prepend(CurrentDocument).ToList();
         if (documents.All(ConfirmDiscard)) _closeConfirmed = true;
         else e.Cancel = true;
-        if (!e.Cancel) PushBeforeClosing();
+
+        // 올릴 글이 있으면 올리는 중임을 보여 주고, 다 올린 뒤에 닫는다.
+        if (!e.Cancel && PushBeforeClosing()) e.Cancel = true;
         base.OnClosing(e);
     }
 

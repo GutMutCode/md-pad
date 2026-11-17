@@ -204,21 +204,59 @@ public partial class MainWindow
         else _vim?.ShowMessage(message);
     }
 
-    // 창을 닫기 전에 올리지 않은 저장을 올린다. 너무 오래 걸리면 그대로 닫고 다음 실행 때 올린다.
-    void PushBeforeClosing()
+    // 끝낼 때 올리는 데 기다리는 가장 긴 시간. 넘으면 닫고, 올리지 못한 커밋은 다음 동기화 때 올라간다.
+    static readonly TimeSpan ClosingPushLimit = TimeSpan.FromSeconds(20);
+
+    // 끝내며 올리는 중이다. 이때 다시 닫으라고 하면 기다리지 않고 닫는다.
+    bool _closingPush;
+
+    // 끝내며 올리기를 마쳤다. 다음 닫기는 묻지도 올리지도 않고 그대로 닫는다.
+    bool _closingPushDone;
+
+    TaskCompletionSource? _closingSkip;
+
+    // 창을 닫기 전에 올리지 않은 저장을 올린다. 올릴 것이 있으면 창을 덮어 올리는 중임을 보여 주고
+    // 지금 닫기는 미룬다(true). 화면을 멈추지 않고 올린 뒤 스스로 닫는다.
+    bool PushBeforeClosing()
     {
-        if (!SyncActive || !_pushPending) return;
+        if (!SyncActive || !_pushPending) return false;
         _pushTimer.Stop();
         _leaveTimer.Stop();
-        var sync = _sync!;
-        try
+        _closingPush = true;
+        WindowContent.IsEnabled = false;
+        ClosingOverlay.Visibility = Visibility.Visible;
+        ClosingSkip.Focus();
+        _ = FinishClosingAsync(_sync!);
+        return true;
+    }
+
+    async Task FinishClosingAsync(GitSync sync)
+    {
+        _closingSkip = new TaskCompletionSource();
+        var push = Task.Run(sync.CommitAndPush);
+        var finished = await Task.WhenAny(push, _closingSkip.Task, Task.Delay(ClosingPushLimit));
+        if (finished == push && push.Exception?.InnerException is { } error)
         {
-            Task.Run(sync.CommitAndPush).Wait(TimeSpan.FromSeconds(15));
+            // 못 올린 까닭을 잠깐 보여 주고 닫는다. 커밋은 남아 있으므로 다음에 켤 때 올라간다.
+            ClosingTitle.Text = "글을 올리지 못했습니다";
+            ClosingDetail.Text = $"{error.Message}\n다음에 켤 때 다시 올립니다.";
+            await Task.WhenAny(_closingSkip.Task, Task.Delay(TimeSpan.FromSeconds(3)));
         }
-        catch (AggregateException)
-        {
-            // 닫는 중이라 알릴 곳이 없다. 커밋은 남아 있으면 다음 동기화 때 올라간다.
-        }
+        _closingPushDone = true;
+        Close();
+    }
+
+    void ClosingSkip_Click(object sender, RoutedEventArgs e) => _closingSkip?.TrySetResult();
+
+    // OnClosing에서 부른다. 이번 닫기를 그대로 두면 false, 이 클래스가 맡았으면 true(닫기를 미룸).
+    bool HandleClosingDuringPush(System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closingPushDone) return false;
+        if (!_closingPush) return false;
+        // 올리는 중에 다시 닫으라고 하면 기다리지 않는다.
+        _closingSkip?.TrySetResult();
+        e.Cancel = true;
+        return true;
     }
 
     // 사용자가 고른 글 폴더. 비어 있으면 문서 폴더의 MdPad다.

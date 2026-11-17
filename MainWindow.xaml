@@ -368,7 +368,8 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.KeySearch}" Gesture="F1" />
         <KeyBinding Command="{x:Static local:OutlineCommands.KeySearch}" Gesture="Ctrl+Shift+P" />
     </Window.InputBindings>
-    <DockPanel>
+    <Grid>
+    <DockPanel x:Name="WindowContent">
         <Menu x:Name="MainMenu" DockPanel.Dock="Top">
             <MenuItem Header="파일(_F)">
                 <MenuItem Header="새로 만들기(_N)" Command="ApplicationCommands.New" />
@@ -658,4 +659,22 @@
             </Grid>
         </Grid>
     </DockPanel>
+    <!-- 끝낼 때 Git에 올리는 동안 창 전체를 덮어, 멈춘 것이 아니라 올리는 중임을 알린다(MainWindow.Sync.cs). -->
+    <Border x:Name="ClosingOverlay" Visibility="Collapsed" Background="#99000000">
+        <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,18" MinWidth="320" CornerRadius="8"
+                Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <StackPanel>
+                <TextBlock x:Name="ClosingTitle" Text="글을 Git에 올리는 중입니다…" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ForegroundBrush}" />
+                <TextBlock x:Name="ClosingDetail" Margin="0,6,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="360"
+                           Text="다 올리면 창이 닫힙니다." />
+                <ProgressBar IsIndeterminate="True" Height="4" Margin="0,14,0,0" BorderThickness="0"
+                             Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentBrush}" />
+                <Button x:Name="ClosingSkip" Content="기다리지 않고 닫기(_C)" HorizontalAlignment="Right" Margin="0,14,0,0" Padding="10,3"
+                        Background="{DynamicResource BackgroundBrush}" Foreground="{DynamicResource ForegroundBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" Click="ClosingSkip_Click" />
+            </StackPanel>
+        </Border>
+    </Border>
+    </Grid>
 </Window>
