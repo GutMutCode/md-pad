@@ -253,6 +253,7 @@ static class Program
         PaneVimKeys();
         SidebarIcons();
         MarkupMarks();
+        RememberedFolds();
         GitSyncing();
         GitSetupPreparing();
         TextFileReading();
@@ -2767,6 +2768,42 @@ static class Program
     }
 
     // 편집기에서 커서가 없는 줄의 꾸밈 기호 숨기기. 숨긴 뒤 화면에 남는 글로 확인한다(제목의 #은 단계 아이콘이 된다).
+    // 닫을 때의 접힘을 줄로 적어 두었다가, 다시 열 때 같은 제목을 찾아 접는다.
+    static void RememberedFolds()
+    {
+        const string text = "# A\na\n## B\nb\nb2\n# C\nc";
+        var spans = Outline.LineSpans(text);
+        var folds = new[] { (spans[0].End, spans[4].End), (spans[2].End, spans[4].End) };
+        var saved = FoldMemory.Describe(text, folds);
+        Check("folds: written as lines", string.Join(";", saved.Select(fold => $"{fold.Line},{fold.Lines},{fold.Owner}")), "0,4,# A;2,2,## B");
+        Check("folds: the same text folds the same", FoldMemory.Locate(text, saved).SequenceEqual(folds));
+
+        // 위에 줄이 생겨도 같은 제목을 찾는다. 사라진 제목의 접힘은 버린다.
+        var moved = "새 줄\n\n" + text;
+        var movedSpans = Outline.LineSpans(moved);
+        Check("folds: a heading pushed down is found", FoldMemory.Locate(moved, saved).SequenceEqual(new[] { (movedSpans[2].End, movedSpans[6].End), (movedSpans[4].End, movedSpans[6].End) }));
+        Check("folds: a removed heading is dropped", FoldMemory.Locate(text.Replace("## B", "## X"), saved).Count, 1);
+        Check("folds: a shorter file folds to its end", FoldMemory.Locate("# A\na", saved).SequenceEqual(new[] { (3, 5) }));
+        Check("folds: CRLF lines match", FoldMemory.Locate(text.Replace("\n", "\r\n"), saved).Count, 2);
+
+        var file = Path.Combine(Path.GetTempPath(), "MdPad.LogicTests.folds-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var memory = new FoldMemory(file);
+            Check("folds: nothing remembered at first", memory.For(@"C:\a.md").Count, 0);
+            memory.Remember(@"C:\a.md", saved);
+            Check("folds: remembered across runs", new FoldMemory(file).For(@"c:\A.md").Count, 2);
+            memory.Remember(@"C:\a.md", []);
+            Check("folds: unfolding forgets", new FoldMemory(file).For(@"C:\a.md").Count, 0);
+            File.WriteAllText(file, "{ broken");
+            Check("folds: a broken file is no memory", new FoldMemory(file).For(@"C:\a.md").Count, 0);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     static void MarkupMarks()
     {
         string Shown(string text)

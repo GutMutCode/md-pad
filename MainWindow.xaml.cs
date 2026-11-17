@@ -388,8 +388,21 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         ShowDocument(BlankOrNewDocument());
         SetDocument(path, text);
+        Buffer.Folds.Restore(FoldMemory.Locate(Editor.Text, _foldMemory.For(path)));
         _recentFiles.Add(path);
         return null;
+    }
+
+    // 파일마다 닫을 때의 접힘. 다시 열면 되살린다.
+    readonly FoldMemory _foldMemory = new(Path.Combine(DataFolder, "folds.json"));
+
+    // 문서의 지금 접힘을 기억한다. 칸에 띄워 둔 문서는 칸에서 읽어 문서에 적은 뒤 쓴다.
+    void RememberFolds(OpenDocument document)
+    {
+        if (document.Path is not { } path) return;
+
+        foreach (var pane in _editorPanes.Where(pane => pane.Document == document)) pane.Buffer.Remember();
+        _foldMemory.Remember(path, FoldMemory.Describe(document.State.Document.Text, document.State.ClosedFolds));
     }
 
     // Vim의 :e처럼, 없는 파일이면 그 이름의 빈 문서를 연다. 파일은 저장할 때 생긴다.
@@ -528,6 +541,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
     void RemoveDocument(OpenDocument document)
     {
+        RememberFolds(document);
         if (document == CurrentDocument) ShowDocument(_documents.Other ?? AddDocument(new DocumentState(new TextDocument())));
 
         // 다른 칸에 띄운 문서도 내리고 바로 전에 보던 문서를 띄운다. 칸은 닫지 않는다.
@@ -1569,6 +1583,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     protected override void OnClosed(EventArgs e)
     {
         SaveSession();
+        foreach (var document in _documents.Items) RememberFolds(document);
         _recoveryTimer.Stop();
         foreach (var document in _documents.Items)
         {
