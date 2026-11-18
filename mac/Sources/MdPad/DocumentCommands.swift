@@ -182,8 +182,7 @@ extension AppDelegate {
         let text = document.text
 
         // 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
-        var content = text.replacingOccurrences(of: "\r\n", with: "\n")
-        if document.newline == "\r\n" { content = content.replacingOccurrences(of: "\n", with: "\r\n") }
+        let content = document.fileContent(text)
 
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

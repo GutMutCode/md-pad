@@ -162,8 +162,12 @@ public final class EditorBuffer {
     }
 
     // 새로 넣는 줄바꿈. 파일의 줄바꿈 방식(LF/CRLF)을 따른다.
+    // 명령이 줄을 넣을 때 쓰는 줄바꿈. 문서의 첫 줄바꿈을 따른다(Mac에서 만든 글은 LF, Windows 메모장 글은 CRLF).
+    // 다른 줄바꿈을 섞어 넣으면 저장한 파일과 편집기의 글이 달라져 Git 동기화가 문서를 다시 읽는다. Windows와 같다.
     public var newline: String {
-        store.text.range(of: "\r\n").location != NSNotFound ? "\r\n" : "\n"
+        let text = store.text
+        let first = text.range(of: "\n").location
+        return first != NSNotFound && first > 0 && text.character(at: first - 1) == 13 ? "\r\n" : "\n"
     }
 
     public var selectionStart: Int { min(max(store.selection.location - base, 0), text.length) }

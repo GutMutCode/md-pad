@@ -111,7 +111,7 @@ extension AppDelegate {
         var skipped: [String] = []
         for document in documents.items {
             guard let path = document.path?.path, sync?.contains(path) == true, FileManager.default.fileExists(atPath: path),
-                  let text = TextFile.read(URL(fileURLWithPath: path)), text != document.savedText else { continue }
+                  let text = TextFile.read(URL(fileURLWithPath: path)), !document.isSavedAs(text) else { continue }
             if document.isDirty {
                 skipped.append(document.name)
                 continue

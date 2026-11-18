@@ -225,6 +225,17 @@ public final class OpenDocument {
     public let state: DocumentState
     public var path: URL?
     public var savedText = ""
+
+    // 파일에 쓸 글. 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
+    public func fileContent(_ text: String) -> String {
+        let content = text.replacingOccurrences(of: "\r\n", with: "\n")
+        return newline == "\r\n" ? content.replacingOccurrences(of: "\n", with: "\r\n") : content
+    }
+
+    // 파일의 글이 마지막으로 저장한 그대로인가. 편집기의 글에는 줄바꿈이 섞여 있을 수 있어 파일에 쓴 모양으로 견준다.
+    public func isSavedAs(_ fileText: String) -> Bool {
+        fileContent(savedText) == fileText
+    }
     // 파일의 줄바꿈 방식. 저장할 때 섞인 줄바꿈을 이것으로 맞춘다.
     public var newline = "\n"
     // 문서를 열거나 저장한 때의 파일 내용. 복구할 때 원본이 그 뒤로 바뀌었는지 본다.

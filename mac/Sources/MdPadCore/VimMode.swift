@@ -1928,7 +1928,9 @@ public final class VimMode {
 
     func paste(after: Bool, _ count: Int) {
         pickUpClipboard()
+        // 다른 프로그램이나 다른 문서에서 온 글은 줄바꿈이 다를 수 있으므로 이 문서의 줄바꿈으로 맞춘다.
         let newline = editor.newline
+        let register = self.register.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: newline)
         if registerLinewise {
             let lines = Array(repeating: register, count: count).joined(separator: newline)
             if after {

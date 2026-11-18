@@ -55,6 +55,28 @@ func documentModel() {
     check("inside its folder", document.isInside("/notes"))
     check("inside itself", document.isInside("/notes/today.md"))
     check("a similar folder name is not its folder", !document.isInside("/note"))
+
+    // 저장한 파일은 줄바꿈을 맞춰 쓰므로, 편집기의 글에 줄바꿈이 섞였어도 같은 글로 본다(Git 동기화가 다시 읽지 않는다).
+    document.savedText = "a\r\nb\nc"
+    check("the file gets LF", document.fileContent(document.savedText) == "a\nb\nc")
+    check("a saved file with mixed newlines in the editor is the same", document.isSavedAs("a\nb\nc"))
+    check("a changed file is not", !document.isSavedAs("a\nb\nd"))
+    document.newline = "\r\n"
+    check("a CRLF file gets CRLF", document.fileContent(document.savedText) == "a\r\nb\r\nc")
+    check("a CRLF file read back is the same", document.isSavedAs("a\r\nb\r\nc"))
+    document.newline = "\n"
+
+    // 명령이 넣는 줄바꿈은 문서를 따른다. CRLF가 LF 글에 섞이면 저장한 파일과 글이 달라진다.
+    let host = FakeHost()
+    let (editor, vim, _) = run("|a\nb", "yyp", host)
+    host.clipboard = "c1\r\nc2\r\n"
+    feed(editor, vim, "P")
+    feed(editor, vim, "ox")
+    feed(editor, vim, String(VimMode.escape))
+    feed(editor, vim, "Ox")
+    check("an LF document gets no CRLF from p, P, o, O", !(editor.text as String).contains("\r"))
+    let crlf = run("|a\r\nb", "yypox").0
+    check("a CRLF document keeps CRLF", !(crlf.text as String).replacingOccurrences(of: "\r\n", with: "").contains("\n"))
 }
 
 func documentSwitching() {
