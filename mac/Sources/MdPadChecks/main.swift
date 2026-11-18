@@ -392,6 +392,7 @@ runLineNumberChecks()
 runMarkupChecks()
 gitSyncChecks()
 gitSetupChecks()
+foldMemoryChecks()
 try sessionChecks()
 for file in try jsonFiles("highlight") { try runHighlight(file) }
 themeChecks(spec.appendingPathComponent("themes"))

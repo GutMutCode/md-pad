@@ -56,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 지금 칸의 줄 번호 칸(LineNumbers). 켜고 끄는 것은 모든 칸이 같다.
     var lineNumbers: LineNumberRuler! { focused?.lineNumbers }
     var lineNumbersShown = (number: false, relative: false)
+    // 파일마다 닫을 때의 접힘. 다시 열면 되살린다(FoldMemory).
+    lazy var foldMemory = FoldMemory(AppDelegate.dataFolder.appendingPathComponent("folds.json"))
     // 글 폴더의 Git 동기화(Sync).
     var sync: GitSync?
     var syncOn = true
@@ -148,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func applicationWillTerminate(_ notification: Notification) {
         if !CommandLine.arguments.contains("--self-test") { saveSession() }
+        for document in documents.items { rememberFolds(document) }
         finishRecovery()
         pushBeforeClosing()
     }

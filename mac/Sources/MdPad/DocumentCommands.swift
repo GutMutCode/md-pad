@@ -113,8 +113,16 @@ extension AppDelegate {
 
         showDocument(blankOrNewDocument())
         setDocument(url, text)
+        editor.folds.restore(FoldMemory.locate(editor.text, foldMemory.folds(for: url.path)))
         AppDelegate.recentFiles.add(url.path)
         return nil
+    }
+
+    // 문서의 지금 접힘을 기억한다. 칸에 띄워 둔 문서는 그 칸의 접힘을 쓴다.
+    func rememberFolds(_ document: OpenDocument) {
+        guard let path = document.path?.path else { return }
+        let folds = panes.first { $0.document === document }?.editor.folds.closedInDocument ?? document.state.closedFolds
+        foldMemory.remember(path, FoldMemory.describe(store(document).text, folds))
     }
 
     // Vim의 :e처럼, 없는 파일이면 그 이름의 빈 문서를 연다. 파일은 저장할 때 생긴다.
@@ -258,6 +266,7 @@ extension AppDelegate {
 
     // 묻지 않고 문서를 닫는다. 마지막 문서면 빈 문서가 그 자리에 온다.
     func removeDocument(_ document: OpenDocument) {
+        rememberFolds(document)
         if document === current { showDocument(documents.other ?? makeDocument()) }
         // 다른 칸에 띄운 문서면 그 칸에는 지금 문서를 띄운다.
         for pane in panes where pane !== focused && pane.document === document {

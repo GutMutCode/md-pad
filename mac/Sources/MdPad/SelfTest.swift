@@ -648,6 +648,21 @@ final class SelfTest {
         view.vim?.enterNormal()
         app.removeDocument(app.current)
         while app.documents.items.count > 1 { app.removeDocument(app.current) }
+
+        // 접어 둔 곳은 문서를 닫았다 다시 열어도 되살아난다.
+        let folded = (notes.path as NSString).appendingPathComponent("접기.md")
+        try? "# 하나\n가\n나\n# 둘\n다".write(toFile: folded, atomically: true, encoding: .utf8)
+        app.open(URL(fileURLWithPath: folded))
+        editor.folds.close(0)
+        check("접어 둠", editor.folds.closed.count == 1)
+        app.removeDocument(app.current)
+        app.open(URL(fileURLWithPath: folded))
+        check("다시 열면 접힘이 되살아남", editor.folds.closed.count == 1 && editor.folds.closed[0].start == 4, "\(editor.folds.closed)")
+        editor.folds.openAll()
+        app.removeDocument(app.current)
+        app.open(URL(fileURLWithPath: folded))
+        check("다 펴고 닫으면 잊음", editor.folds.closed.isEmpty)
+        app.removeDocument(app.current)
     }
 
     // 글 폴더의 Git 동기화. 임시 원격 저장소와 "다른 컴퓨터" 복제본으로 저장하면 올라가고, 받으면 열린 문서를 다시 읽는지 본다.

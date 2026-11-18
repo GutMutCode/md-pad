@@ -212,4 +212,13 @@ public final class Folds {
     func changed() {
         buffer.onVisibilityChanged?()
     }
+
+    // 기억해 둔 접힘(문서 기준 위치)을 되살린다(FoldMemory).
+    public func restore(_ spans: [Span]) {
+        let length = buffer.store.text.length
+        let valid = spans.filter { $0.end <= length && $0.start < $0.end }
+        if valid.isEmpty { return }
+        folds.append(contentsOf: valid)
+        changed()
+    }
 }
