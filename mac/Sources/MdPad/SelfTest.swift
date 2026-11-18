@@ -108,6 +108,7 @@ final class SelfTest {
         pickers()
         documents()
         panes()
+        quickNotes()
         gitSync()
         sidebar()
         zenAndRecovery()
@@ -611,6 +612,44 @@ final class SelfTest {
         while app.documents.items.count > 1 { app.removeDocument(app.current) }
     }
 
+    // 오늘 노트(Space n d)와 제목으로 새 노트(Space n n). 파일은 저장할 때 생긴다.
+    func quickNotes() {
+        let notes = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-selftest-quick-\(UUID().uuidString)").standardizedFileURL
+        setenv("MDPAD_NOTES_DIR", notes.path, 1)
+        defer {
+            unsetenv("MDPAD_NOTES_DIR")
+            try? FileManager.default.removeItem(at: notes)
+        }
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.load("")
+        view.vim?.enterNormal()
+
+        press(kVK_Space, characters: " ")
+        press(kVK_ANSI_N, characters: "n")
+        press(kVK_ANSI_D, characters: "d")
+        let today = NotesFolder.dailyNote(notes.path, Date())
+        check("Space n d로 오늘 노트", app.current.path?.path == today && !FileManager.default.fileExists(atPath: today) && !app.current.isDirty, app.current.path?.path ?? "nil")
+        editor.replace(0, 0, "오늘 쓴 글")
+        _ = app.save(app.current)
+        app.openTodayNote()
+        // Normal 모드의 커서는 마지막 글자 위에 선다.
+        check("있는 오늘 노트는 열고 글 끝에 커서", app.current.path?.path == today && editor.selectionStart >= editor.text.length - 1 && app.documents.items.count == 1, "\(editor.selectionStart)/\(editor.text.length) \(app.documents.items.count)")
+
+        // 제목으로 새 노트: 지금 노트의 폴더에 만들고, 첫 줄은 제목, 커서는 그 아래(입력 모드).
+        press(kVK_Space, characters: " ")
+        press(kVK_ANSI_N, characters: "n")
+        press(kVK_ANSI_N, characters: "n")
+        check("Space n n은 제목을 묻고 개수를 쓰지 않음", app.picker.isOpen && app.picker.count.stringValue.isEmpty, app.picker.count.stringValue)
+        app.picker.input.stringValue = "카론의 노래"
+        app.picker.acceptSelected()
+        let made = (notes.path as NSString).appendingPathComponent("노트/카론의_노래.md")
+        check("지금 노트의 폴더에 새 노트", app.current.path?.path == made && editor.text as String == "# 카론의 노래\n\n" && view.vim?.state == .insert, app.current.path?.path ?? "nil")
+        check("새 노트는 저장할 때 생기고 묻지 않음", !FileManager.default.fileExists(atPath: made) && !app.current.isDirty)
+        view.vim?.enterNormal()
+        app.removeDocument(app.current)
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+    }
+
     // 글 폴더의 Git 동기화. 임시 원격 저장소와 "다른 컴퓨터" 복제본으로 저장하면 올라가고, 받으면 열린 문서를 다시 읽는지 본다.
     func gitSync() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-selftest-sync-\(UUID().uuidString)").standardizedFileURL.path
@@ -769,10 +808,10 @@ final class SelfTest {
         view.vim?.enterNormal()
         editor.select(5)
         app.pickHeading()
-        check("제목 목록", picker.model.results.map(\.label) == ["첫째", "  둘째", "셋째"], "\(picker.model.results.map(\.label))")
+        check("제목 목록", picker.model.results.map(\.label) == ["◉ 첫째", "  ○ 둘째", "◉ 셋째"], "\(picker.model.results.map(\.label))")
         check("지금 구역의 제목에서 시작", picker.model.selected == 0)
         type("ㅅ")
-        check("초성으로 찾음", picker.model.results.map(\.label) == ["셋째"], "\(picker.model.results.map(\.label))")
+        check("초성으로 찾음", picker.model.results.map(\.label) == ["◉ 셋째"], "\(picker.model.results.map(\.label))")
         picker.acceptSelected()
         check("고른 제목으로 감", editor.selectionStart == 15 && !picker.isOpen, "\(editor.selectionStart)")
         press(kVK_ANSI_O, characters: "\u{1d}", flags: .control)

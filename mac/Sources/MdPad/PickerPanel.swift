@@ -83,6 +83,7 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
     // 찾기 창을 연다. 입력마다 후보를 새로 만들어야 하면 search를 준다. accept는 고른 후보와 입력한 글을 받는다.
     func open(_ title: String, items: [PickerItem] = [], search: ((String, Cancellation) throws -> [PickerItem])? = nil, accept: @escaping (PickerItem?, String) -> Void) {
         cancelWork()
+        isPrompt = false
         returnTo = window?.firstResponder
         self.title.stringValue = title
         self.accept = accept
@@ -148,10 +149,15 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
         work = nil
     }
 
+    // 입력만 받는 창(제목으로 새 노트). 후보가 없으므로 개수를 쓰지 않는다.
+    var isPrompt = false {
+        didSet { if isPrompt { count.stringValue = "" } }
+    }
+
     func showResults() {
         table.reloadData()
         syncSelection()
-        count.stringValue = model.matchCount > model.results.count ? "\(model.results.count)/\(model.matchCount)개"
+        count.stringValue = isPrompt ? "" : model.matchCount > model.results.count ? "\(model.results.count)/\(model.matchCount)개"
             : model.matchCount > 0 ? "\(model.matchCount)개" : "없음"
     }
 

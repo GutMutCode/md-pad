@@ -146,6 +146,8 @@ public enum HostCommand {
     case closeOtherDocuments
     case closeAllDocuments
     case openNotesFolder
+    case openTodayNote
+    case newNote
     case newDocument
     case insertLink
     case findReplace

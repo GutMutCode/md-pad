@@ -286,6 +286,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("새로 만들기", #selector(newDocument), "n"),
             item("열기…", #selector(showOpenPanel), "o"),
             item("글 폴더 열기", #selector(openNotesFolder), "n", [.command, .option]),
+            item("오늘 노트 열기", #selector(openTodayNote), "d", [.command, .shift]),
+            item("제목으로 새 노트…", #selector(newNote), "m", [.command, .shift]),
             item("저장", #selector(saveDocument), "s"),
             item("다른 이름으로 저장…", #selector(saveDocumentAs), "s", [.command, .shift]),
             .separator(),

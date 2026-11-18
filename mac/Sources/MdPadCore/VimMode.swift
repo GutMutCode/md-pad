@@ -831,7 +831,12 @@ public final class VimMode {
         case VimMode.windowPrefix:
             runWindowCommand(c, "SPC w")
         case VimMode.notesPrefix:
-            if c == "o" { host.run(.openNotesFolder) } else { message = "없는 명령입니다: SPC n \(c)" }
+            if c == "o" { host.run(.openNotesFolder) }
+            // Doom Emacs의 SPC n d(날짜 노트).
+            else if c == "d" { host.run(.openTodayNote) }
+            // 제목 한 줄로 새 노트(Doom의 SPC n f처럼 노트를 만든다).
+            else if c == "n" { host.run(.newNote) }
+            else { message = "없는 명령입니다: SPC n \(c)" }
         case VimMode.openPrefix:
             if c == "p" { host.toggleSidebar() } else { message = "없는 명령입니다: SPC o \(c)" }
         case VimMode.surroundCharKey:

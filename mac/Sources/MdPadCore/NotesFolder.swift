@@ -26,6 +26,38 @@ public enum NotesFolder {
         return URL(fileURLWithPath: choose(documents: documents, home: files.homeDirectoryForCurrentUser.path), isDirectory: true)
     }
 
+    // 날짜 노트를 모으는 글 폴더 안의 폴더.
+    public static let dailyFolder = "노트"
+
+    // 그날의 날짜 노트: 글 폴더/노트/20261118.md. 주제와 상관없는 하루 노트다. Windows와 같은 이름이다.
+    public static func dailyNote(_ notes: String, _ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let name = String(format: "%04d%02d%02d.md", parts.year!, parts.month!, parts.day!)
+        return ((notes as NSString).appendingPathComponent(dailyFolder) as NSString).appendingPathComponent(name)
+    }
+
+    // 제목 한 줄로 만드는 새 노트. "카론의 노래"는 folder/카론의_노래.md이고 제목은 "카론의 노래"다.
+    // 파일 이름은 지금 노트들처럼 띄어쓰기를 _로 바꾸고 파일 이름에 못 쓰는 글자(? : 등)는 뺀다. 제목은 그대로 둔다.
+    // 글 폴더를 Git으로 Windows와 함께 쓰므로 Windows에서 못 쓰는 글자도 뺀다(Windows의 NotesFolder.NewNote와 같은 이름).
+    // "스토리/악역"처럼 쓰면 그 하위 폴더에 만든다. 글 폴더 밖으로 나가지 않도록 ..은 무시한다. 이름이 없으면 nil.
+    public static func newNote(_ folder: String, _ typed: String) -> (path: String, title: String)? {
+        let parts = typed.replacingOccurrences(of: "\\", with: "/").split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard var title = parts.last else { return nil }
+        if title.lowercased().hasSuffix(".md") { title = String(title.dropLast(3)).trimmingCharacters(in: .whitespaces) }
+        let name = fileName(title.split(separator: " ").joined(separator: "_"))
+        if name.isEmpty { return nil }
+
+        let folders = parts.dropLast().map(fileName).filter { !$0.isEmpty && $0 != ".." }
+        let path = (folders + [name + ".md"]).reduce(folder) { ($0 as NSString).appendingPathComponent($1) }
+        return (path, title)
+    }
+
+    static func fileName(_ text: String) -> String {
+        let invalid = Set("<>:\"/\\|?*")
+        let kept = String(text.filter { !invalid.contains($0) && !($0.unicodeScalars.first.map { $0.value < 32 } ?? false) })
+        return kept.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    }
+
     // 고르지 않았을 때의 글 폴더.
     public static var standard: URL {
         let files = FileManager.default
