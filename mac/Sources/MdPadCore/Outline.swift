@@ -110,6 +110,30 @@ public enum Outline {
     }
 
     // 접으면 숨길 마지막 줄. 제목은 구역 끝(뒤 빈 줄 포함), 목록은 하위 항목 끝, 코드 블록은 닫는 줄까지. 숨길 글이 없으면 nil.
+    // 제목으로 이동 창의 후보. 값은 제목 줄의 시작 위치다. 편집기와 같은 단계 아이콘을 붙이고,
+    // 같은 이름의 제목(인물마다 있는 "떡밥")을 구분하도록 상위 제목을 오른쪽에 보여 주며 찾을 때도 함께 본다("단테 떡밥").
+    // Windows의 Outline.HeadingItems와 같다.
+    public static func headingItems(_ text: NSString) -> [PickerItem] {
+        let shownParents = 2
+        let map = OutlineMap(text)
+        var parents: [(level: Int, text: String)] = []
+        var items: [PickerItem] = []
+        for (line, level) in map.headings {
+            let span = map.spans[line]
+            let heading = Links.headingText(text.substring(with: NSRange(location: span.start, length: span.end - span.start)))
+            while let last = parents.last, last.level >= level { parents.removeLast() }
+
+            // 오른쪽 칸은 좁아 끝이 잘리므로, 가까운 상위 제목만 보이고 먼 것은 …로 줄인다.
+            let path = parents.map(\.text)
+            let shown = path.suffix(shownParents).joined(separator: " › ")
+            let detail = path.count > shownParents ? "… › " + shown : shown
+            let label = String(repeating: " ", count: (level - 1) * 2) + MarkdownHighlight.headingIcons[level - 1] + " " + heading
+            items.append(PickerItem(label, detail, span.start, words: path.joined(separator: " ")))
+            parents.append((level, heading))
+        }
+        return items
+    }
+
     public static func foldEnd(_ text: NSString, _ line: Int) -> Int? { OutlineMap(text).foldEnd(line) }
 
     // 제목의 본문만 접을 때 숨길 마지막 줄. 다음 제목 앞까지이고, 빈 줄뿐이면 nil.

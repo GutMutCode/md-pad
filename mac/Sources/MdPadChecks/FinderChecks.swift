@@ -176,7 +176,28 @@ func recentFileList() {
     }
 }
 
+func headingPickerChecks() {
+    // 제목으로 이동: 단계 아이콘, 가까운 상위 제목, 상위 제목까지 넣어 찾기. tests/logic/Program.cs와 같다.
+    let outline = "# 세계\n## 멤버\n### 단테\n#### 떡밥\n### 파우스트\n#### 떡밥\n```\n# 코드\n```\n# 끝"
+    let headings = Outline.headingItems(outline as NSString)
+    check("every heading outside code is a candidate", "\(headings.count)", "7")
+    check("a heading shows its icon and depth", headings[3].label, "      ✿ 떡밥")
+    check("a top heading has no parents", headings[0].detail, "")
+    check("a heading shows its near parents", headings[2].detail, "세계 › 멤버")
+    check("far parents are shortened", headings[3].detail, "… › 멤버 › 단테")
+    check("a sibling section starts a new path", headings[5].detail, "… › 멤버 › 파우스트")
+    check("a later top heading has no parents", headings[6].detail, "")
+    check("the value is the heading's start", "\(headings[4].value as? Int ?? -1)", "\((outline as NSString).range(of: "### 파우스트").location)")
+    let picker = PickerModel()
+    picker.setItems(headings)
+    picker.setQuery("파우스트 떡밥")
+    check("a parent narrows same-named headings", picker.results.count == 1 && picker.results[0].value as? Int == (outline as NSString).range(of: "#### 떡밥", options: .backwards).location)
+    picker.setQuery("세계 떡밥")
+    check("a far parent is found too", "\(picker.results.count)", "2")
+}
+
 func runFinderChecks() {
+    headingPickerChecks()
     textFileReading()
     fuzzyMatching()
     pickerState()

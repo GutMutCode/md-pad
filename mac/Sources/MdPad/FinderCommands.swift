@@ -92,20 +92,17 @@ extension AppDelegate {
         text.count > maxHitTextLength ? String(text.prefix(maxHitTextLength)) + "…" : text
     }
 
+    // 같은 이름의 제목은 오른쪽의 상위 제목으로 구분하고, "단테 떡밥"처럼 상위 제목과 함께 찾는다.
     @objc func pickHeading() {
-        let text = editor.text
-        let spans = Outline.lineSpans(text)
-        let caretLine = Outline.locate(text, editor.selectionStart).line
-        var items: [PickerItem] = []
-        var nearest = 0
-        for (line, level) in Outline.headings(text) {
-            if line <= caretLine { nearest = items.count }
-            let heading = Links.headingText(text.substring(with: NSRange(location: spans[line].start, length: spans[line].end - spans[line].start)))
-            items.append(PickerItem(String(repeating: " ", count: (level - 1) * 2) + heading, "", spans[line].start))
-        }
+        let items = Outline.headingItems(editor.text)
+        let caret = editor.selectionStart
+        let nearest = max(0, items.lastIndex { ($0.value as? Int ?? 0) <= caret } ?? 0)
 
+        // 고른 제목의 본문이 보이도록 제목을 화면 맨 위에 둔다(Vim의 zt).
         picker.open("제목으로 이동", items: items) { [unowned self] item, _ in
-            if let index = item?.value as? Int { goTo(index) }
+            guard let index = item?.value as? Int else { return }
+            goTo(index)
+            editor.scrollLine(index, to: 0)
         }
 
         // 지금 있는 구역의 제목에서 시작한다.
