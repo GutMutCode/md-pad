@@ -308,9 +308,20 @@ extension AppDelegate {
 
     // 창을 닫을 때 저장하지 않은 문서를 지금 문서부터 하나씩 묻는다. 하나라도 취소하면 창을 닫지 않고, 그때까지 고친 글도 모두 남는다.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // 끝내며 올리기를 마쳤으면 다시 묻지 않고 닫는다.
+        if closingPushDone { return true }
+        if closingOverlay != nil {
+            closingOverlay?.skip()
+            return false
+        }
         let order = [current!] + documents.items.filter { $0 !== current }
         for document in order where !confirmDiscard(document) { return false }
         closeConfirmed = true
+        // 올릴 글이 있으면 올리는 중임을 보여 주고, 다 올린 뒤에 닫는다.
+        if pushThenClose({ [weak self] in
+            self?.closingPushDone = true
+            self?.window.close()
+        }) { return false }
         return true
     }
 

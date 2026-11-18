@@ -66,6 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var lastPull = Date.distantPast
     var pushTimer: Timer?
     var leaveTimer: Timer?
+    // 끝내며 Git에 올리는 중의 덮개, 그리고 올리기를 마쳐 그대로 닫아도 되는지(ClosingPush).
+    var closingOverlay: ClosingOverlay?
+    var closingPushDone = false
     lazy var syncMenuItem = NSMenuItem(title: "Git 자동 동기화", action: #selector(toggleSync), keyEquivalent: "")
     var lineNumbersMenuItem: NSMenuItem?
     var relativeLineNumbersMenuItem: NSMenuItem?

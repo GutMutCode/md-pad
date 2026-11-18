@@ -742,6 +742,19 @@ final class SelfTest {
         app.current.savedText = app.current.text
         app.removeDocument(app.current)
 
+        // 끝낼 때 올릴 글이 있으면 덮개를 띄우고 뒤에서 올린 뒤 닫는다. 화면은 멈추지 않는다.
+        app.open(URL(fileURLWithPath: path(notes, "할일.md")))
+        editor.replace(editor.text.length, 0, "- [ ] 끝내기 전에 쓴 줄\n")
+        _ = app.save(app.current)
+        var closed = false
+        check("올릴 글이 있으면 끝내기를 미룸", app.pushThenClose { closed = true })
+        check("올리는 중임을 덮개로 보여 줌", app.closingOverlay?.superview === window.contentView && app.closingOverlay?.title.stringValue == "글을 Git에 올리는 중입니다…")
+        check("다 올리면 닫음", waitUntil { closed } && app.closingOverlay == nil && !app.pushPending)
+        git(other, "pull", "-q")
+        check("끝내기 전에 쓴 글이 올라감", ((try? String(contentsOfFile: path(other, "할일.md"), encoding: .utf8)) ?? "").contains("끝내기 전에 쓴 줄"))
+        check("올릴 글이 없으면 그대로 끝냄", !app.pushThenClose {})
+        app.removeDocument(app.current)
+
         // 글 폴더 밖에 저장한 글은 올리지 않는다.
         app.pushPending = false
         app.afterSaved(path(root, "밖.md"))
