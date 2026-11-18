@@ -49,6 +49,8 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | 최근 파일 키 없음 | ⌘E |
 | 문서 목록 키 없음 | ⇧⌘B |
 | Ctrl+Alt+N 글 폴더 열기 | ⌥⌘N |
+| Ctrl+Alt+D 오늘 노트 열기 | ⇧⌘D |
+| Ctrl+Alt+M 제목으로 새 노트 | ⇧⌘M |
 | Ctrl+, 설정 | ⌘, (MdPad 메뉴의 "설정…"과 파일 메뉴의 "Git 동기화 설정…") |
 | Alt+F4 끝내기 | ⌘Q (묻지 않고 끝내고, 저장하지 않은 글은 다음 실행 때 복구). `Space q q`는 Windows처럼 하나씩 물음 |
 | 찾기 막대의 Alt+A | ⌥A |
@@ -77,7 +79,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 ## 구성
 
 - `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
-  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `FileIcons.swift` 사이드바 아이콘, `PreviewJump.swift` 미리보기를 두 번 누른 자리(사례 확인용), `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표, `LineNumbering.swift` 줄 번호와 상대 줄 번호에 쓸 글, `GitSync.swift` 글 폴더의 Git 동기화
-- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다. `LineNumbers.swift`는 편집기 왼쪽의 줄 번호 칸, `EditorLook.swift`는 제목 크기·꾸밈 기호 숨기기·굵게와 기울임 글꼴, `EditorPane.swift`는 칸 나누기, `Sync.swift`는 Git 동기화를 앱에 잇는 부분입니다.
+  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `FileIcons.swift` 사이드바 아이콘, `PreviewJump.swift` 미리보기를 두 번 누른 자리(사례 확인용), `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표, `LineNumbering.swift` 줄 번호와 상대 줄 번호에 쓸 글, `GitSync.swift` 글 폴더의 Git 동기화, `FoldMemory.swift` 파일마다 접힘 기억
+- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다. `LineNumbers.swift`는 편집기 왼쪽의 줄 번호 칸, `EditorLook.swift`는 제목 크기·꾸밈 기호 숨기기·굵게와 기울임 글꼴, `EditorPane.swift`는 칸 나누기, `Sync.swift`·`ClosingPush.swift`는 Git 동기화를 앱에 잇는 부분, `NoteCommands.swift`는 오늘 노트와 제목으로 새 노트입니다.
 - `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
 - `build.sh`, `install.sh`, `Info.plist`
