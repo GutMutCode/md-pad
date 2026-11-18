@@ -710,6 +710,14 @@ final class SelfTest {
         editor.replace(0, 0, "# 할 일\n")
         _ = app.save(app.current)
         check("글 폴더의 글을 저장하면 올릴 것이 생김", app.pushPending && app.pushTimer?.isValid == true)
+        // 저장할 때마다 올리지 않고 5분 동안 더 저장이 없을 때 올린다.
+        check("글쓰기를 멈추면 올림(5분)", abs((app.pushTimer?.fireDate.timeIntervalSinceNow ?? 0) - 300) < 5)
+        // 다른 앱으로 넘어가 1분 동안 돌아오지 않으면 올리고, 그 전에 돌아오면 그만둔다.
+        app.applicationDidResignActive(Notification(name: NSApplication.didResignActiveNotification))
+        check("다른 앱으로 넘어가면 1분 뒤 올림", app.leaveTimer?.isValid == true && abs((app.leaveTimer?.fireDate.timeIntervalSinceNow ?? 0) - 60) < 5)
+        app.lastPull = Date()
+        app.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
+        check("돌아오면 그만둠", app.leaveTimer?.isValid == false && app.pushTimer?.isValid == true)
         app.pushTimer?.invalidate()
         app.pushNow()
         check("올림", waitUntil { !app.syncBusy } && !app.pushPending, app.status.stringValue)

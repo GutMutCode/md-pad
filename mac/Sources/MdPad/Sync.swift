@@ -2,12 +2,15 @@ import AppKit
 import MdPadCore
 
 // 글 폴더의 Git 동기화(GitSync). Windows의 MainWindow.Sync.cs와 같다.
-// 앱이 앞으로 올 때 받아 오고, 글 폴더의 파일을 저장하면 잠시 뒤 커밋해서 올린다.
-// 끝낼 때 올리지 않은 저장이 있으면 올리고 닫는다. 파일 메뉴에서 끄고 켜며, 다음 실행에도 기억한다.
+// 앱이 앞으로 올 때 받아 오고, 글 폴더의 파일을 저장했으면 글쓰기를 멈췄을 때, 다른 앱으로 넘어갔을 때,
+// 끝낼 때 커밋해서 올린다. 저장할 때마다 올리면 커밋이 1~2분마다 생겨 기록이 잘게 쪼개지므로 저장과 올리기를 떼어 둔다.
+// 파일 메뉴에서 끄고 켜며, 다음 실행에도 기억한다.
 extension AppDelegate {
     static let gitSyncKey = "GitSync"
-    // 저장한 뒤 이만큼 더 저장이 없으면 올린다. 저장할 때마다 커밋하지 않도록 모은다.
-    static let pushDelay: TimeInterval = 20
+    // 마지막 저장 뒤 이만큼 더 저장이 없으면(글쓰기를 멈췄으면) 올린다.
+    static let pushDelay: TimeInterval = 300
+    // 다른 앱으로 넘어가고 이만큼 돌아오지 않으면 올린다. 잠깐 다른 앱을 보고 오는 것으로는 올리지 않는다.
+    static let leavePushDelay: TimeInterval = 60
     // 앱이 앞으로 올 때마다 받지 않고, 마지막으로 받은 뒤 이만큼 지났을 때만 받는다.
     static let pullInterval: TimeInterval = 120
 
@@ -40,16 +43,25 @@ extension AppDelegate {
     }
 
 
-    // 글 폴더 안의 파일을 저장했다. 저장이 잠시 멈추면 올린다.
+    // 글 폴더 안의 파일을 저장했다. 저장이 pushDelay 동안 멈추면 올린다.
     func afterSaved(_ path: String) {
         guard syncActive, sync!.contains(path) else { return }
         pushPending = true
+        leaveTimer?.invalidate()
         pushTimer?.invalidate()
         pushTimer = Timer.scheduledTimer(withTimeInterval: AppDelegate.pushDelay, repeats: false) { [weak self] _ in self?.pushNow() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        // 돌아왔으면 넘어갈 때 잡아 둔 올리기는 그만두고, 글쓰기를 멈췄을 때 올리기로 둔다.
+        leaveTimer?.invalidate()
         if Date().timeIntervalSince(lastPull) >= AppDelegate.pullInterval { pullNow() }
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        guard syncActive, pushPending else { return }
+        leaveTimer?.invalidate()
+        leaveTimer = Timer.scheduledTimer(withTimeInterval: AppDelegate.leavePushDelay, repeats: false) { [weak self] _ in self?.pushNow() }
     }
 
     func pullNow() {
@@ -71,11 +83,15 @@ extension AppDelegate {
 
     func pushNow(force: Bool = false) {
         guard let sync, syncOn || force else { return }
+        pushTimer?.invalidate()
+        leaveTimer?.invalidate()
         if syncBusy {
-            // 받는 중이면 끝난 뒤에 다시 한다. 메뉴로 직접 부른 동기화는 기다리게 하지 않고 곧바로 다시 해 본다.
-            pushTimer?.invalidate()
-            pushTimer = Timer.scheduledTimer(withTimeInterval: force ? 1 : AppDelegate.pushDelay, repeats: false) { [weak self] _ in self?.pushNow(force: force) }
+            // 받는 중이면 끝난 뒤에 다시 한다. 메뉴로 직접 부른 동기화는 그렇다고 알린다.
             if force { notice("받는 중입니다. 끝나면 바로 맞춥니다.") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (force ? 1 : 5)) { [weak self] in
+                guard let self, force || pushPending else { return }
+                pushNow(force: force)
+            }
             return
         }
         syncBusy = true
@@ -147,6 +163,7 @@ extension AppDelegate {
     func pushBeforeClosing() {
         guard syncActive, pushPending, let sync else { return }
         pushTimer?.invalidate()
+        leaveTimer?.invalidate()
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             _ = try? sync.commitAndPush()

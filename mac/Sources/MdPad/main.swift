@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var pushPending = false
     var lastPull = Date.distantPast
     var pushTimer: Timer?
+    var leaveTimer: Timer?
     lazy var syncMenuItem = NSMenuItem(title: "Git 자동 동기화", action: #selector(toggleSync), keyEquivalent: "")
     var lineNumbersMenuItem: NSMenuItem?
     var relativeLineNumbersMenuItem: NSMenuItem?
