@@ -210,6 +210,10 @@ static class Program
             return true;
         }
 
+        public List<string> Changed = [];
+
+        public void FilesChanged(string path) => Changed.Add(path);
+
         public void CopyText(string text) => Copied = text;
 
         public int KeySearches;
@@ -1485,6 +1489,7 @@ static class Program
             Check("cf creates an empty file", File.Exists(In("new.md")) && File.ReadAllText(In("new.md")) == "");
             Check("cf selects the new file", tree.SelectedItem?.Name ?? "", "new.md");
             Check("cf does not open it", host.Opened is null);
+            Check("cf tells the host to sync", host.Changed.Last(), In("new.md"));
 
             tree.Reveal(In("docs"));
             Keys(sidebar, "cf");
@@ -1514,6 +1519,7 @@ static class Program
             Keys(sidebar, "ggcd");
             host.Accept!("folder");
             Check("cd creates a folder", Directory.Exists(In("folder")));
+            Check("an empty folder is nothing to sync", host.Changed.Last() != In("folder"));
             Keys(sidebar, "ggcd");
             host.Accept!("a.md");
             Check("cd does not replace a file", File.Exists(In("a.md")) && sidebar.Message.Contains("a.md"), sidebar.Message);
@@ -1527,6 +1533,7 @@ static class Program
             Check("R renames", File.Exists(In("renamed.md")) && !File.Exists(In("new.md")));
             Check("R follows the file", tree.SelectedItem?.Name ?? "", "renamed.md");
             Check("R tells the host", host.Moved.Last() == (In("new.md"), In("renamed.md")));
+            Check("R tells the host to sync both names", string.Join("|", host.Changed.TakeLast(2)), In("new.md") + "|" + In("renamed.md"));
 
             Keys(sidebar, "R");
             host.Accept!("a.md");
@@ -1576,6 +1583,7 @@ static class Program
             host.Accept!("copy.md");
             Check("yf copies", File.ReadAllText(In("copy.md")), "first");
             Check("yf keeps the original", File.Exists(In("a.md")));
+            Check("yf tells the host to sync", host.Changed.Last(), In("copy.md"));
             Keys(sidebar, "yf");
             host.Accept!("b.txt");
             Check("yf never overwrites", File.ReadAllText(In("b.txt")), "second");
@@ -1597,6 +1605,7 @@ static class Program
             Keys(sidebar, "dy");
             Check("y sends it to the trash", host.Trashed.Last(), In("copy.md"));
             Check("y tells the host", host.Deleted.Last(), In("copy.md"));
+            Check("y tells the host to sync", host.Changed.Last(), In("copy.md"));
             Check("the file is gone", !File.Exists(In("copy.md")));
 
             Select("b.txt");

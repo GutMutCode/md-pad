@@ -483,7 +483,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         document.BaseHash = RecoveryStore.Hash(text);
         document.Recovery.Clear();
         UpdateTitle();
-        AfterSaved(path);
+        PushLater(path);
         return true;
     }
 
@@ -1093,6 +1093,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         else File.Move(path, target);
         return true;
     }
+
+    void IFileSidebarHost.FilesChanged(string path) => PushLater(path);
 
     void IFileSidebarHost.CopyText(string text) => ((IVimHost)this).WriteClipboard(text);
 

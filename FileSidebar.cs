@@ -19,6 +19,9 @@ interface IFileSidebarHost
     void AfterDeleted(string path);
     void DocumentMoved(string from, string to);
     bool SendToTrash(string path);
+
+    // 사이드바가 path의 파일을 만들거나 옮기거나 지웠다. 저장처럼 Git 동기화가 올리게 한다.
+    void FilesChanged(string path);
     void CopyText(string text);
     void ShowKeys();
 }
@@ -274,7 +277,10 @@ sealed class FileSidebar(IFileSidebarHost host)
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    using var created = new FileStream(target, FileMode.CreateNew);
+                    using (new FileStream(target, FileMode.CreateNew)) { }
+
+                    // 빈 폴더는 Git이 담지 않으므로 파일만 알린다.
+                    _host.FilesChanged(target);
                 }
                 Tree.Reveal(target);
             });
@@ -362,6 +368,10 @@ sealed class FileSidebar(IFileSidebarHost host)
 
         Tree.Moved(item.FullPath, target);
         _host.DocumentMoved(item.FullPath, target);
+
+        // 글 폴더 밖으로 나가거나 안으로 들어올 수도 있으니 두 곳 다 알린다.
+        _host.FilesChanged(item.FullPath);
+        _host.FilesChanged(target);
         Tree.Reveal(target);
     }
 
@@ -370,6 +380,7 @@ sealed class FileSidebar(IFileSidebarHost host)
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (item.IsDirectory) CopyFolder(item.FullPath, target);
         else File.Copy(item.FullPath, target, overwrite: false);
+        _host.FilesChanged(target);
         Tree.Reveal(target);
     }
 
@@ -405,6 +416,7 @@ sealed class FileSidebar(IFileSidebarHost host)
             }
 
             _host.AfterDeleted(item.FullPath);
+            _host.FilesChanged(item.FullPath);
             Tree.Refresh();
             Message = "휴지통으로 보냈습니다.";
         });

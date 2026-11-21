@@ -76,8 +76,8 @@ public partial class MainWindow
         await PushNow(force: true);
     }
 
-    // 글 폴더 안의 파일을 저장했다. 저장이 PushDelay 동안 멈추면 올린다.
-    void AfterSaved(string path)
+    // 글 폴더 안의 파일을 저장하거나 만들거나 옮기거나 지웠다. 이런 일이 PushDelay 동안 멈추면 올린다.
+    void PushLater(string path)
     {
         if (!SyncActive || !_sync!.Contains(path)) return;
         _pushPending = true;
