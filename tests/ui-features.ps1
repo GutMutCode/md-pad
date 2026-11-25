@@ -1,11 +1,15 @@
 # MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, closing pairs and zt zz zb.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>]
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>] [-Only 3,9-11] [-Screen 2]
+#   -Only    runs just these sections. Sections that share a window run together, so 3 runs 2 to 5; the report ends with what ran.
+#   -Screen  is the monitor for the test windows: by default the one not in use, 1, 2, ... for a given one, 0 for where the app opens.
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
-param([string]$Exe = (Join-Path $PSScriptRoot '..\bin\Debug\net10.0-windows\MdPad.exe'))
+param([string]$Exe = (Join-Path $PSScriptRoot '..\bin\Debug\net10.0-windows\MdPad.exe'), [string]$Only = '', [int]$Screen = -1)
 $ErrorActionPreference = 'Stop'
 $script:started = @()
 . (Join-Path $PSScriptRoot 'ui-helpers.ps1')
+Select-Sections $Only
+Select-TestScreen $Screen
 
 if (-not (Test-Path $Exe)) { throw "MdPad.exe not found: $Exe (run dotnet build first)" }
 $Exe = (Resolve-Path $Exe).Path
@@ -87,9 +91,6 @@ function Close-Buttons($app) {
   $isClose = New-Object System.Windows.Automation.AndCondition((New-Cond $AE::NameProperty ([string][char]0xD7)), (New-Cond $AE::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)))
   (Find-ById $app.Win 'DocTabs').FindAll($TS::Descendants, $isClose)
 }
-function Set-Vim($a, [bool]$on) {
-  if ((Exists $a 'VimStatus') -ne $on) { Invoke-MenuItem $a 2 3 }
-}
 function Open-Vim($path) {
   $a = Start-App $Exe @("`"$path`"")
   [void](Wait-Until { Find-ById $a.Win 'EditorText' } 15)
@@ -146,8 +147,12 @@ $wordSection = -join [char[]](0xC139, 0xC158)
 $wordMove = -join [char[]](0xC774, 0xB3D9)
 $wordOpenFile = -join [char[]](0xD30C, 0xC77C, 0x20, 0xC5F4, 0xAE30)
 
+# Each "if (Test-Section ...)" holds the sections that share a window, so -Only can run them without the rest.
+# The sections inside keep the indent they had, so that a change to one still reads as a small change.
+$finished = $false
 try {
   # ---- 1. Find and replace without vim mode ----
+  if (Test-Section 1) {
   $app = Start-App $Exe @("`"$notes`"")
   [void](Wait-EditorText $app 'goother')
   Check 'the find bar starts closed' (-not (Exists $app 'FindInput')) ''
@@ -230,8 +235,10 @@ try {
   Key $app @(0x1B)
   Set-Text $app $notesText
   Close-Saying $app '7'
+  }
 
   # ---- 2. Search and replace with vim keys ----
+  if (Test-Section 2 5) {
   Reset-Files
   $app = Open-Vim $notes
   Type-Keys $app '/apple'
@@ -412,8 +419,10 @@ try {
   Key $app @(0x0D)
   Check 'Enter with no hit stays put' ((Get-Title $app) -ceq 'deep.md - MdPad') (Get-Title $app)
   Close-Saying $app '7'
+  }
 
   # ---- 6. Links ----
+  if (Test-Section 6) {
   Reset-Files
   $app = Open-Vim $notes
   function Go-ToText($needle) {
@@ -485,8 +494,10 @@ try {
   Type-Keys $app 'u'
   Check 'inserting a link is one undo' ((Get-NText $app) -ceq "plain word here`n") (Get-NText $app)
   Close-Saying $app '7'
+  }
 
   # ---- 7. Marks and jumps ----
+  if (Test-Section 7 8) {
   Reset-Files
   $app = Open-Vim $notes
   Type-Keys $app 'jma'
@@ -594,8 +605,10 @@ try {
   Check 'Esc restores the window' ($pattern.Current.WindowVisualState -eq 'Normal') "$($pattern.Current.WindowVisualState)"
   [void][Ui]::Close($app.Win)
   Check 'zen window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # ---- 9. Several documents ----
+  if (Test-Section 9) {
   Reset-Files
   $app = Open-Vim $notes
   Check 'one document shows no tabs' (-not (Exists $app 'DocTabs')) ''
@@ -873,8 +886,10 @@ try {
   }
   else { $results.Add('SKIP  composing across documents  no Korean IME in this session?') }
   Close-Saying $app '7'
+  }
 
   # ---- 10. Finding keys without vim mode ----
+  if (Test-Section 10) {
   Reset-Files
   $app = Start-App $Exe @("`"$notes`"")
   [void](Wait-EditorText $app 'goother')
@@ -998,8 +1013,10 @@ try {
   Key $app @(0x0D)
   Check 'the key search can turn vim mode on' ((Get-VimStatus $app) -ceq 'NORMAL') (Get-VimStatus $app)
   Close-Saying $app '7'
+  }
 
   # ---- 11. The next keys in vim mode ----
+  if (Test-Section 11) {
   Reset-Files
   $app = Open-Vim $notes
   Check 'the key hint starts hidden' (-not (Exists $app 'KeyHintTitle')) ''
@@ -1187,8 +1204,10 @@ try {
   Shot $app (Join-Path $shots '56-key-hint-top.png')
   Key $app @(0x1B)
   Close-Saying $app '7'
+  }
 
   # ---- 12. Pairs close as you type, as in Doom Emacs, also through the Korean input method and in vim insert mode. ----
+  if (Test-Section 12) {
   $paired = Join-Path $proj 'paired.md'
   [IO.File]::WriteAllText($paired, '')
   $app = Start-App $Exe @("`"$paired`"")
@@ -1236,8 +1255,10 @@ try {
   Type-Keys $app 'j.'
   Check 'vim . repeats the closing bracket too' ((Get-NText $app) -ceq "one (x)`ntwo (x)`n") (Get-NText $app)
   Close-Saying $app '7'
+  }
 
   # ---- 13. zt zz zb scroll the cursor line to the top, middle and bottom without moving the caret. ----
+  if (Test-Section 13) {
   $filler = ((1..40) | ForEach-Object { "paragraph $_" }) -join "`n`n"
   $story = Join-Path $proj 'story.md'
   [IO.File]::WriteAllText($story, "FIRSTMARK`n`n$filler`n`nMIDDLEMARK`n`n$filler`n`nLASTMARK`n")
@@ -1258,6 +1279,8 @@ try {
   Check 'zz takes the line to the middle' ($atMiddle -gt $atBottom -and $atMiddle -lt $atTop) "$atBottom < $atMiddle < $atTop"
   Check-Caret $app 'zt zb zz leave the caret on its line' 'MIDDLEMARK'
   Close-Saying $app '7'
+  }
+  $finished = $true
 }
 catch {
   $results.Add("ERROR  $($_.Exception.Message)  at line $($_.InvocationInfo.ScriptLineNumber)")
@@ -1273,6 +1296,7 @@ finally {
   foreach ($p in $script:started) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
 }
 
+$results.Add((Get-SectionReport $finished))
 $results
 "Tested: $Exe"
 "Screenshots: $shots"

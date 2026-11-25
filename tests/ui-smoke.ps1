@@ -1,12 +1,16 @@
 # MdPad UI smoke test: drives a real window through open, edit, save, save-as, prompts, text size, emphasis,
 # outline and vim keys, folding and narrowing, the file sidebar and automatic recovery.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
-# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-smoke.ps1 [-Exe <path to MdPad.exe>]
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-smoke.ps1 [-Exe <path to MdPad.exe>] [-Only 5,13-15] [-Screen 2]
+#   -Only    runs just these sections. Sections that share a window run together, so 5 runs 1 to 7; the report ends with what ran.
+#   -Screen  is the monitor for the test windows: by default the one not in use, 1, 2, ... for a given one, 0 for where the app opens.
 # Keep this file ASCII: Windows PowerShell reads BOM-less scripts in the system code page.
-param([string]$Exe = (Join-Path $PSScriptRoot '..\bin\Debug\net10.0-windows\MdPad.exe'))
+param([string]$Exe = (Join-Path $PSScriptRoot '..\bin\Debug\net10.0-windows\MdPad.exe'), [string]$Only = '', [int]$Screen = -1)
 $ErrorActionPreference = 'Stop'
 $script:started = @()
 . (Join-Path $PSScriptRoot 'ui-helpers.ps1')
+Select-Sections $Only
+Select-TestScreen $Screen
 
 if (-not (Test-Path $Exe)) { throw "MdPad.exe not found: $Exe (run dotnet build first)" }
 $Exe = (Resolve-Path $Exe).Path
@@ -41,8 +45,15 @@ function Check($name, [bool]$ok, $detail = '') {
   $results.Add(('{0}  {1}  {2}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, ("$detail" -replace "`r?`n", '\n')))
 }
 
+# The first Hangul consonant, which the r key types in Hangul input mode. Sections 13 and 17 look for it.
+$giyeok = [string][char]0x3131
+
+# Each "if (Test-Section ...)" holds the sections that share a window, so -Only can run them without the rest.
+# The sections inside keep the indent they had, so that a change to one still reads as a small change.
+$finished = $false
 try {
   # 1. Open a file given on the command line.
+  if (Test-Section 1 7) {
   $app = Start-App $Exe @("`"$sample`"")
   [void](Wait-EditorText $app '# MdPad')
   Shot $app (Join-Path $shots '01-open.png')
@@ -104,8 +115,10 @@ try {
   }
   Check 'exited after No' ($app.Proc.WaitForExit(5000)) ''
   Check 'copy.md untouched' ([IO.File]::ReadAllText($copy) -eq $saved) ''
+  }
 
   # 8. Start empty, open a file with Ctrl+O, close without a prompt.
+  if (Test-Section 8) {
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
   $title = Get-Title $app
@@ -121,8 +134,10 @@ try {
   Check 'title after Ctrl+O' ((Get-Title $app) -eq 'sample.md - MdPad') (Get-Title $app)
   [void][Ui]::Close($app.Win)
   Check 'clean close needs no prompt' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 9. Ctrl+plus, Ctrl+minus and Ctrl+0 change the text size in the editor without touching the document.
+  if (Test-Section 9 12) {
   $app = Start-App $Exe @("`"$sample`"")
   [void](Wait-EditorText $app '# MdPad')
   $base = Get-EditorFontSize $app
@@ -181,12 +196,13 @@ try {
   [void][Ui]::Close($app.Win)
   Check 'restart close' ($app.Proc.WaitForExit(5000)) ''
   Check 'user font size untouched' ((Get-UserFontSize) -eq $userFontSize) ''
+  }
 
   # 13. The shortcuts work in Hangul input mode, even in the middle of composing a syllable.
+  if (Test-Section 13) {
   # A composing letter is drawn in place and reaches the document only when it finishes.
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
-  $giyeok = [string][char]0x3131
   $toggled = Enter-Hangul $app
   if ($toggled -ne $null) {
     $h0 = Get-EditorFontSize $app
@@ -260,8 +276,10 @@ try {
   $dlg = Find-Dialog $app 5
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'Hangul test window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 14. Ctrl+B and Ctrl+I wrap a selection, stack and unwrap, and keep the selection on the words.
+  if (Test-Section 14) {
   $app = Start-App $Exe @("`"$sample`"")
   [void](Wait-EditorText $app '# MdPad')
   Set-Text $app 'one two three'
@@ -328,8 +346,10 @@ try {
   $dlg = Find-Dialog $app 5
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'emphasis test window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 15. Org-mode keys add headings and list items and change their level, with real key presses.
+  if (Test-Section 15) {
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
   Set-Text $app "# Title`nbody"
@@ -401,8 +421,10 @@ try {
   $dlg = Find-Dialog $app 5
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'outline test window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 16. Vim mode stays off until the View menu turns it on; then letters are commands.
+  if (Test-Section 16 17) {
   $vimDoc = Join-Path $docs 'vim.md'
   [IO.File]::WriteAllText($vimDoc, "one two three`nsecond line`nthird`n")
   $app = Start-App $Exe @("`"$vimDoc`"")
@@ -590,8 +612,10 @@ try {
   $dlg = Find-Dialog $app 5
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'vim test window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 18. Doom Emacs keys, with real key presses: moving sections, adding above and below, checkboxes.
+  if (Test-Section 18) {
   $app = Start-App $Exe @()
   Start-Sleep -Seconds 2
   Set-Text $app "# A`na`n`n# B`nb"
@@ -676,13 +700,17 @@ try {
   $dlg = Find-Dialog $app 5
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'doom keys test window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 19. Surround, folding and narrowing in vim mode, with real key presses. The saved file always holds the whole document.
+  if (Test-Section 19 20) {
   $foldDoc = Join-Path $docs 'fold.md'
   $whole = "# A`nalpha`n`n## B`nbeta`n`n# C`ngamma`n"
   [IO.File]::WriteAllText($foldDoc, $whole)
   $app = Start-App $Exe @("`"$foldDoc`"")
   [void](Wait-EditorText $app 'gamma')
+  # After section 18 vim mode is already on; run on its own, this section turns it on.
+  Set-Vim $app $true
   Check 'vim mode is on for the fold tests' ((Get-VimStatus $app) -ceq 'NORMAL') (Get-VimStatus $app)
 
   Set-Text $app 'a word b'
@@ -896,8 +924,10 @@ try {
   $dlg = Find-Dialog $app 5
   if ($dlg) { Click-DialogButton $dlg '7' }
   Check 'non-vim fold test window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 21. The file sidebar: moving around, opening, and managing files with real key presses.
+  if (Test-Section 21) {
   $treeDir = Join-Path $docs 'tree'
   New-Item -ItemType Directory -Force (Join-Path $treeDir 'sub'), (Join-Path $treeDir '.git') | Out-Null
   $docA = Join-Path $treeDir 'a.md'
@@ -1137,8 +1167,10 @@ try {
   Check 'the refused file is not the document' (-not (Get-Title $app).Contains('legacy')) (Get-Title $app)
   [void][Ui]::Close($app.Win)
   Check 'refused file window closed' ($app.Proc.WaitForExit(5000)) ''
+  }
 
   # 22. Automatic recovery: unsaved text survives the window being killed, and the original file stays untouched until saving.
+  if (Test-Section 22) {
   $recoveryDir = Join-Path $env:MDPAD_DATA_DIR 'recovery'
   function Count-RecoveryFiles($filter) { if (Test-Path $recoveryDir) { @(Get-ChildItem $recoveryDir -Filter $filter).Count } else { 0 } }
   function Get-RecoveryCount { Count-RecoveryFiles '*.md' }
@@ -1308,6 +1340,8 @@ try {
   }
   [void]$app.Proc.WaitForExit(5000)
   Check 'closing leaves no copies' ((Wait-RecoveryCount 0) -eq 0) "$(Get-RecoveryCount)"
+  }
+  $finished = $true
 }
 catch {
   $results.Add("ERROR  $($_.Exception.Message)  at line $($_.InvocationInfo.ScriptLineNumber)")
@@ -1316,6 +1350,7 @@ finally {
   foreach ($p in $script:started) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
 }
 
+$results.Add((Get-SectionReport $finished))
 $results
 "Tested: $Exe"
 "Screenshots: $shots"

@@ -62,6 +62,19 @@ public static class Ui
         SendMessagePtr(h, 0x00B1, IntPtr.Zero, new IntPtr(-1));
         SendMessage(h, 0x00C2, new IntPtr(1), text);
     }
+
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
+
+    // Where the window is on the screen: left, top, right, bottom.
+    public static int[] Bounds(IntPtr h)
+    {
+        RECT r;
+        GetWindowRect(h, out r);
+        return new[] { r.L, r.T, r.R, r.B };
+    }
+
+    // Moves the window without resizing it, raising it or giving it the focus.
+    public static void MoveTo(IntPtr h, int x, int y) { SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010); }
     public static void Click(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
 
     public static void Shot(IntPtr h, string path)
@@ -128,14 +141,106 @@ function Wait-Until([scriptblock]$probe, $timeoutSec = 10) {
   return $null
 }
 
+# ---- Which sections run ----
+# A test script wraps each group of sections in "if (Test-Section 1 7) { ... }". Sections in a group share a window or files,
+# so they only run together. -Only "3,9-11" picks sections by number, and asking for one section runs its whole group.
+$script:onlySections = @()
+$script:sectionGroups = New-Object System.Collections.Generic.List[string]
+$script:sectionsRun = New-Object System.Collections.Generic.List[string]
+
+function Select-Sections([string]$only) {
+  $script:onlySections = @()
+  foreach ($part in ($only -split '[,\s]+' | Where-Object { $_ })) {
+    if ($part -match '^(\d+)-(\d+)$') { $script:onlySections += [int]$Matches[1]..[int]$Matches[2] }
+    elseif ($part -match '^\d+$') { $script:onlySections += [int]$part }
+    else { throw "-Only takes section numbers such as 3,9-11; '$part' is not one" }
+  }
+}
+
+function Test-Section([int]$first, [int]$last = $first) {
+  $name = if ($first -eq $last) { "$first" } else { "$first-$last" }
+  $script:sectionGroups.Add($name)
+  $wanted = $script:onlySections.Count -eq 0 -or @($script:onlySections | Where-Object { $_ -ge $first -and $_ -le $last }).Count -gt 0
+  if ($wanted) { $script:sectionsRun.Add($name) }
+  $wanted
+}
+
+# What ran, for the end of the report. A number that no group holds is an error, so a typo is not taken for a pass.
+# $finished is false when the script stopped early: the groups after that point were never seen, so nothing is said about them.
+function Get-SectionReport([bool]$finished) {
+  if ($script:onlySections.Count -eq 0) { return 'Sections: all' }
+  $known = @(foreach ($group in $script:sectionGroups) { $ends = $group -split '-'; [int]$ends[0]..[int]$ends[-1] })
+  $unknown = @($script:onlySections | Where-Object { $known -notcontains $_ } | Sort-Object -Unique)
+  if ($finished -and $unknown.Count -gt 0) { return "ERROR  no such section: $($unknown -join ', ') (sections: $($script:sectionGroups -join ', '))" }
+  "Sections: $($script:sectionsRun -join ', ') (of $($script:sectionGroups -join ', '))"
+}
+
+# ---- Where the test windows open ----
+# The windows must be in front to take keys, but they need not cover what is being read. With two monitors they open on the one
+# that is not in use (the one without the foreground window when the test starts). -Screen 1, 2, ... names a monitor, and 0 leaves
+# the windows where the app puts them, as it does with a single monitor.
+$script:testArea = $null
+
+function Select-TestScreen([int]$number = -1) {
+  $script:testArea = $null
+  if ($number -eq 0) { return }
+  Add-Type -AssemblyName System.Windows.Forms
+  $screens = [System.Windows.Forms.Screen]::AllScreens
+  if ($number -gt 0) {
+    if ($number -gt $screens.Count) { throw "there is no screen ${number}: this computer has $($screens.Count)" }
+    $script:testArea = $screens[$number - 1].WorkingArea
+    return
+  }
+  if ($screens.Count -lt 2) { return }
+  $inUse = [System.Windows.Forms.Screen]::FromHandle([Ui]::GetForegroundWindow()).DeviceName
+  $script:testArea = ($screens | Where-Object { $_.DeviceName -ne $inUse } | Select-Object -First 1).WorkingArea
+}
+
+# The app opens where its session file says, so the window never flashes on the monitor in use.
+# The app counts in 96ths of an inch and this script in screen points, so the numbers are scaled.
+function Write-TestWindowPlace {
+  if (-not $script:testArea -or -not $env:MDPAD_DATA_DIR) { return }
+  $graphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+  $scale = 96 / $graphics.DpiX
+  $graphics.Dispose()
+  $area = $script:testArea
+  $width = 1100
+  $height = 720
+  $left = [Math]::Round($area.Left * $scale + [Math]::Max(0, ($area.Width * $scale - $width) / 2))
+  $top = [Math]::Round($area.Top * $scale + [Math]::Max(0, ($area.Height * $scale - $height) / 2))
+  New-Item -ItemType Directory -Force $env:MDPAD_DATA_DIR | Out-Null
+  $json = '{"documents":[],"window":{"left":' + $left + ',"top":' + $top + ',"width":' + $width + ',"height":' + $height + ',"maximized":false}}'
+  [IO.File]::WriteAllText((Join-Path $env:MDPAD_DATA_DIR 'session.json'), $json)
+}
+
+# If the window still came up elsewhere (the session file was not read, or the scale differs between monitors), move it.
+function Move-ToTestScreen($hwnd) {
+  if (-not $script:testArea) { return }
+  $area = $script:testArea
+  $at = [Ui]::Bounds($hwnd)
+  $middleX = ($at[0] + $at[2]) / 2
+  $middleY = ($at[1] + $at[3]) / 2
+  if ($middleX -ge $area.Left -and $middleX -lt $area.Right -and $middleY -ge $area.Top -and $middleY -lt $area.Bottom) { return }
+  $x = $area.Left + [Math]::Max(0, ($area.Width - ($at[2] - $at[0])) / 2)
+  $y = $area.Top + [Math]::Max(0, ($area.Height - ($at[3] - $at[1])) / 2)
+  [Ui]::MoveTo($hwnd, [int]$x, [int]$y)
+}
+
 function Start-App($exe, [string[]]$appArgs) {
   # Each launch starts clean. Otherwise the app reopens the files and layout the previous launch left in session.json.
   if ($env:MDPAD_DATA_DIR) { Remove-Item (Join-Path $env:MDPAD_DATA_DIR 'session.json') -ErrorAction SilentlyContinue }
+  Write-TestWindowPlace
   if ($appArgs) { $p = Start-Process $exe -ArgumentList $appArgs -PassThru } else { $p = Start-Process $exe -PassThru }
   $script:started += @($p)
   $hwnd = Wait-Until { $p.Refresh(); if ($p.MainWindowHandle.ToInt64() -ne 0) { $p.MainWindowHandle } } 20
   if (-not $hwnd) { throw 'MdPad window did not appear' }
+  Move-ToTestScreen $hwnd
   [pscustomobject]@{ Proc = $p; Hwnd = $hwnd; Win = $AE::FromHandle($hwnd) }
+}
+
+# Turns vim mode on or off from the View menu, whatever the window before left it as.
+function Set-Vim($app, [bool]$on) {
+  if (((Find-ById $app.Win 'VimStatus') -ne $null) -ne $on) { Invoke-MenuItem $app 2 3 }
 }
 
 # A warning shown while the window is starting is the process's main window at first, so look again after closing it.
