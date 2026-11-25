@@ -569,6 +569,18 @@ final class EditorView: NSTextView {
         didSet { (superview as? EditorDocumentView)?.fit() }
     }
 
+    // 꾸밈 기호가 나타나거나 숨어 줄의 글이 밀렸다. NSTextView는 커서 자리를 재어 기억해 두고, 글이 고쳐지거나 선택이 바뀔 때만 다시 잰다.
+    // 선택을 바꾸는 도중(손쉬운 사용으로 옮기거나 마우스로 누를 때)에 먼저 잰 자리가 남으면, 커서가 #이 숨은 때의 자리에 그려진다.
+    // 그 줄의 글자 모양이 바뀐 것으로 알려 다시 재게 한다. 글자는 그대로라 실행 취소와 저장에는 들어가지 않는다.
+    func remeasureCaret(_ line: NSRange) {
+        guard let storage = textStorage, storage.editedMask.isEmpty, line.location != NSNotFound else { return }
+        let clipped = NSIntersectionRange(line, NSRange(location: 0, length: storage.length))
+        guard clipped.length > 0 else { return }
+        storage.beginEditing()
+        storage.edited(.editedAttributes, range: clipped, changeInLength: 0)
+        storage.endEditing()
+    }
+
     // Normal 모드에서는 글자를 덮는 커서로 그린다.
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
         guard vim?.state == .normal else {

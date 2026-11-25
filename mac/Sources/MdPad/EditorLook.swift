@@ -181,7 +181,11 @@ extension AppDelegate {
         if NSEvent.pressedMouseButtons & 1 != 0 { return }
         let caret = min(pane.view.selectedRange().location, storage.length)
         let line = (storage.string as NSString).lineRange(for: NSRange(location: caret, length: 0))
-        pane.layout.showLine(line)
+        if line != pane.layout.shownLine {
+            pane.layout.showLine(line)
+            // 기호가 나타나 글이 밀렸다. 커서를 밀린 글자 위에 다시 그린다.
+            if !pane.layout.marks.isEmpty { pane.view.remeasureCaret(line) }
+        }
 
         // 입력 모드는 지금 칸에만 있다.
         let raw = pane === focused && pane.view.vim?.state == .insert ? line : nil
