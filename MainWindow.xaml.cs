@@ -51,6 +51,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     static readonly string HideMarkupFile = Path.Combine(DataFolder, "editor-hide-markup.txt");
 
+    static readonly string ImagesFile = Path.Combine(DataFolder, "editor-images.txt");
+
     // 테스트가 사용자의 휴지통을 건드리지 않도록 MDPAD_TRASH_DIR로 지운 파일을 보낼 폴더를 바꿀 수 있다.
     static readonly string? TestTrashFolder = Environment.GetEnvironmentVariable("MDPAD_TRASH_DIR");
 
@@ -111,7 +113,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SidebarList.ItemsSource = _sidebarItems;
         Activated += (_, _) =>
         {
-            // 다른 프로그램에서 파일을 바꿨을 수 있다.
+            // 다른 프로그램에서 파일을 바꿨을 수 있다. 그림도 바뀌었으면 다시 읽는다.
+            foreach (var pane in _editorPanes) pane.RefreshImages();
             if (!IsSidebarOpen) return;
 
             _sidebar.Tree.Refresh();
@@ -128,6 +131,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
         // Doom처럼 편집기에서도 글 모양을 본다: 제목은 크게, 커서가 없는 줄의 꾸밈 기호는 숨긴다. 처음에는 둘 다 켜져 있다.
         ShowEditorLook(LoadOnOff(HeadingSizeFile), LoadOnOff(HideMarkupFile));
+
+        // 글 속의 이미지도 그 자리에 그린다. 처음에는 켜져 있다.
+        ShowImages(LoadOnOff(ImagesFile));
         _sessionTimer.Tick += (_, _) => SaveSession();
         LocationChanged += (_, _) => ScheduleSessionSave();
         SizeChanged += (_, _) => ScheduleSessionSave();
@@ -328,6 +334,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void AfterDocumentShown()
     {
+        // 문서가 이미지 파일이면 그 문서를 띄운 칸마다 그림을 덮는다.
+        foreach (var pane in _editorPanes) pane.ShowImage();
         ScheduleSessionSave();
         UpdateTitle();
         RefreshSidebarDocument();
@@ -376,6 +384,13 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
                 ShowDocument(open);
                 return null;
             }
+            if (MarkdownImages.IsImageFile(path))
+            {
+                if (!File.Exists(path)) return "파일을 열 수 없습니다. 그런 파일이 없습니다.";
+
+                OpenImage(path);
+                return null;
+            }
             text = TextFile.Read(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -391,6 +406,16 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         Buffer.Folds.Restore(FoldMemory.Locate(Editor.Text, _foldMemory.For(path)));
         _recentFiles.Add(path);
         return null;
+    }
+
+    // 이미지 파일을 문서로 연다. 칸에는 그림을 보여 주고(EditorPane.ShowImage), 글은 비어 있으며 저장하지 않는다.
+    void OpenImage(string path)
+    {
+        var document = BlankOrNewDocument();
+        ShowDocument(document);
+        document.IsImage = true;
+        SetDocument(path, "");
+        _recentFiles.Add(path);
     }
 
     // 파일마다 닫을 때의 접힘. 다시 열면 되살린다.
@@ -426,12 +451,25 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     bool Save() => Save(CurrentDocument);
 
-    bool Save(OpenDocument document) => document.Path is null ? SaveAs(document) : WriteFile(document, document.Path);
+    bool Save(OpenDocument document) =>
+        RefuseToSaveImage(document) || (document.Path is null ? SaveAs(document) : WriteFile(document, document.Path));
+
+    // 이미지 파일을 연 문서는 저장할 글이 없다. 저장하면 그림 파일이 빈 글로 덮어써진다.
+    bool RefuseToSaveImage(OpenDocument document)
+    {
+        if (!document.IsImage) return false;
+
+        // Vim은 저장 명령 뒤에 "저장했습니다."를 적으므로, 그 뒤에 알려야 이 말이 남는다.
+        Dispatcher.BeginInvoke(() => ShowNotice("이미지는 저장하지 않습니다."));
+        return true;
+    }
 
     bool SaveAs() => SaveAs(CurrentDocument);
 
     bool SaveAs(OpenDocument document)
     {
+        if (RefuseToSaveImage(document)) return true;
+
         // 어느 글을 저장하는지 보이도록 그 문서를 올린다.
         ShowDocument(document);
         var dialog = new SaveFileDialog
@@ -456,6 +494,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     bool WriteFile(OpenDocument document, string path)
     {
+        // 어느 길로 왔든 그림 파일에는 글을 쓰지 않는다.
+        if (document.IsImage) return true;
+
         var text = document.State.Document.Text;
         var content = document.FileContent(text);
 
@@ -683,6 +724,24 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         ShowEditorLook(_scaleHeadings, on);
         SaveSetting(HideMarkupFile, on ? "on" : "off");
         _vim?.ShowMessage(on ? "커서가 없는 줄의 꾸밈 기호를 숨깁니다." : "꾸밈 기호를 모두 보여 줍니다.");
+    }
+
+    void ToggleImages_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleImages();
+
+    void ToggleImages()
+    {
+        var on = !_showImages;
+        ShowImages(on);
+        SaveSetting(ImagesFile, on ? "on" : "off");
+        _vim?.ShowMessage(on ? "글 속의 이미지를 그 자리에 보여 줍니다." : "이미지를 글 그대로 보여 줍니다.");
+    }
+
+    // 글 속의 이미지 그리기. 화면에만 그리므로 파일은 그대로다.
+    void ShowImages(bool on)
+    {
+        _showImages = on;
+        foreach (var pane in _editorPanes) pane.Images.Enabled = on;
+        ImagesMenuItem.IsChecked = on;
     }
 
     // 제목 크기와 꾸밈 기호 숨기기. 화면에만 그리므로 파일은 그대로다.
@@ -1080,6 +1139,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             SaveRecoveryCopy(document);
         }
         _sidebar.Tree.Current = CurrentDocument.Path;
+        foreach (var pane in _editorPanes) pane.RefreshImages();
         UpdateTitle();
     }
 
@@ -1163,6 +1223,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.ToggleRelativeLineNumbers: SetLineNumbers(_showLineNumbers, !_showRelativeLineNumbers); break;
             case HostCommand.ToggleHeadingSize: ToggleHeadingSize(); break;
             case HostCommand.ToggleHideMarkup: ToggleHideMarkup(); break;
+            case HostCommand.ToggleImages: ToggleImages(); break;
             case HostCommand.PickTheme: PickTheme(); break;
             case HostCommand.Quit: Close(); break;
         }

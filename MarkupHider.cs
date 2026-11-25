@@ -157,6 +157,9 @@ sealed class MarkupHider : VisualLineElementGenerator
 
     bool OnCaretLine(int offset) => _area.Document.GetLineByOffset(offset).LineNumber == _shownLine;
 
+    // 이 줄의 꾸밈 기호를 숨기고 있는가. 글 속 이미지(InlineImages)가 같은 줄에서 글을 숨길지 정할 때 쓴다.
+    public bool Hides(int lineNumber) => _enabled && lineNumber != _shownLine;
+
     // End가 offset보다 큰 첫 기호. 기호는 차례대로 겹치지 않게 들어 있다.
     int FirstEndingAfter(int offset)
     {

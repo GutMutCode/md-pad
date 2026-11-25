@@ -297,6 +297,7 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" Executed="ToggleRelativeLineNumbers_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleHeadingSize}" Executed="ToggleHeadingSize_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleHideMarkup}" Executed="ToggleHideMarkup_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.ToggleImages}" Executed="ToggleImages_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PickTheme}" Executed="PickTheme_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Documents}" Executed="Documents_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.NextDocument}" Executed="NextDocument_Executed" />
@@ -426,6 +427,7 @@
                 <MenuItem x:Name="RelativeLineNumbersMenuItem" Header="상대 줄 번호(_J)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" />
                 <MenuItem x:Name="HeadingSizeMenuItem" Header="제목 크게(_H)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleHeadingSize}" />
                 <MenuItem x:Name="HideMarkupMenuItem" Header="꾸밈 기호 숨기기(_B)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleHideMarkup}" />
+                <MenuItem x:Name="ImagesMenuItem" Header="글 속 이미지 보기(_G)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleImages}" />
                 <Separator />
                 <MenuItem Header="이 구역 접기·펴기(_F)" Command="{x:Static local:OutlineCommands.ToggleFold}" InputGestureText="Tab" />
                 <MenuItem Header="문서 전체 접기·펴기(_A)" Command="{x:Static local:OutlineCommands.CycleFolds}" InputGestureText="Shift+Tab" />

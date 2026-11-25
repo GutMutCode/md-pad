@@ -156,7 +156,11 @@ sealed class OpenDocument(DocumentState state, RecoveryStore recovery)
 
     public string Name => Path is null ? "제목 없음" : System.IO.Path.GetFileName(Path);
 
-    public bool IsDirty => State.Document.Text != SavedText;
+    // 글이 아니라 그림 파일을 연 문서. 칸에는 그림을 보여 주고, 글은 비어 있으며 고치거나 저장하지 않는다.
+    public bool IsImage { get; set; }
+
+    // 그림은 저장할 글이 없다. 그림 파일을 빈 글로 덮어쓰는 일이 없도록 고친 것으로 치지 않는다.
+    public bool IsDirty => !IsImage && State.Document.Text != SavedText;
 
     // 파일에 쓸 글. 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.
     public string FileContent(string text)

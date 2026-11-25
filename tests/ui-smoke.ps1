@@ -847,15 +847,15 @@ try {
   Type-Keys $app 'W'
   Check 'Shift+Tab leaves the top headings' ((Get-NText $app) -ceq "# A`nalpha`n`n## B`nbeta`n`nW# C`ngamma`n") (Get-NText $app)
   Send-KeysToFocus $app @(0x11, 0x5A)
-  Invoke-MenuItem $app 2 9
-  Invoke-MenuItem $app 2 9
+  Invoke-MenuItem $app 2 10
+  Invoke-MenuItem $app 2 10
   Send-Keys $app @(0x11, 0x24)
   Send-KeysToFocus $app @(0x28)
   Send-KeysToFocus $app @(0x24)
   Type-Keys $app 'V'
   Check 'the View menu cycles back to all open' ((Get-NText $app) -ceq "# A`nValpha`n`n## B`nbeta`n`n# C`ngamma`n") (Get-NText $app)
   Send-KeysToFocus $app @(0x11, 0x5A)
-  Invoke-MenuItem $app 2 8
+  Invoke-MenuItem $app 2 9
   Send-Keys $app @(0x28)
   Send-KeysToFocus $app @(0x24)
   Type-Keys $app 'U'
@@ -871,7 +871,7 @@ try {
   Type-Keys $app 'T'
   Check 'Ctrl+End stays in the section' ((Get-NText $app) -ceq "# A`nalpha`n`n## B`nbetaT`n`n# C`ngamma`n") (Get-NText $app)
   Send-KeysToFocus $app @(0x11, 0x5A)
-  Invoke-MenuItem $app 2 10
+  Invoke-MenuItem $app 2 11
   Check 'the View menu widens' ((Get-Title $app) -notlike '*`[*') (Get-Title $app)
   Check 'nothing is left over after folding and narrowing' ((Get-NText $app) -ceq $whole) (Get-NText $app)
 
@@ -1131,7 +1131,7 @@ try {
   # Without vim mode the sidebar opens from the menu and the shortcut, and the arrows work.
   Send-KeysToFocus $app @(0x1B)
   Invoke-MenuItem $app 2 3
-  Invoke-MenuItem $app 2 11
+  Invoke-MenuItem $app 2 12
   Check 'the View menu closes the sidebar' ((Find-ById $app.Win 'SidebarList') -eq $null) ''
   Send-Keys $app @(0x11, 0x10, 0x45)
   Check 'Ctrl+Shift+E opens the sidebar' ((Find-ById $app.Win 'SidebarList') -ne $null) ''

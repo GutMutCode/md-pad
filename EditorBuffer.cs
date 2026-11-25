@@ -177,16 +177,24 @@ sealed class EditorBuffer
         get => _editor.SelectedText;
         set
         {
+            if (ReadOnly) return;
+
             var start = _editor.SelectionStart;
             _document.Replace(start, _editor.SelectionLength, value);
             _editor.Select(start, value.Length);
         }
     }
 
+    // 그림을 띄운 칸에서는 명령이 글을 고치지 않는다. 키로 치는 글은 편집기의 IsReadOnly가 막는다.
+    public bool ReadOnly { get; set; }
+
     public void Select(int start, int length) => _editor.Select(start + Base, length);
 
     // 글자 그대로 바꾼다. 선택과 커서는 건드리지 않는다.
-    public void Replace(int start, int length, string value) => _document.Replace(start + Base, length, value);
+    public void Replace(int start, int length, string value)
+    {
+        if (!ReadOnly) _document.Replace(start + Base, length, value);
+    }
 
     // 짝 글자(AutoPairs)로 친 글을 고친다. 글을 넣었으면 true다.
     bool TypePair(string typed)
@@ -345,6 +353,9 @@ sealed class EditorBuffer
         }
     }
 
+    // 본문 줄 높이의 이 배수를 넘으면 그림이 든 줄로 본다. 가장 큰 제목(1.4배)은 넘지 않는다.
+    const double TallLine = 2.5;
+
     // 글자 하나가 편집기 안에서 차지하는 자리.
     public Rect CharacterRect(int index)
     {
@@ -352,6 +363,13 @@ sealed class EditorBuffer
         var position = new TextViewPosition(_document.GetLocation(index + Base));
         var top = view.GetVisualPosition(position, VisualYPosition.LineTop) - view.ScrollOffset;
         var bottom = view.GetVisualPosition(position, VisualYPosition.LineBottom) - view.ScrollOffset;
+
+        // 그림(InlineImages)과 한 줄에 놓인 글자는 줄이 그림만큼 높다. 그때는 글자 높이만 돌려주어 커서가 그림만큼 커지지 않게 한다.
+        if (bottom.Y - top.Y > view.DefaultLineHeight * TallLine)
+        {
+            top = view.GetVisualPosition(position, VisualYPosition.TextTop) - view.ScrollOffset;
+            bottom = view.GetVisualPosition(position, VisualYPosition.TextBottom) - view.ScrollOffset;
+        }
         var origin = view.TranslatePoint(top, _editor);
         return new Rect(origin.X, origin.Y, 0, bottom.Y - top.Y);
     }

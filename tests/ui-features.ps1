@@ -1,4 +1,4 @@
-# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, closing pairs and zt zz zb.
+# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, closing pairs, zt zz zb and pictures.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>] [-Only 3,9-11] [-Screen 2]
 #   -Only    runs just these sections. Sections that share a window run together, so 3 runs 2 to 5; the report ends with what ran.
@@ -593,7 +593,7 @@ try {
   [void](Wait-EditorText $app 'goother')
   $pattern = $app.Win.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
   Set-Vim $app $false
-  Invoke-MenuItem $app 2 14
+  Invoke-MenuItem $app 2 15
   Start-Sleep -Milliseconds 600
   Check 'the View menu turns zen on' (-not (Exists $app 'MainMenu')) ''
   Send-Keys $app @(0x11, 0x46)
@@ -1279,6 +1279,66 @@ try {
   Check 'zz takes the line to the middle' ($atMiddle -gt $atBottom -and $atMiddle -lt $atTop) "$atBottom < $atMiddle < $atTop"
   Check-Caret $app 'zt zb zz leave the caret on its line' 'MIDDLEMARK'
   Close-Saying $app '7'
+  }
+
+  # ---- 14. Pictures: a note shows its images in place, and an image file opens as a picture that is never written. ----
+  if (Test-Section 14) {
+  function New-Picture($path, $width, $height) {
+    $bitmap = New-Object System.Drawing.Bitmap($width, $height)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.Clear([System.Drawing.Color]::SteelBlue)
+    $graphics.Dispose()
+    $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $bitmap.Dispose()
+  }
+  function View-Size($a) { (Get-Editor $a).GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).Current.VerticalViewSize }
+
+  # Two tall pictures do not fit the window, so the editor can scroll only while they are drawn.
+  New-Picture (Join-Path $proj 'tall.png') 300 1200
+  $gallery = Join-Path $proj 'gallery.md'
+  $galleryText = "first`n`n![a](tall.png)`n`n![b](tall.png)`n`nlast`n"
+  [IO.File]::WriteAllText($gallery, $galleryText)
+  $app = Open-Vim $gallery
+  $drawn = Wait-Until { $v = View-Size $app; if ($v -lt 100) { $v } } 10
+  Check 'images in a note take room in the editor' ([bool]$drawn) "$(View-Size $app)"
+  Shot $app (Join-Path $shots '60-images-in-note.png')
+  Type-Keys $app ' ti'
+  Start-Sleep -Milliseconds 600
+  Check 'Space t i shows the note as plain text' ((View-Size $app) -eq 100) "$(View-Size $app)"
+  Type-Keys $app ' ti'
+  $drawn = Wait-Until { $v = View-Size $app; if ($v -lt 100) { $v } } 5
+  Check 'Space t i draws the images again' ([bool]$drawn) "$(View-Size $app)"
+  Check 'drawing images leaves the text as it was' ((Get-NText $app) -ceq $galleryText) (Get-NText $app)
+  Check 'and the note is not marked as changed' ((Get-Title $app) -clike 'gallery.md - *') (Get-Title $app)
+  Close-Saying $app '7'
+
+  $picture = Join-Path $proj 'pic.png'
+  New-Picture $picture 300 200
+  $pictureBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($picture))
+  $app = Open-Vim $picture
+  $size = Wait-Until { $n = Name-Of $app 'ImageNote'; if ($n -like '300*200') { $n } } 10
+  Check 'an image file opens as a picture' ((Exists $app 'ImageView') -and [bool]$size) "$size"
+  Check 'the title names the image' ((Get-Title $app) -clike 'pic.png - *') (Get-Title $app)
+  Type-Keys $app 'ihello'
+  Key $app @(0x1B)
+  Check 'typing does not change an image' ((Get-NText $app) -ceq '' -and (Get-Title $app) -clike 'pic.png - *') "$(Get-NText $app) / $(Get-Title $app)"
+  Type-Keys $app ':w'
+  Key $app @(0x0D)
+  Start-Sleep -Milliseconds 500
+  Check ':w leaves the image file as it was' ([Convert]::ToBase64String([IO.File]::ReadAllBytes($picture)) -ceq $pictureBytes) ''
+  Shot $app (Join-Path $shots '61-image-file.png')
+
+  # Another file opens in its own tab, and there the text can be edited as usual.
+  Type-Keys $app (':e ' + $gallery)
+  Key $app @(0x0D)
+  [void](Wait-EditorText $app 'first')
+  Check 'a note opened after an image hides the picture' (-not (Exists $app 'ImageView')) ''
+  Type-Keys $app 'ix'
+  Key $app @(0x1B)
+  Check 'and the note can be edited' ((Get-NText $app) -ceq ('x' + $galleryText)) (Get-NText $app)
+  Type-Keys $app 'u'
+  Close-Saying $app '7'
+  Check 'closing leaves the image file as it was' ([Convert]::ToBase64String([IO.File]::ReadAllBytes($picture)) -ceq $pictureBytes) ''
   }
   $finished = $true
 }

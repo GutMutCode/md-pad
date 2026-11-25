@@ -32,6 +32,7 @@
     <Compile Include="..\..\Session.cs" Link="Session.cs" />
     <Compile Include="..\..\Theme.cs" Link="Theme.cs" />
     <Compile Include="..\..\MarkdownHighlight.cs" Link="MarkdownHighlight.cs" />
+    <Compile Include="..\..\MarkdownImages.cs" Link="MarkdownImages.cs" />
     <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
     <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />
   </ItemGroup>

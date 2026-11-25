@@ -14,6 +14,10 @@ sealed class EditorPane
 {
     readonly TextBlock _label;
     readonly Border _labelBar;
+    readonly DockPanel _imageView;
+    readonly Image _image;
+    readonly TextBlock _imageNote;
+    OpenDocument _document = null!;
 
     // caret은 줄 번호가 기준으로 삼는 커서의 위치다(문서 전체 기준). 지금 칸이면 Vim의 커서를 쓴다.
     public EditorPane(Func<EditorPane, int> caret)
@@ -52,6 +56,7 @@ sealed class EditorPane
 
         // Doom처럼 편집기에서도 글 모양을 본다: 제목은 크게, 커서가 없는 줄의 꾸밈 기호는 숨긴다.
         MarkupHider = new MarkupHider(area);
+        Images = new InlineImages(area, MarkupHider);
         area.TextView.LineTransformers.Add(Colorizer);
         Editor.DocumentChanged += (_, _) => Recolor();
         Editor.TextChanged += (_, _) => Recolor();
@@ -71,9 +76,29 @@ sealed class EditorPane
         _labelBar.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
         _labelBar.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
 
+        // 이미지 파일을 연 문서는 편집기 위에 그림을 덮어 보여 준다. 그림은 칸에 맞춰 줄이고, 원래 크기보다 키우지는 않는다.
+        _image = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(16) };
+        RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.HighQuality);
+        AutomationProperties.SetAutomationId(_image, "ImageView");
+        _imageNote = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(12, 0, 12, 10), FontFamily = new FontFamily("Segoe UI, Malgun Gothic"), FontSize = 12 };
+        AutomationProperties.SetAutomationId(_imageNote, "ImageNote");
+        _imageView = new DockPanel { Visibility = Visibility.Collapsed };
+        DockPanel.SetDock(_imageNote, Dock.Bottom);
+        _imageView.Children.Add(_imageNote);
+        _imageView.Children.Add(_image);
+
+        // 그림을 눌러도 이 칸이 지금 칸이 된다. 키는 그 아래의 편집기가 받는다.
+        _imageView.MouseDown += (_, e) =>
+        {
+            Editor.Focus();
+            e.Handled = true;
+        };
+        ImageCache.Changed += ShowImageWhenRead;
+
         var body = new Grid();
         body.Children.Add(Editor);
         body.Children.Add(VimCursor);
+        body.Children.Add(_imageView);
         var view = new DockPanel();
         DockPanel.SetDock(_labelBar, Dock.Bottom);
         view.Children.Add(_labelBar);
@@ -91,6 +116,9 @@ sealed class EditorPane
 
     public MarkupHider MarkupHider { get; }
 
+    // 글 속의 이미지를 그린다.
+    public InlineImages Images { get; }
+
     public ImeComposition Composition { get; }
 
     // Vim의 Normal·Visual에서 글자를 덮는 네모 커서. 편집기와 같은 자리에 겹쳐 그린다.
@@ -100,13 +128,55 @@ sealed class EditorPane
     public FrameworkElement View { get; }
 
     // 이 칸에 띄운 문서.
-    public OpenDocument Document { get; set; } = null!;
+    public OpenDocument Document
+    {
+        get => _document;
+        set
+        {
+            _document = value;
+            ShowImage();
+        }
+    }
+
+    // 문서가 이미지 파일이면 그림을 덮어 보여 주고, 아니면 걷는다. 그림을 띄운 동안에는 그 아래의 빈 글을 고치지 못하게 한다.
+    public void ShowImage()
+    {
+        var path = _document is { IsImage: true, Path: { } file } ? file : null;
+        _imageView.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+        Editor.IsReadOnly = path is not null;
+        Buffer.ReadOnly = path is not null;
+        if (path is null)
+        {
+            _image.Source = null;
+            return;
+        }
+
+        // 그림은 뒤에서 읽는다. 다 읽으면 ShowImageWhenRead가 다시 부른다.
+        var picture = ImageCache.Get(path);
+        _image.Source = picture?.Bitmap;
+        (_image.MaxWidth, _image.MaxHeight) = picture is null ? (0, 0) : (picture.Width, picture.Height);
+        _imageNote.Text = picture is not null ? $"{picture.Width} × {picture.Height}"
+            : ImageCache.IsLoading(path) ? "" : "이 그림은 보여 줄 수 없습니다.";
+    }
+
+    // 그림 파일이 바뀌었을 수 있을 때(다른 프로그램에서 돌아오거나 파일을 옮겼을 때). 다시 그리면서 파일을 한 번 더 본다.
+    public void RefreshImages()
+    {
+        ShowImage();
+        if (Images.Enabled) Editor.TextArea.TextView.Redraw();
+    }
+
+    void ShowImageWhenRead()
+    {
+        if (_imageView.Visibility == Visibility.Visible) ShowImage();
+    }
 
     public void Recolor()
     {
         var text = Editor.Document.Text;
         var spans = Colorizer.Update(text);
         MarkupHider.Update(text, spans);
+        Images.Update(text, spans);
         Editor.TextArea.TextView.Redraw();
     }
 
@@ -117,6 +187,8 @@ sealed class EditorPane
         LineNumbers.InvalidateVisual();
         Editor.Background = theme.Brush("background");
         Editor.Foreground = theme.Brush("foreground");
+        _imageView.Background = theme.Brush("background");
+        _imageNote.Foreground = theme.Brush("muted");
         Editor.TextArea.SelectionBrush = theme.Brush("selection");
         Editor.TextArea.SelectionForeground = null;
         Editor.TextArea.SelectionBorder = null;
@@ -172,6 +244,8 @@ sealed class EditorPane
     // 칸을 닫을 때. 편집기가 문서와 창에 건 것을 뗀다. 문서는 문서 목록에 그대로 남는다.
     public void Close()
     {
+        Images.Detach();
+        ImageCache.Changed -= ShowImageWhenRead;
         Composition.Detach();
         Buffer.Detach();
     }

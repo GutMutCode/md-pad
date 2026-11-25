@@ -257,6 +257,7 @@ static class Program
         PaneVimKeys();
         SidebarIcons();
         MarkupMarks();
+        Images();
         RememberedFolds();
         GitSyncing();
         GitSetupPreparing();
@@ -2863,6 +2864,73 @@ static class Program
         Check("marks come sorted and merged", MarkdownHighlight.Marks("**`x`**", MarkdownHighlight.Spans("**`x`**")).Count, 2);
     }
 
+    // 글 속의 이미지 찾기, 이미지 주소가 가리키는 파일, 화면에 맞춘 크기, 이미지 파일을 연 문서.
+    static void Images()
+    {
+        string Found(string text) =>
+            string.Join("|", MarkdownImages.Find(text, MarkdownHighlight.Spans(text)).Select(image => $"{text[image.Start..image.End]}→{image.Target}"));
+
+        Check("an image is found with its address", Found("앞 ![사진](p.png) 뒤"), "![사진](p.png)→p.png");
+        Check("an image without alt text", Found("![](a/b.jpg)"), "![](a/b.jpg)→a/b.jpg");
+        Check("a title is not part of the address", Found("![사진](p.png \"제목\")"), "![사진](p.png \"제목\")→p.png");
+        Check("angle brackets around the address are dropped", Found("![사진](<p.png>)"), "![사진](<p.png>)→p.png");
+        Check("two images on a line come in order", Found("![a](1.png) 글 ![b](2.png)"), "![a](1.png)→1.png|![b](2.png)→2.png");
+        Check("images on several lines", Found("![a](1.png)\r\n글\n- ![b](2.png)"), "![a](1.png)→1.png|![b](2.png)→2.png");
+        Check("a link is not an image", Found("[글](p.png)"), "");
+        Check("an image in inline code is not found", Found("`![사진](p.png)`"), "");
+        Check("an image in a code block is not found", Found("```\n![사진](p.png)\n```"), "");
+        Check("an image without an address is not found", Found("![사진]()"), "");
+        Check("an address with a space is not found", Found("![사진](my photo.png)"), "");
+        Check("an encoded space is kept for the path", Found("![사진](my%20photo.png)"), "![사진](my%20photo.png)→my%20photo.png");
+
+        Check("png is an image file", MarkdownImages.IsImageFile(@"C:\n\사진.PNG"));
+        Check("jpeg is an image file", MarkdownImages.IsImageFile("a.jpeg"));
+        Check("svg is text, not an image file", !MarkdownImages.IsImageFile("a.svg"));
+        Check("markdown is not an image file", !MarkdownImages.IsImageFile("a.md"));
+        Check("no extension is not an image file", !MarkdownImages.IsImageFile("png"));
+
+        string Resolved(string target, string? folder = @"C:\notes\sub", string? root = @"C:\notes") => MarkdownImages.FilePath(target, folder, root) ?? "(없음)";
+        Check("a relative address is beside the document", Resolved("p.png"), @"C:\notes\sub\p.png");
+        Check("a folder in the address", Resolved("img/p.png"), @"C:\notes\sub\img\p.png");
+        Check("a parent folder in the address", Resolved("../p.png"), @"C:\notes\p.png");
+        Check("an address from the root", Resolved("/img/p.png"), @"C:\notes\img\p.png");
+        Check("an address from the root without a root", Resolved("/img/p.png", root: null), "(없음)");
+        Check("an encoded space is decoded", Resolved("my%20photo.png"), @"C:\notes\sub\my photo.png");
+        Check("a full path", Resolved("C:/pics/p.png"), @"C:\pics\p.png");
+        Check("a full path works without a saved document", Resolved(@"C:\pics\p.png", folder: null, root: null), @"C:\pics\p.png");
+        Check("a relative address needs a saved document", Resolved("p.png", folder: null, root: null), "(없음)");
+        Check("a web address is not a file", Resolved("https://a.example/p.png"), "(없음)");
+        Check("a data address is not a file", Resolved("data:image/png;base64,AAAA"), "(없음)");
+        Check("a file that is not an image is not drawn", Resolved("a.md"), "(없음)");
+        Check("svg is not drawn", Resolved("a.svg"), "(없음)");
+        Check("a heading part is dropped", Resolved("p.png#x"), @"C:\notes\sub\p.png");
+
+        Check("a small picture keeps its size", MarkdownImages.Fit(40, 30, 800, 600).ToString(), "(40, 30)");
+        Check("a wide picture shrinks to the width", MarkdownImages.Fit(1600, 500, 800, 600).ToString(), "(800, 250)");
+        Check("a tall picture shrinks to the height", MarkdownImages.Fit(400, 1600, 800, 600).ToString(), "(150, 600)");
+        Check("the tighter side wins", MarkdownImages.Fit(2000, 2000, 800, 600).ToString(), "(600, 600)");
+        Check("a sliver keeps at least one unit", MarkdownImages.Fit(4000, 2, 400, 600).ToString(), "(400, 1)");
+        Check("no room draws nothing", MarkdownImages.Fit(100, 100, 0, 600).ToString(), "(0, 0)");
+        Check("an empty picture draws nothing", MarkdownImages.Fit(0, 100, 800, 600).ToString(), "(0, 0)");
+
+        // 이미지 파일을 연 문서는 그 아래의 글이 어떻게 되든 고친 것으로 치지 않는다. 저장이 그림을 빈 글로 덮어쓰지 않게 한다.
+        var state = new DocumentState(new TextDocument());
+        var document = new OpenDocument(state, new RecoveryStore(System.IO.Path.GetTempPath())) { Path = @"C:\notes\p.png", IsImage = true };
+        state.Document.Text = "x";
+        Check("an image document is never dirty", !document.IsDirty);
+        document.IsImage = false;
+        Check("the same text in a text document is dirty", document.IsDirty);
+
+        Editor.Load("그대로");
+        Editor.ReadOnly = true;
+        Editor.Replace(0, 1, "바");
+        Editor.SelectedText = "뀜";
+        Check("a read-only buffer ignores commands that edit", Editor.Text, "그대로");
+        Editor.ReadOnly = false;
+        Editor.Replace(0, 1, "바");
+        Check("the buffer edits again afterwards", Editor.Text, "바대로");
+    }
+
     // 사이드바 아이콘: 폴더는 펼침에 따라, 파일은 이름이나 확장자로 고르고, 색은 모든 테마에 있는 색 이름이다.
     static void SidebarIcons()
     {
@@ -3850,6 +3918,7 @@ static class Program
         Command(" tr", HostCommand.ToggleRelativeLineNumbers);
         Command(" th", HostCommand.ToggleHeadingSize);
         Command(" tm", HostCommand.ToggleHideMarkup);
+        Command(" ti", HostCommand.ToggleImages);
         Command(" qq", HostCommand.Quit);
 
         // SPC p는 Doom Emacs의 프로젝트 명령 자리라 비워 둔다.

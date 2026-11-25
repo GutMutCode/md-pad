@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -20,6 +21,7 @@ public partial class MainWindow
     bool _showRelativeLineNumbers;
     bool _scaleHeadings;
     bool _hideMarkup;
+    bool _showImages;
 
     // 지금 칸의 편집기와 문서. 편집 명령은 모두 이것을 쓴다.
     TextEditor Editor => _focused.Editor;
@@ -71,10 +73,20 @@ public partial class MainWindow
         if (_fontSize > 0) pane.SetFontSize(_fontSize);
         pane.LineNumbers.Set(_showLineNumbers, _showRelativeLineNumbers);
         pane.SetLook(_scaleHeadings, _hideMarkup);
+        pane.Images.Resolve = target => ImageFileFor(pane.Document, target);
+        pane.Images.Enabled = _showImages;
         if (_theme is { } theme) pane.ApplyTheme(theme);
         if (_windowHandle != IntPtr.Zero) pane.Composition.Attach(_windowHandle);
         _editorPanes.Add(pane);
         return pane;
+    }
+
+    // 문서에 적힌 이미지 주소가 가리키는 파일. 문서의 폴더를 기준으로 하고, /로 시작하면 링크처럼 작업 폴더를 기준으로 한다.
+    string? ImageFileFor(OpenDocument? document, string target)
+    {
+        var folder = document?.Path is { } path ? Path.GetDirectoryName(path) : null;
+        var fromRoot = folder is not null && (target.StartsWith('/') || target.StartsWith('\\'));
+        return MarkdownImages.FilePath(target, folder, fromRoot ? ScopeFor(folder!) : null);
     }
 
     // pane을 지금 칸으로 삼는다. Vim, 탭, 창 제목, 사이드바가 그 칸의 문서를 따라간다.

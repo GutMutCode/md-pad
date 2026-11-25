@@ -124,7 +124,8 @@ static class MarkdownHighlight
 
     // 커서가 없는 줄에서 숨길 꾸밈 기호의 자리(Doom의 markdown-hide-markup, Obsidian의 라이브 미리보기).
     // 제목의 #과 뒤 공백, 굵게·기울임의 별표와 밑줄, 인라인 코드의 백틱, 링크의 [ ]와 (주소)를 숨긴다.
-    // 이미지(![...](...))는 숨기면 대체 글만 남아 헷갈리므로 그대로 둔다. 겹치는 자리는 합쳐 차례대로 돌려준다.
+    // 이미지(![...](...))는 숨기면 대체 글만 남아 헷갈리므로 여기서는 그대로 둔다. 그릴 수 있는 그림이면 InlineImages가 그 자리에 그림을 그린다.
+    // 겹치는 자리는 합쳐 차례대로 돌려준다.
     public static List<Mark> Marks(string text, IReadOnlyList<Span> spans)
     {
         var marks = new List<Mark>();
