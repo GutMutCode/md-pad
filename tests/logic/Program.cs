@@ -2573,11 +2573,15 @@ static class Program
         var origin = new System.Windows.Point(0, 0);
         var nameLeft = name.TranslatePoint(origin, panel).X;
         Check("sidebar: a deep selected row shows its whole name", nameLeft + name.DesiredSize.Width <= 150.5 && nameLeft < 12 * SidebarRowPanel.Step, $"{nameLeft} + {name.DesiredSize.Width}");
-        Check("sidebar: the marker shows where the indent was cut", marker.RenderSize.Width > 0);
+        // 폭 0으로 놓은 자식도 RenderSize는 제 크기 그대로다. WPF는 자리가 모자라면 제 크기로 놓고 자리만큼만 잘라 그리므로,
+        // 화면에 보이는 폭은 잘라 그리는 자리(LayoutClip)로 본다. 자르지 않으면 제 크기가 다 보인다.
+        double Visible(System.Windows.FrameworkElement element) =>
+            System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) is { } clip ? clip.Bounds.Width : element.RenderSize.Width;
+        Check("sidebar: the marker shows where the indent was cut", Visible(marker) > 0, $"{Visible(marker)}");
         panel.Selected = false;
         panel.Arrange(new System.Windows.Rect(0, 0, 150, 20));
         Check("sidebar: other rows keep the tree's indent", name.TranslatePoint(origin, panel).X.ToString(), (12 * SidebarRowPanel.Step + 14).ToString());
-        Check("sidebar: and hide the marker", marker.RenderSize.Width.ToString(), "0");
+        Check("sidebar: and hide the marker", Visible(marker).ToString(), "0");
     }
 
     // 글 폴더의 Git 동기화. 임시 폴더에 원격(bare) 저장소와 두 컴퓨터 몫의 복제본을 만들어 진짜 git으로 확인한다.

@@ -272,23 +272,26 @@ try {
   Check-Caret $app 'n continues the search from the find box' 'todo item'
 
   # ---- 3. Headings and lines ----
+  # The picker shows each heading with the icon of its level, as the editor does. This file stays ASCII, so the icons are spelled as code points.
+  $topHeading = [string][char]0x25C9 + ' Top heading'
+  $secondHeading = [string][char]0x25CB + ' Second heading'
   Type-Keys $app 'gg m.'
   Check 'Space m . opens the picker' (Exists $app 'PickerInput') ''
   Check 'the picker has the focus' ((Get-FocusedId) -ceq 'PickerInput') (Get-FocusedId)
   $items = @(Picker-Items $app)
-  Check 'the picker lists headings' ($items.Count -eq 2 -and $items[0] -ceq 'Top heading' -and $items[1].Trim() -ceq 'Second heading') ($items -join '|')
+  Check 'the picker lists headings' ($items.Count -eq 2 -and $items[0] -ceq $topHeading -and $items[1].Trim() -ceq $secondHeading) ($items -join '|')
   Shot $app (Join-Path $shots '34-headings.png')
   Key $app @(0x28)
-  Check 'Down moves the selection' ((Picker-Selected $app).Trim() -ceq 'Second heading') (Picker-Selected $app)
+  Check 'Down moves the selection' ((Picker-Selected $app).Trim() -ceq $secondHeading) (Picker-Selected $app)
   Key $app @(0x26)
-  Check 'Up moves it back' ((Picker-Selected $app) -ceq 'Top heading') (Picker-Selected $app)
+  Check 'Up moves it back' ((Picker-Selected $app) -ceq $topHeading) (Picker-Selected $app)
   Key $app @(0x11, 0x4A)
-  Check 'Ctrl+J moves down' ((Picker-Selected $app).Trim() -ceq 'Second heading') (Picker-Selected $app)
+  Check 'Ctrl+J moves down' ((Picker-Selected $app).Trim() -ceq $secondHeading) (Picker-Selected $app)
   Key $app @(0x11, 0x4B)
-  Check 'Ctrl+K moves up' ((Picker-Selected $app) -ceq 'Top heading') (Picker-Selected $app)
+  Check 'Ctrl+K moves up' ((Picker-Selected $app) -ceq $topHeading) (Picker-Selected $app)
   Key $app @(0x11, 0x4E)
   Key $app @(0x11, 0x50)
-  Check 'Ctrl+N and Ctrl+P move too' ((Picker-Selected $app) -ceq 'Top heading') (Picker-Selected $app)
+  Check 'Ctrl+N and Ctrl+P move too' ((Picker-Selected $app) -ceq $topHeading) (Picker-Selected $app)
   Type-Keys $app 'sec'
   $items = @(Picker-Items $app)
   Check 'typing narrows the list' ($items.Count -eq 1) ($items -join '|')
@@ -309,7 +312,7 @@ try {
   Key $app @(0x1B)
   Type-Keys $app 'G'
   Type-Keys $app ' si'
-  Check 'the picker starts at the current section' ((Picker-Selected $app).Trim() -ceq 'Second heading') (Picker-Selected $app)
+  Check 'the picker starts at the current section' ((Picker-Selected $app).Trim() -ceq $secondHeading) (Picker-Selected $app)
   Key $app @(0x1B)
   Type-Keys $app 'gg ss'
   Check 'Space s s lists the lines' ((Picker-Items $app).Count -gt 5) ''

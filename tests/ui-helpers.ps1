@@ -53,7 +53,15 @@ public static class Ui
         SetCursorPos(old.X, old.Y);
     }
 
-    public static void SetText(IntPtr h, string text) { SendMessage(h, 0x000C, IntPtr.Zero, text); }
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] static extern IntPtr SendMessagePtr(IntPtr h, uint msg, IntPtr w, IntPtr l);
+
+    // Replaces the text of an edit box the way typing does: select all (EM_SETSEL), then replace the selection (EM_REPLACESEL).
+    // A plain WM_SETTEXT shows the new name in a file dialog, but newer Windows keeps saving under the name it had before.
+    public static void SetText(IntPtr h, string text)
+    {
+        SendMessagePtr(h, 0x00B1, IntPtr.Zero, new IntPtr(-1));
+        SendMessage(h, 0x00C2, new IntPtr(1), text);
+    }
     public static void Click(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
 
     public static void Shot(IntPtr h, string path)
