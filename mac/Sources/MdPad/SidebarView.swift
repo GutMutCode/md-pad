@@ -241,6 +241,9 @@ final class SidebarRowView: NSView {
     let hasArrow: Bool
     private var rowFont = NSFont.systemFont(ofSize: 13)
     var selected: Bool { didSet { if selected != oldValue { needsLayout = true } } }
+    // 줄의 글(화살표, 아이콘, 이름)과 그 글을 자르는 방식.
+    private var text = NSAttributedString()
+    private var breakMode: NSLineBreakMode?
 
     init(_ item: FileTreeItem, selected: Bool, iconColor: (String) -> NSColor) {
         depth = item.depth
@@ -253,6 +256,7 @@ final class SidebarRowView: NSView {
         let row = NSMutableAttributedString(string: "\(item.arrow.isEmpty ? " " : item.arrow) ", attributes: [.font: font, .foregroundColor: NSColor.labelColor])
         row.append(NSAttributedString(string: item.icon.glyph + " ", attributes: [.font: font, .foregroundColor: iconColor(item.icon.color)]))
         row.append(NSAttributedString(string: item.name, attributes: [.font: item.isCurrent ? font.bold : font, .foregroundColor: NSColor.labelColor]))
+        text = row
         label.attributedStringValue = row
         rowFont = font
         marker.font = font
@@ -275,8 +279,20 @@ final class SidebarRowView: NSView {
         let y = ((bounds.height - size.height) / 2).rounded()
         marker.isHidden = !fit.elided
         marker.frame = NSRect(x: fit.indent - markerWidth, y: y, width: markerWidth, height: size.height)
-        label.lineBreakMode = selected ? .byTruncatingMiddle : .byTruncatingTail
+        truncate(selected ? .byTruncatingMiddle : .byTruncatingTail)
         label.frame = NSRect(x: fit.indent, y: y, width: max(0, bounds.width - fit.indent), height: size.height)
+    }
+
+    // 넘치는 이름을 …로 자른다. 꾸민 글(attributedStringValue)은 칸의 lineBreakMode를 따르지 않고 글의 문단 모양을 따르는데,
+    // 문단 모양이 없으면 단어에서 줄을 바꿔 둘째 줄로 넘어간 이름이 줄 높이 밖으로 잘려 보이지 않았다.
+    private func truncate(_ mode: NSLineBreakMode) {
+        guard breakMode != mode else { return }
+        breakMode = mode
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = mode
+        let styled = NSMutableAttributedString(attributedString: text)
+        styled.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: styled.length))
+        label.attributedStringValue = styled
     }
 
     // 누른 곳이 폴더의 ▸ ▾ 위인가. 화살표가 작으므로 앞뒤로 조금 넉넉히 본다.

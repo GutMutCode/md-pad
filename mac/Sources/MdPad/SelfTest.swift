@@ -111,6 +111,7 @@ final class SelfTest {
         quickNotes()
         gitSync()
         sidebar()
+        sidebarLongNames()
         zenAndRecovery()
         keys()
         print("\(passed) passed, \(failed) failed")
@@ -403,6 +404,37 @@ final class SelfTest {
         check("옛 복사본은 새 복사본으로 바뀜", left.count == 1, "\(left)")
         app.current.savedText = app.current.text
         app.clearRecovery(app.current)
+    }
+
+    // 사이드바보다 긴 이름은 한 줄에서 …로 자른다. 예전에는 둘째 줄로 넘어가 줄 높이 밖으로 잘려, 이름이 아예 보이지 않기도 했다.
+    func sidebarLongNames() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-long-\(UUID().uuidString)").standardizedFileURL
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        let names = ["very_long_english_file_name_without_spaces_for_the_sidebar.md", "아주 길게 늘어진 파일 이름입니다 회의록 정리본 최종.md", "가.md"]
+        for name in names { try? "글".write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        app.closeSidebar()
+        app.open(folder.appendingPathComponent("가.md"))
+        app.openSidebar()
+        app.mainSplit.setPosition(220, ofDividerAt: 0)
+        settle()
+        let pane = app.sidebarPane
+        for (row, item) in pane.sidebar.tree.items.enumerated() where names.dropLast().contains(item.name) {
+            for selected in [false, true] {
+                pane.sidebar.tree.select(selected ? row : 0)
+                pane.sync()
+                settle()
+                guard let view = pane.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarRowView else {
+                    check("긴 이름 줄이 그려짐", false, item.name)
+                    continue
+                }
+                let label = view.label
+                let needed = label.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 1000)).height
+                check("긴 이름은 한 줄로 자름(\(selected ? "고른 줄" : "다른 줄"))", label.intrinsicContentSize.width > label.frame.width && needed <= label.frame.height + 0.5,
+                      "\(item.name): 필요한 높이 \(needed), 줄 높이 \(label.frame.height)")
+            }
+        }
+        app.closeSidebar()
     }
 
     // 파일 사이드바.
