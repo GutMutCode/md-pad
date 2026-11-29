@@ -24,6 +24,7 @@ final class SidebarTable: NSTableView {
             let key = PhysicalKeys.translate(event.keyCode, shift: false)
             if key == "w" { sidebar.process(FileSidebar.ctrlW) }
             else if (key == "h" || key == "l") && sidebar.isWaiting { sidebar.process(key!) }
+            else if key == "l" && flags == .control { sidebar.process(FileSidebar.ctrlL) }
             return
         }
 

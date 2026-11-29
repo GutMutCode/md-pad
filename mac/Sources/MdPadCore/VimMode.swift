@@ -14,6 +14,11 @@ public final class VimMode {
     public static let ctrlW: Character = "\u{17}"
     public static let ctrlO: Character = "\u{1d}"
     public static let ctrlI: Character = "\u{1e}"
+    // Ctrl+h j k l은 Ctrl+W 없이 바로 그쪽 칸으로 간다. Ctrl+K의 제 글자(\u{0b})는 Shift+Tab이 쓰고 있어 비어 있는 글자를 쓴다.
+    public static let ctrlH: Character = "\u{08}"
+    public static let ctrlJ: Character = "\u{0a}"
+    public static let ctrlK: Character = "\u{07}"
+    public static let ctrlL: Character = "\u{0c}"
     public static let enter: Character = "\r"
     public static let ctrlD: Character = "\u{04}"
     public static let ctrlU: Character = "\u{15}"
@@ -169,6 +174,10 @@ public final class VimMode {
         case "Ctrl+I": return ctrlI
         case "Ctrl+D": return ctrlD
         case "Ctrl+U": return ctrlU
+        case "Ctrl+H": return ctrlH
+        case "Ctrl+J": return ctrlJ
+        case "Ctrl+K": return ctrlK
+        case "Ctrl+L": return ctrlL
         default: return nil
         }
     }
@@ -639,6 +648,10 @@ public final class VimMode {
         case "L": host.run(.nextDocument)
         case VimMode.ctrlO: goToJump(jumps.back(editor.current, editor.base + cursorIndex))
         case VimMode.ctrlI: goToJump(jumps.forward())
+        case VimMode.ctrlH: runWindowCommand("h", "Ctrl+W")
+        case VimMode.ctrlJ: runWindowCommand("j", "Ctrl+W")
+        case VimMode.ctrlK: runWindowCommand("k", "Ctrl+W")
+        case VimMode.ctrlL: runWindowCommand("l", "Ctrl+W")
         default:
             if c == VimMode.enter && actOnCursorLine() { break }
             if !tryDisplayMotion(c, count), let motion = self.motion(c, count) {

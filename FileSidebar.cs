@@ -33,6 +33,7 @@ sealed class FileSidebar(IFileSidebarHost host)
     public const char EnterKey = '\r';
     public const char TabKey = '\t';
     public const char CtrlW = VimMode.CtrlW;
+    public const char CtrlL = VimMode.CtrlL;
     const char HomeKey = '\x1c';
 
     readonly IFileSidebarHost _host = host;
@@ -63,6 +64,7 @@ sealed class FileSidebar(IFileSidebarHost host)
         {
             if (key == Key.W) Process(CtrlW);
             else if (_pending == CtrlW && key is Key.H or Key.L) Process(key == Key.H ? 'h' : 'l');
+            else if (key == Key.L && modifiers == ModifierKeys.Control) Process(CtrlL);
             else return false;
             return true;
         }
@@ -154,7 +156,7 @@ sealed class FileSidebar(IFileSidebarHost host)
             case 'm': AskForTarget(item, "옮길 곳", Move); break;
             case 'q': _host.CloseSidebar(); break;
             case '?': _host.ShowKeys(); break;
-            case EscapeKey: _host.FocusEditor(); break;
+            case EscapeKey or CtrlL: _host.FocusEditor(); break;
         }
     }
 

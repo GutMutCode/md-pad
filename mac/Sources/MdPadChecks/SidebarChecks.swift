@@ -150,6 +150,8 @@ func sidebarTree() {
         sidebar.process(FileSidebar.ctrlW)
         keys(sidebar, "l")
         check("Ctrl+W l returns to the editor", host.editorFocuses == 2)
+        sidebar.process(FileSidebar.ctrlL)
+        check("Ctrl+L returns to the editor", host.editorFocuses == 3)
 
         // 숨긴 것 보기.
         keys(sidebar, "th")

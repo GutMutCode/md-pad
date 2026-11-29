@@ -1432,6 +1432,9 @@ static class Program
             sidebar.Process(FileSidebar.CtrlW);
             Keys(sidebar, "l");
             Check("Ctrl+W l returns to the editor", host.EditorFocuses, 2);
+            Check("Ctrl+L is taken in the sidebar", sidebar.OnKeyDown(System.Windows.Input.Key.L, System.Windows.Input.ModifierKeys.Control));
+            Check("Ctrl+L returns to the editor", host.EditorFocuses, 3);
+            Check("Ctrl+H is left alone in the sidebar", !sidebar.OnKeyDown(System.Windows.Input.Key.H, System.Windows.Input.ModifierKeys.Control));
 
             // 숨긴 것 보기.
             Keys(sidebar, "th");
@@ -1675,12 +1678,21 @@ static class Program
         Check("Ctrl+W w moves to the next pane", Calls(VimMode.CtrlW + "w"), "focus w");
         Check("Ctrl+W = evens the panes", Calls(VimMode.CtrlW + "="), "equalize");
 
+        // Ctrl+h j k l은 Ctrl+W 없이 바로 옮긴다.
+        Check("Ctrl+H moves to the pane on the left", Calls(VimMode.CtrlH.ToString(), new FakeHost { Panes = 2 }), "focus h");
+        Check("Ctrl+J moves to the pane below", Calls(VimMode.CtrlJ.ToString()), "focus j");
+        Check("Ctrl+K moves to the pane above", Calls(VimMode.CtrlK.ToString()), "focus k");
+        Check("Ctrl+L moves to the pane on the right", Calls(VimMode.CtrlL.ToString()), "focus l");
+        Check("a count before Ctrl+L is dropped", Calls("3" + VimMode.CtrlL + "x"), "focus l");
+
         // 맨 왼쪽 칸에서 Ctrl+W h는 사이드바로 간다.
         var (_, _, host) = Run("|a", VimMode.CtrlW + "h", new FakeHost { Panes = 2 });
         Check("Ctrl+W h tries a pane first", string.Join(",", host.PaneCalls), "focus h");
         Check("Ctrl+W h with a pane on the left stays out of the sidebar", host.SidebarFocuses, 0);
         (_, _, host) = Run("|a", VimMode.CtrlW + "h");
         Check("Ctrl+W h from the leftmost pane tries the sidebar", host.SidebarFocuses, 1);
+        (_, _, host) = Run("|a", VimMode.CtrlH.ToString());
+        Check("Ctrl+H from the leftmost pane tries the sidebar", host.SidebarFocuses, 1);
 
         // 칸을 나누었으면 :q와 Ctrl+W q는 저장하지 않은 문서가 있어도 칸만 닫는다(CloseWindow가 칸을 닫는다).
         var split = new FakeHost { Panes = 2, Dirty = true };
@@ -3384,7 +3396,7 @@ static class Program
         var asking = MakeEditor("|a");
         var confirm = new VimMode(asking, new FakeHost());
         confirm.ExecuteCommandLine(':', "s/a/b/c");
-        Check("the c flag points to the find box", confirm.Message.Contains("Ctrl+H"));
+        Check("the c flag points to the find box", confirm.Message.Contains("Ctrl+Alt+F"));
         Check("the c flag changes nothing", asking.Text, "a");
 
         var last = MakeEditor("|one two");
@@ -3506,15 +3518,22 @@ static class Program
         Check("Normal takes Ctrl+I", keys.OnKeyDown(System.Windows.Input.Key.I, System.Windows.Input.ModifierKeys.Control));
         Check("Normal leaves Ctrl+Shift+O", !keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift));
         Check("Normal leaves Ctrl+F", !keys.OnKeyDown(System.Windows.Input.Key.F, System.Windows.Input.ModifierKeys.Control));
-        Check("Normal leaves Ctrl+H", !keys.OnKeyDown(System.Windows.Input.Key.H, System.Windows.Input.ModifierKeys.Control));
-        Check("Normal leaves Ctrl+K", !keys.OnKeyDown(System.Windows.Input.Key.K, System.Windows.Input.ModifierKeys.Control));
+        // Ctrl+h j k l은 Normal에서 칸을 옮긴다. Ctrl+Shift+K는 링크 넣기라서 창에 넘긴다.
+        foreach (var pane in new[] { System.Windows.Input.Key.H, System.Windows.Input.Key.J, System.Windows.Input.Key.K, System.Windows.Input.Key.L })
+        {
+            Check($"Normal takes Ctrl+{pane}", keys.OnKeyDown(pane, System.Windows.Input.ModifierKeys.Control));
+        }
+        Check("Normal leaves Ctrl+Shift+K", !keys.OnKeyDown(System.Windows.Input.Key.K, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift));
+        Check("Normal leaves Ctrl+Alt+F", !keys.OnKeyDown(System.Windows.Input.Key.F, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Alt));
         Check("Normal leaves Ctrl+P", !keys.OnKeyDown(System.Windows.Input.Key.P, System.Windows.Input.ModifierKeys.Control));
         Feed(keyEditor, keys, "v");
         Check("Visual leaves Ctrl+O", !keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control));
         Check("Visual leaves Ctrl+I", !keys.OnKeyDown(System.Windows.Input.Key.I, System.Windows.Input.ModifierKeys.Control));
+        Check("Visual leaves Ctrl+L", !keys.OnKeyDown(System.Windows.Input.Key.L, System.Windows.Input.ModifierKeys.Control));
         Feed(keyEditor, keys, E + "i");
         Check("Insert leaves Ctrl+O", !keys.OnKeyDown(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control));
         Check("Insert leaves Ctrl+I", !keys.OnKeyDown(System.Windows.Input.Key.I, System.Windows.Input.ModifierKeys.Control));
+        Check("Insert leaves Ctrl+L", !keys.OnKeyDown(System.Windows.Input.Key.L, System.Windows.Input.ModifierKeys.Control));
         Check("Ctrl+W in Insert never reaches the window", keys.OnKeyDown(System.Windows.Input.Key.W, System.Windows.Input.ModifierKeys.Control));
     }
 
@@ -3587,7 +3606,8 @@ static class Program
 
         // 영어 이름과 키 자체로도 찾는다.
         Finds("bold", "굵게");
-        Finds("ctrl+k", "링크 넣기");
+        Finds("ctrl+shift+k", "링크 넣기");
+        Finds("ctrl+alt+f", "찾아 바꾸기");
         Finds("ctrl+shift+h", "제목으로 바꾸기");
         Finds("alt+up", "구역·항목 위로 옮기기");
         Finds("alt+shift+left", "하위까지 단계 올리기");

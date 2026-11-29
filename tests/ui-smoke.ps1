@@ -988,6 +988,12 @@ try {
   Type-Keys $app 'u'
   Check 'undo still works after that' ((Get-Title $app) -ceq 'b.md - MdPad') (Get-Title $app)
 
+  # Ctrl+H goes to the sidebar without Ctrl+W, and Ctrl+L comes back.
+  Send-KeysToFocus $app @(0x11, 0x48)
+  Check 'Ctrl+H moves to the sidebar' (Test-SidebarFocused) (Get-FocusedId)
+  Send-KeysToFocus $app @(0x11, 0x4C)
+  Check 'Ctrl+L returns to the editor' ((Get-FocusedId) -ceq 'EditorText') (Get-FocusedId)
+
   # A file that is not UTF-8 text stays closed instead of being garbled.
   Send-KeysToFocus $app @(0x11, 0x57)
   Type-Keys $app 'hG'

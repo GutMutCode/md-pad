@@ -195,8 +195,8 @@ try {
 
   # Replace.
   Set-Text $app $notesText
-  Send-Keys $app @(0x11, 0x48)
-  Check 'Ctrl+H shows the replace row' (Exists $app 'ReplaceInput') ''
+  Send-Keys $app @(0x11, 0x12, 0x46)
+  Check 'Ctrl+Alt+F shows the replace row' (Exists $app 'ReplaceInput') ''
   Set-Input $app 'FindInput' 'apple'
   Set-Input $app 'ReplaceInput' 'pear'
   (Find-ById $app.Win 'ReplaceInput').SetFocus()
@@ -216,7 +216,7 @@ try {
   Set-Text $app $notesText
 
   # The buttons do the same.
-  Send-Keys $app @(0x11, 0x48)
+  Send-Keys $app @(0x11, 0x12, 0x46)
   Set-Input $app 'FindInput' 'apple'
   Set-Input $app 'ReplaceInput' 'kiwi'
   Click-Element $app (Find-ById $app.Win 'ReplaceAllButton')
@@ -470,8 +470,8 @@ try {
   Start-Sleep -Milliseconds 300
   Send-Keys $app @(0x1B)
   Type-Keys $app 'gg$'
-  Key $app @(0x11, 0x4B)
-  Check 'Ctrl+K opens the link picker' (Exists $app 'PickerInput') ''
+  Key $app @(0x11, 0x10, 0x4B)
+  Check 'Ctrl+Shift+K opens the link picker' (Exists $app 'PickerInput') ''
   Shot $app (Join-Path $shots '37-link.png')
   Set-Input $app 'PickerInput' 'https://example.invalid/x'
   Key $app @(0x0D)
@@ -911,9 +911,9 @@ try {
   $rows = @(Key-Rows $app)
   Check 'the words section move find the key' ($rows[0] -clike '*Alt+*' -and $rows[1] -clike '*Alt+*') ($rows -join '/')
   Shot $app (Join-Path $shots '51-key-search-word.png')
-  Set-Input $app 'PickerInput' 'ctrl+k'
+  Set-Input $app 'PickerInput' 'ctrl+shift+k'
   $rows = @(Key-Rows $app)
-  Check 'a key finds its row' ($rows[0] -clike '*Ctrl+K*') $rows[0]
+  Check 'a key finds its row' ($rows[0] -clike '*Ctrl+Shift+K*') $rows[0]
   Key $app @(0x1B)
   Check 'Esc closes the key search' (-not (Exists $app 'PickerInput')) ''
   Check 'Esc returns to the editor' ((Get-FocusedId) -ceq 'EditorText') (Get-FocusedId)

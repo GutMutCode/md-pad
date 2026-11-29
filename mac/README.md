@@ -36,11 +36,12 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 
 ## Windows와 다른 키
 
-앱의 단축키는 Ctrl 대신 Cmd, Alt 대신 Option입니다. Vim의 Ctrl 키(`Ctrl+R`, `Ctrl+O`, `Ctrl+D` 등)는 그대로 Ctrl입니다. 그래서 Windows처럼 Vim 모드에서 `Ctrl+O`, `Ctrl+I`, `Ctrl+W`의 뜻이 바뀌는 일이 없습니다.
+앱의 단축키는 Ctrl 대신 Cmd, Alt 대신 Option입니다. Vim의 Ctrl 키(`Ctrl+R`, `Ctrl+O`, `Ctrl+D`, 칸을 옮기는 `Ctrl+H` `J` `K` `L` 등)는 그대로 Ctrl입니다. 그래서 Windows처럼 Vim 모드에서 `Ctrl+O`, `Ctrl+I`, `Ctrl+W`의 뜻이 바뀌는 일이 없습니다.
 
 | Windows | macOS |
 | --- | --- |
-| Ctrl+H 찾아 바꾸기 | ⌥⌘F |
+| Ctrl+Alt+F 찾아 바꾸기 | ⌥⌘F |
+| Ctrl+Shift+K 링크 넣기 | ⌘K |
 | F3 없음 | ⌘G, ⇧⌘G 다음·이전 찾은 곳 |
 | Ctrl+Y 다시 실행 | ⇧⌘Z |
 | F11 전체 화면 집중 모드 | ⌃⌘F (macOS 15는 fn F로도 보여 줌) |
@@ -58,7 +59,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | 사이드바의 Delete | ⌦ (fn+Delete) |
 | 사이드바의 커서 줄 이름이 넘치면 끝을 자름 | 가운데를 잘라 확장자를 남김 |
 
-단축키 찾기(F1, ⇧⌘P)에서 Windows의 키 이름(`ctrl+k`, `alt+up`)으로 입력해도 맞는 Mac 키를 찾습니다.
+단축키 찾기(F1, ⇧⌘P)에서 Windows의 키 이름(`ctrl+shift+h`, `alt+up`)으로 입력해도 맞는 Mac 키를 찾습니다.
 
 ## 그 밖에 다른 점
 

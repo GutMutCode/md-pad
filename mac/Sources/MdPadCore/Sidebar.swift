@@ -180,6 +180,7 @@ public final class FileSidebar {
     public static let enter: Character = "\r"
     public static let tab: Character = "\t"
     public static let ctrlW: Character = VimMode.ctrlW
+    public static let ctrlL: Character = VimMode.ctrlL
     public static let home: Character = "\u{1c}"
 
     let host: FileSidebarHost
@@ -271,7 +272,7 @@ public final class FileSidebar {
         case "m": askForTarget(item, "옮길 곳", move)
         case "q": host.closeSidebar()
         case "?": host.showKeys()
-        case FileSidebar.escape: host.focusEditor()
+        case FileSidebar.escape, FileSidebar.ctrlL: host.focusEditor()
         default: break
         }
     }

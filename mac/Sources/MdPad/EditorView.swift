@@ -371,6 +371,11 @@ enum PhysicalKeys {
         case "w": return VimMode.ctrlW
         case "o" where !vim.isVisual && flags == .control: return VimMode.ctrlO
         case "i" where !vim.isVisual && flags == .control: return VimMode.ctrlI
+        // 칸 옮기기.
+        case "h" where !vim.isVisual && flags == .control: return VimMode.ctrlH
+        case "j" where !vim.isVisual && flags == .control: return VimMode.ctrlJ
+        case "k" where !vim.isVisual && flags == .control: return VimMode.ctrlK
+        case "l" where !vim.isVisual && flags == .control: return VimMode.ctrlL
         case "d": return VimMode.ctrlD
         case "u": return VimMode.ctrlU
         case "[": return VimMode.escape

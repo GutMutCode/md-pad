@@ -137,7 +137,7 @@ static class KeyGuide
         // 서식
         new("굵게", "Ctrl+B", Words: "볼드 진하게 강조 bold", Command: EditingCommands.ToggleBold),
         new("기울임", "Ctrl+I", Words: "이탤릭 강조 italic", Command: EditingCommands.ToggleItalic, KeysInVim: "입력·선택 모드의 Ctrl+I"),
-        new("링크 넣기", "Ctrl+K", "Space l l", "하이퍼링크 주소 url link", OutlineCommands.InsertLink),
+        new("링크 넣기", "Ctrl+Shift+K", "Space l l", "하이퍼링크 주소 url link", OutlineCommands.InsertLink),
 
         // 구조 편집
         new("아래에 같은 종류 추가", "Ctrl+Enter|Alt+Enter", Words: "헤딩 추가 제목 추가 목록 추가 항목 추가 표 행 추가 heading", Command: OutlineCommands.AddSibling),
@@ -182,7 +182,7 @@ static class KeyGuide
 
         // 찾기
         new("문서에서 찾기", "Ctrl+F", Words: "검색 찾기 막대 search find", Command: OutlineCommands.Find),
-        new("찾아 바꾸기", "Ctrl+H", "Space s R", "치환 replace", OutlineCommands.FindReplace),
+        new("찾아 바꾸기", "Ctrl+Alt+F", "Space s R", "치환 replace", OutlineCommands.FindReplace),
         new("제목으로 이동", "Ctrl+Shift+O", "Space m .|Space s i", "헤딩 목차 개요 heading outline", OutlineCommands.Headings),
         new("폴더에서 찾기", "Ctrl+Shift+F", "Space /|Space s p", "전체 검색 작업 폴더 프로젝트 grep search", OutlineCommands.SearchFolder),
         new("줄 찾기", Vim: "Space s s|Space s b", Words: "검색 line search"),
@@ -212,10 +212,10 @@ static class KeyGuide
         new("칸을 위아래로 나누기", Vim: "Ctrl+W s|Space w s|:sp", Words: "창 분할 가로 split window", Command: OutlineCommands.SplitPaneDown),
         new("새 칸에 파일 열기", Vim: ":vs 경로|:sp 경로", Words: "창 분할 열기 split open"),
         new("새 칸에 새 문서", Vim: ":vnew|:new", Words: "창 분할 새로 만들기 split new"),
-        new("왼쪽 칸으로, 맨 왼쪽이면 사이드바로", Vim: "Ctrl+W h|Space w h", Words: "창 이동 포커스 파일 탐색기 window left"),
-        new("아래 칸으로", Vim: "Ctrl+W j|Space w j", Words: "창 이동 포커스 window down"),
-        new("위 칸으로", Vim: "Ctrl+W k|Space w k", Words: "창 이동 포커스 window up"),
-        new("오른쪽 칸으로", Vim: "Ctrl+W l|Space w l", Words: "창 이동 포커스 window right"),
+        new("왼쪽 칸으로, 맨 왼쪽이면 사이드바로", Vim: "Ctrl+H|Ctrl+W h|Space w h", Words: "창 이동 포커스 파일 탐색기 window left"),
+        new("아래 칸으로", Vim: "Ctrl+J|Ctrl+W j|Space w j", Words: "창 이동 포커스 window down"),
+        new("위 칸으로", Vim: "Ctrl+K|Ctrl+W k|Space w k", Words: "창 이동 포커스 window up"),
+        new("오른쪽 칸으로", Vim: "Ctrl+L|Ctrl+W l|Space w l", Words: "창 이동 포커스 window right"),
         new("다음 칸으로", Vim: "Ctrl+W w|Space w w", Words: "창 이동 차례 window next"),
         new("이전 칸으로", Vim: "Ctrl+W W|Space w W", Words: "창 이동 차례 window previous"),
         new("바로 전 칸으로", Vim: "Ctrl+W p|Space w p", Words: "창 이동 window previous"),
@@ -379,7 +379,7 @@ static class KeyGuide
         new("사이드바: 전체 경로 복사", "ya", Words: "copy path", Place: KeyPlace.Sidebar),
         new("사이드바: 상대 경로 복사", "yr", Words: "copy path", Place: KeyPlace.Sidebar),
         new("사이드바: 이름 복사", "yn", Words: "copy name", Place: KeyPlace.Sidebar),
-        new("사이드바: 편집기로 돌아가기", "Esc|Ctrl+W l", Place: KeyPlace.Sidebar),
+        new("사이드바: 편집기로 돌아가기", "Esc|Ctrl+L|Ctrl+W l", Place: KeyPlace.Sidebar),
         new("사이드바: 닫기", "q|Space e", Place: KeyPlace.Sidebar),
         new("사이드바: 단축키 찾기", "?|Space ?", Words: "도움말 help", Place: KeyPlace.Sidebar),
 

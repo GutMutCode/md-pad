@@ -86,11 +86,11 @@
 | Ctrl+Alt+M | 제목으로 새 노트: 제목만 입력하면 지금 노트의 폴더에 `# 제목`으로 시작하는 노트를 엶 |
 | Ctrl+, | 설정: 글 폴더 고르기와 Git 동기화 설정 |
 | Ctrl+F | 문서에서 찾기 |
-| Ctrl+H | 찾아 바꾸기 |
+| Ctrl+Alt+F | 찾아 바꾸기 |
 | Ctrl+Shift+O | 제목으로 이동: 제목만 모아 보고 골라서 뜀. 오른쪽에 상위 제목이 보이고, `단테 떡밥`처럼 상위 제목과 함께 입력해 같은 이름의 제목을 가려냄 (Vim 모드는 `Space s i`, `Space m .`) |
 | Ctrl+P | 파일 찾기 |
 | Ctrl+Shift+F | 폴더에서 찾기 |
-| Ctrl+K | 링크 넣기 |
+| Ctrl+Shift+K | 링크 넣기 |
 | F11 | 전체 화면 집중 모드 켜고 끄기. Vim 모드가 아니면 Esc로도 나감 |
 | Ctrl+Tab, Ctrl+Shift+Tab | 다음 문서, 이전 문서 |
 | Ctrl+W | 문서 닫기 (Vim 모드에서는 `:bd`나 `Space b d`) |
@@ -130,7 +130,7 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 | 단축키 찾기 | `Space ?` `Space :` `:help` `:h` |
 | 명령 | `:w :q :q! :wq :x :숫자`, `ZZ ZQ`, 파일 열기 `:e 경로`(없으면 새 문서), 문서 `:bn :bp :bd :bd! :ls :enew`, 칸 `:vs :sp`(뒤에 경로를 주면 새 칸에 엶) `:vnew :new :close :only`, 모두 `:wa :qa :qa! :wqa`, 줄 번호 `:set nu :set nonu :set nu!`, 상대 줄 번호 `:set rnu :set nornu :set rnu!` |
 | 리더 키 | `Space` 뒤에 `h`(제목), `i`(목록), `x`(체크박스), `e`(파일 사이드바). `Space m h`처럼 `m`을 거쳐도 같고, 사이드바는 `Space o p`로도 염. `Space q q`는 Doom처럼 프로그램을 끝내고, 저장하지 않은 문서는 창을 닫을 때처럼 하나씩 물음. `Space n o`는 글 폴더 열기, `Space n d`는 오늘 노트 열기, `Space n n`은 제목으로 새 노트(Doom의 노트 키). `f b s l t q w n`은 다음 키를 한 번 더 받음 |
-| 칸 나누기 | `Ctrl+W v` 좌우로, `Ctrl+W s` 위아래로 나누고 새 칸으로 감. `Ctrl+W h j k l` 그쪽 칸으로(맨 왼쪽 칸에서 `h`는 사이드바로, 사이드바에서 `Ctrl+W l`로 돌아옴), `Ctrl+W w` `Ctrl+W W` 다음·이전 칸, `Ctrl+W p` 바로 전 칸, `Ctrl+W q` 칸 닫기(마지막 칸이면 `:q`), `Ctrl+W c` 칸 닫기, `Ctrl+W o` 이 칸만 남기기, `Ctrl+W =` 크기 맞추기. 뒤의 키는 `Ctrl`을 누른 채여도 되고, Doom처럼 `Space w` 뒤에 같은 키를 눌러도 됨(`Space w d`는 칸 닫기) |
+| 칸 나누기 | `Ctrl+W v` 좌우로, `Ctrl+W s` 위아래로 나누고 새 칸으로 감. `Ctrl+H` `Ctrl+J` `Ctrl+K` `Ctrl+L` 또는 `Ctrl+W h j k l` 그쪽 칸으로(맨 왼쪽 칸에서 `Ctrl+H`는 사이드바로, 사이드바에서 `Ctrl+L`이나 `Ctrl+W l`로 돌아옴), `Ctrl+W w` `Ctrl+W W` 다음·이전 칸, `Ctrl+W p` 바로 전 칸, `Ctrl+W q` 칸 닫기(마지막 칸이면 `:q`), `Ctrl+W c` 칸 닫기, `Ctrl+W o` 이 칸만 남기기, `Ctrl+W =` 크기 맞추기. 뒤의 키는 `Ctrl`을 누른 채여도 되고, Doom처럼 `Space w` 뒤에 같은 키를 눌러도 됨(`Space w d`는 칸 닫기) |
 | 구역 명령 | `Space s` 뒤에 `k j`(위로·아래로), `h l`(단계 올림·내림), `d`(잘라내기), `y`(복사), `n`(구역만 보기), `N`(전체 보기). 커서가 구역 어디에 있어도 됨. `zn` `zN`도 구역만 보기와 전체 보기. 같은 `Space s`로 `i s b p r J R`도 위 찾기 명령으로 씀 |
 
 리더 키는 키를 동시에 누르지 않고 차례로 누르는 방식입니다. `Space`를 누르고 잠시 멈추면 고를 수 있는 키가 나오고, `Esc`로 취소합니다. Normal·Visual 모드에서만 동작하고, 입력 모드에서 `Space`는 공백입니다.
@@ -146,12 +146,13 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 - 구역만 보는 동안에는 `gg G`, 찾기, 지우기, 구조 편집이 모두 그 구역 안에서만 동작합니다. 구역을 보기 전에 구역 밖에서 한 변경은 `u`로 되돌리지 않고, 전체 보기에서 되돌립니다. 보이지 않는 글이 바뀌지 않게 하기 위해서입니다.
 - 칸을 나누었으면 `:q`는 지금 칸만 닫고 문서는 남깁니다. 칸이 하나면 `:q`는 지금 문서를 닫고, 마지막 문서면 창을 닫습니다. 저장하지 않은 문서가 있으면 `:q`와 `:qa`는 닫지 않고 알려 줍니다. `Space b d`와 탭의 ×는 저장할지 묻습니다.
 - Normal에서 `Ctrl+O`, `Ctrl+I`는 점프입니다. Insert와 Visual, Vim 모드를 끈 상태에서는 파일 열기와 기울임입니다.
-- Ctrl+B, Ctrl+N, Ctrl+S, Ctrl+V, Ctrl+F, Ctrl+H, Ctrl+K, Ctrl+P 같은 MdPad 단축키는 Vim의 뜻 대신 MdPad 기능으로 동작합니다.
+- Normal에서 `Ctrl+H`, `Ctrl+J`, `Ctrl+K`, `Ctrl+L`은 칸 옮기기입니다. Insert와 Visual, Vim 모드를 끈 상태에서는 아무 일도 하지 않습니다.
+- Ctrl+B, Ctrl+N, Ctrl+S, Ctrl+V, Ctrl+F, Ctrl+P 같은 MdPad 단축키는 Vim의 뜻 대신 MdPad 기능으로 동작합니다.
 - Insert에서 `Ctrl+W`는 아무 일도 하지 않습니다. 문서가 뜻밖에 닫히지 않게 하기 위해서입니다.
 
 ## 찾기
 
-찾아 바꾸기 막대(`Ctrl+F`, `Ctrl+H`, `Space s R`)는 편집기 오른쪽 위에 열립니다. 글을 고른 채로 열면 그 글을 찾습니다.
+찾아 바꾸기 막대(`Ctrl+F`, `Ctrl+Alt+F`, `Space s R`)는 편집기 오른쪽 위에 열립니다. 글을 고른 채로 열면 그 글을 찾습니다.
 
 | 키 | 동작 |
 | --- | --- |
@@ -184,7 +185,7 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 - `#제목`은 그 제목으로 갑니다. 주소는 GitHub 방식(소문자, 공백은 `-`, 기호 제외)입니다. `다른파일.md#제목`도 됩니다.
 - Vim 모드에서는 `Ctrl+O`로 돌아옵니다.
 
-`Ctrl+K`나 `Space l l`로 넣습니다. 고른 글이 링크의 글이 됩니다. 찾기 창에서 파일을 고르거나 웹 주소를 입력합니다. `http`, `https`, `www.`로 시작하면 입력한 주소가 먼저이고, 그 밖에는 고른 파일, 고른 파일이 없으면 입력한 글 그대로입니다. 고른 글이 없었으면 대괄호 안에 커서를 두어 바로 글을 쓰게 합니다.
+`Ctrl+Shift+K`나 `Space l l`로 넣습니다. 고른 글이 링크의 글이 됩니다. 찾기 창에서 파일을 고르거나 웹 주소를 입력합니다. `http`, `https`, `www.`로 시작하면 입력한 주소가 먼저이고, 그 밖에는 고른 파일, 고른 파일이 없으면 입력한 글 그대로입니다. 고른 글이 없었으면 대괄호 안에 커서를 두어 바로 글을 쓰게 합니다.
 
 ## 여러 문서
 
@@ -267,7 +268,7 @@ Vim 모드에서는 `Space e`, 그 밖에는 `Ctrl+Shift+E`나 보기 메뉴로 
 | `m` `yf` | 옮기기, 복사. 입력한 곳이 있는 폴더면 그 안으로, 없으면 새 이름으로 |
 | `d` (Delete) | 휴지통으로 보내기. `y`를 눌러야 실행되고 다른 키는 취소 |
 | `ya` `yr` `yn` | 전체 경로, 상대 경로, 이름을 클립보드로 복사 |
-| `Esc`, `Ctrl+W l` | 사이드바를 연 채 편집기로 돌아가기 |
+| `Esc`, `Ctrl+L`, `Ctrl+W l` | 사이드바를 연 채 편집기로 돌아가기 |
 | `q`, `Space e` | 사이드바 닫기 |
 | `?`, `Space ?` | 단축키 찾기. 사이드바의 키가 먼저 나오고, 닫으면 사이드바로 돌아옴 |
 

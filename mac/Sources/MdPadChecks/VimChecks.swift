@@ -552,6 +552,15 @@ func paneVimKeys() {
     check("Ctrl+W w moves to the next pane", calls(ctrlW + "w"), "focus w")
     check("Ctrl+W = evens the panes", calls(ctrlW + "="), "equalize")
 
+    // Ctrl+h j k l은 Ctrl+W 없이 바로 옮긴다.
+    let twoPanes = FakeHost()
+    twoPanes.panes = 2
+    check("Ctrl+H moves to the pane on the left", calls(String(VimMode.ctrlH), twoPanes), "focus h")
+    check("Ctrl+J moves to the pane below", calls(String(VimMode.ctrlJ)), "focus j")
+    check("Ctrl+K moves to the pane above", calls(String(VimMode.ctrlK)), "focus k")
+    check("Ctrl+L moves to the pane on the right", calls(String(VimMode.ctrlL)), "focus l")
+    check("a count before Ctrl+L is dropped", calls("3" + String(VimMode.ctrlL) + "x"), "focus l")
+
     // 맨 왼쪽 칸에서 Ctrl+W h는 사이드바로 간다.
     let two = FakeHost()
     two.panes = 2
@@ -560,6 +569,8 @@ func paneVimKeys() {
     check("Ctrl+W h with a pane on the left stays out of the sidebar", host.sidebarFocuses == 0)
     host = run("|a", ctrlW + "h").2
     check("Ctrl+W h from the leftmost pane tries the sidebar", host.sidebarFocuses == 1)
+    host = run("|a", String(VimMode.ctrlH)).2
+    check("Ctrl+H from the leftmost pane tries the sidebar", host.sidebarFocuses == 1)
 
     // 칸을 나누었으면 :q와 Ctrl+W q는 저장하지 않은 문서가 있어도 칸만 닫는다(closeWindow가 칸을 닫는다).
     let split = FakeHost()

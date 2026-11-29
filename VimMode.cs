@@ -99,6 +99,12 @@ sealed partial class VimMode
     public const char CtrlW = '\x17';
     public const char CtrlO = '\x1d';
     public const char CtrlI = '\x1e';
+
+    // Ctrl+h j k l은 Ctrl+W 없이 바로 그쪽 칸으로 간다. Ctrl+K의 제 글자(\x0b)는 Shift+Tab이 쓰고 있어 비어 있는 글자를 쓴다.
+    public const char CtrlH = '\x08';
+    public const char CtrlJ = '\x0a';
+    public const char CtrlK = '\x07';
+    public const char CtrlL = '\x0c';
     const char EnterKey = '\r';
     const char CtrlD = '\x04';
     const char CtrlU = '\x15';
@@ -239,6 +245,10 @@ sealed partial class VimMode
         "Ctrl+I" => CtrlI,
         "Ctrl+D" => CtrlD,
         "Ctrl+U" => CtrlU,
+        "Ctrl+H" => CtrlH,
+        "Ctrl+J" => CtrlJ,
+        "Ctrl+K" => CtrlK,
+        "Ctrl+L" => CtrlL,
         _ => '\0',
     };
 
@@ -285,6 +295,11 @@ sealed partial class VimMode
                 Key.W => CtrlW,
                 Key.O when !IsVisual && modifiers == ModifierKeys.Control => CtrlO,
                 Key.I when !IsVisual && modifiers == ModifierKeys.Control => CtrlI,
+                // 칸 옮기기. Ctrl+Shift+K(링크 넣기) 같은 키는 건드리지 않는다.
+                Key.H when !IsVisual && modifiers == ModifierKeys.Control => CtrlH,
+                Key.J when !IsVisual && modifiers == ModifierKeys.Control => CtrlJ,
+                Key.K when !IsVisual && modifiers == ModifierKeys.Control => CtrlK,
+                Key.L when !IsVisual && modifiers == ModifierKeys.Control => CtrlL,
                 Key.D => CtrlD,
                 Key.U => CtrlU,
                 Key.OemOpenBrackets => EscapeKey,
@@ -682,7 +697,7 @@ sealed partial class VimMode
         var flags = parts.Length > 2 ? parts[2] : "";
         if (flags.Contains('c'))
         {
-            Message = "하나씩 확인하며 바꾸려면 찾아 바꾸기 창(Ctrl+H)을 쓰세요.";
+            Message = "하나씩 확인하며 바꾸려면 찾아 바꾸기 창(Ctrl+Alt+F)을 쓰세요.";
             return true;
         }
 
@@ -884,6 +899,10 @@ sealed partial class VimMode
             case 'L': _host.Run(HostCommand.NextDocument); break;
             case CtrlO: GoToJump(_jumps.Back(_editor.Current, _editor.Base + _cursor)); break;
             case CtrlI: GoToJump(_jumps.Forward()); break;
+            case CtrlH: RunWindowCommand('h', "Ctrl+W"); break;
+            case CtrlJ: RunWindowCommand('j', "Ctrl+W"); break;
+            case CtrlK: RunWindowCommand('k', "Ctrl+W"); break;
+            case CtrlL: RunWindowCommand('l', "Ctrl+W"); break;
             case EnterKey when ActOnCursorLine(): break;
             default:
                 if (!TryDisplayMotion(c, count) && TryMotion(c, count, out var motion))

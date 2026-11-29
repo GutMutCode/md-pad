@@ -360,11 +360,11 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.NewNote}" Gesture="Ctrl+Alt+M" />
         <KeyBinding Command="{x:Static local:OutlineCommands.OpenSettings}" Gesture="Ctrl+OemComma" />
         <KeyBinding Command="{x:Static local:OutlineCommands.Find}" Gesture="Ctrl+F" />
-        <KeyBinding Command="{x:Static local:OutlineCommands.FindReplace}" Gesture="Ctrl+H" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.FindReplace}" Gesture="Ctrl+Alt+F" />
         <KeyBinding Command="{x:Static local:OutlineCommands.FindFile}" Gesture="Ctrl+P" />
         <KeyBinding Command="{x:Static local:OutlineCommands.SearchFolder}" Gesture="Ctrl+Shift+F" />
         <KeyBinding Command="{x:Static local:OutlineCommands.Headings}" Gesture="Ctrl+Shift+O" />
-        <KeyBinding Command="{x:Static local:OutlineCommands.InsertLink}" Gesture="Ctrl+K" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.InsertLink}" Gesture="Ctrl+Shift+K" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Gesture="F11" />
         <KeyBinding Command="{x:Static local:OutlineCommands.NextDocument}" Gesture="Ctrl+Tab" />
         <KeyBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Gesture="Ctrl+Shift+Tab" />
@@ -415,7 +415,7 @@
                 <MenuItem Header="줄만 위로 옮기기(_E)" Command="{x:Static local:OutlineCommands.MoveLineUp}" InputGestureText="Alt+Shift+↑" />
                 <MenuItem Header="줄만 아래로 옮기기(_M)" Command="{x:Static local:OutlineCommands.MoveLineDown}" InputGestureText="Alt+Shift+↓" />
                 <Separator />
-                <MenuItem Header="링크 넣기(_G)..." Command="{x:Static local:OutlineCommands.InsertLink}" InputGestureText="Ctrl+K" />
+                <MenuItem Header="링크 넣기(_G)..." Command="{x:Static local:OutlineCommands.InsertLink}" InputGestureText="Ctrl+Shift+K" />
             </MenuItem>
             <MenuItem Header="보기(_V)">
                 <MenuItem Header="글자 크게(_I)" Command="NavigationCommands.IncreaseZoom" InputGestureText="Ctrl++" />
@@ -440,7 +440,7 @@
             </MenuItem>
             <MenuItem Header="찾기(_S)">
                 <MenuItem Header="문서에서 찾기(_F)" Command="{x:Static local:OutlineCommands.Find}" InputGestureText="Ctrl+F" />
-                <MenuItem Header="찾아 바꾸기(_H)" Command="{x:Static local:OutlineCommands.FindReplace}" InputGestureText="Ctrl+H" />
+                <MenuItem Header="찾아 바꾸기(_H)" Command="{x:Static local:OutlineCommands.FindReplace}" InputGestureText="Ctrl+Alt+F" />
                 <MenuItem Header="제목으로 이동(_O)..." Command="{x:Static local:OutlineCommands.Headings}" InputGestureText="Ctrl+Shift+O" />
                 <Separator />
                 <MenuItem Header="파일 찾기(_P)..." Command="{x:Static local:OutlineCommands.FindFile}" InputGestureText="Ctrl+P" />
