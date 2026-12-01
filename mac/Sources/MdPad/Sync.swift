@@ -43,8 +43,8 @@ extension AppDelegate {
     }
 
 
-    // 글 폴더 안의 파일을 저장했다. 저장이 pushDelay 동안 멈추면 올린다.
-    func afterSaved(_ path: String) {
+    // 글 폴더 안의 파일을 저장하거나 만들거나 옮기거나 지웠다. 이런 일이 pushDelay 동안 멈추면 올린다.
+    func pushLater(_ path: String) {
         guard syncActive, sync!.contains(path) else { return }
         pushPending = true
         leaveTimer?.invalidate()

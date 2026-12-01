@@ -170,6 +170,9 @@ public protocol FileSidebarHost: AnyObject {
     func afterDeleted(_ path: String)
     func documentMoved(_ from: String, _ to: String)
     func sendToTrash(_ path: String) -> Bool
+
+    // 사이드바가 path의 파일을 만들거나 옮기거나 지웠다. 저장처럼 Git 동기화가 올리게 한다.
+    func filesChanged(_ path: String)
     func copyText(_ text: String)
     func showKeys()
 }
@@ -358,6 +361,9 @@ public final class FileSidebar {
                 } else {
                     try manager.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                     if !manager.createFile(atPath: target, contents: Data()) { throw CocoaError(.fileWriteUnknown) }
+
+                    // 빈 폴더는 Git이 담지 않으므로 파일만 알린다.
+                    self.host.filesChanged(target)
                 }
                 self.tree.reveal(target)
             }
@@ -446,6 +452,10 @@ public final class FileSidebar {
 
         tree.moved(item.fullPath, target)
         host.documentMoved(item.fullPath, target)
+
+        // 글 폴더 밖으로 나가거나 안으로 들어올 수도 있으니 두 곳 다 알린다.
+        host.filesChanged(item.fullPath)
+        host.filesChanged(target)
         tree.reveal(target)
     }
 
@@ -453,6 +463,7 @@ public final class FileSidebar {
         let manager = FileManager.default
         try manager.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try manager.copyItem(atPath: item.fullPath, toPath: target)
+        host.filesChanged(target)
         tree.reveal(target)
     }
 
@@ -475,6 +486,7 @@ public final class FileSidebar {
             }
 
             self.host.afterDeleted(item.fullPath)
+            self.host.filesChanged(item.fullPath)
             self.tree.refresh()
             self.message = "휴지통으로 보냈습니다."
         }

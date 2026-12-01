@@ -789,8 +789,27 @@ final class SelfTest {
 
         // 글 폴더 밖에 저장한 글은 올리지 않는다.
         app.pushPending = false
-        app.afterSaved(path(root, "밖.md"))
+        app.pushLater(path(root, "밖.md"))
         check("글 폴더 밖은 올리지 않음", !app.pushPending)
+
+        // 사이드바에서 만들거나 지운 파일도 저장처럼 올리므로, 다른 컴퓨터에도 생기고 지워진다.
+        let scratch = path(notes, "지울 글.md")
+        FileManager.default.createFile(atPath: scratch, contents: Data())
+        app.filesChanged(scratch)
+        check("사이드바에서 만들면 올릴 것이 생김", app.pushPending && app.pushTimer?.isValid == true)
+        app.pushTimer?.invalidate()
+        app.pushNow()
+        check("만든 것을 올림", waitUntil { !app.syncBusy } && !app.pushPending, app.status.stringValue)
+        git(other, "pull", "-q")
+        check("다른 컴퓨터에도 생김", FileManager.default.fileExists(atPath: path(other, "지울 글.md")))
+        try? FileManager.default.removeItem(atPath: scratch)
+        app.filesChanged(scratch)
+        check("사이드바에서 지우면 올릴 것이 생김", app.pushPending && app.pushTimer?.isValid == true)
+        app.pushTimer?.invalidate()
+        app.pushNow()
+        check("지운 것을 올림", waitUntil { !app.syncBusy } && !app.pushPending, app.status.stringValue)
+        git(other, "pull", "-q")
+        check("다른 컴퓨터에서도 지워짐", !FileManager.default.fileExists(atPath: path(other, "지울 글.md")))
 
         // Git 동기화 설정: 빈 폴더를 글 폴더로 고르고 주소를 넣으면 원격의 글을 받아 와 동기화한다.
         let chosenBefore = NotesFolder.chosen

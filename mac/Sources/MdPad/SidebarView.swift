@@ -434,6 +434,10 @@ extension AppDelegate: FileSidebarHost {
         return (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
     }
 
+    func filesChanged(_ path: String) {
+        pushLater(path)
+    }
+
     func copyText(_ text: String) {
         writeClipboard(text)
     }

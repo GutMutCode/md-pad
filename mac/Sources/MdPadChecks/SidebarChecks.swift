@@ -18,6 +18,7 @@ final class FakeSidebarHost: FileSidebarHost {
     var deleted: [String] = []
     var moved: [(String, String)] = []
     var copied: String?
+    var changed: [String] = []
     var keySearches = 0
 
     func openDocument(_ path: String) -> String? {
@@ -42,6 +43,7 @@ final class FakeSidebarHost: FileSidebarHost {
         try? FileManager.default.removeItem(atPath: path)
         return true
     }
+    func filesChanged(_ path: String) { changed.append(path) }
     func copyText(_ text: String) { copied = text }
     func showKeys() { keySearches += 1 }
 }
@@ -213,6 +215,7 @@ func sidebarFileManagement() {
         check("cf creates an empty file", exists(at("new.md")) && read(at("new.md")) == "")
         check("cf selects the new file", tree.selectedItem?.name ?? "", "new.md")
         check("cf does not open it", host.opened == nil)
+        check("cf tells the host to sync", host.changed.last ?? "", at("new.md"))
 
         tree.reveal(at("docs"))
         keys(sidebar, "cf")
@@ -243,6 +246,7 @@ func sidebarFileManagement() {
         host.accept?("folder")
         var isFolder: ObjCBool = false
         check("cd creates a folder", FileManager.default.fileExists(atPath: at("folder"), isDirectory: &isFolder) && isFolder.boolValue)
+        check("an empty folder is nothing to sync", host.changed.last != at("folder"))
         keys(sidebar, "ggcd")
         host.accept?("a.md")
         check("cd does not replace a file", read(at("a.md")) == "first" && sidebar.message.contains("a.md"), sidebar.message)
@@ -256,6 +260,7 @@ func sidebarFileManagement() {
         check("R renames", exists(at("renamed.md")) && !exists(at("new.md")))
         check("R follows the file", tree.selectedItem?.name ?? "", "renamed.md")
         check("R tells the host", host.moved.last.map { $0 == at("new.md") && $1 == at("renamed.md") } ?? false)
+        check("R tells the host to sync both names", host.changed.suffix(2).joined(separator: "|"), at("new.md") + "|" + at("renamed.md"))
 
         keys(sidebar, "R")
         host.accept?("a.md")
@@ -305,6 +310,7 @@ func sidebarFileManagement() {
         host.accept?("copy.md")
         check("yf copies", read(at("copy.md")), "first")
         check("yf keeps the original", exists(at("a.md")))
+        check("yf tells the host to sync", host.changed.last ?? "", at("copy.md"))
         keys(sidebar, "yf")
         host.accept?("b.txt")
         check("yf never overwrites", read(at("b.txt")), "second")
@@ -326,6 +332,7 @@ func sidebarFileManagement() {
         keys(sidebar, "dy")
         check("y sends it to the trash", host.trashed.last ?? "", at("copy.md"))
         check("y tells the host", host.deleted.last ?? "", at("copy.md"))
+        check("y tells the host to sync", host.changed.last ?? "", at("copy.md"))
         check("the file is gone", !exists(at("copy.md")))
 
         select("b.txt")

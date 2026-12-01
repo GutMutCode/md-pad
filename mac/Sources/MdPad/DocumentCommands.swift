@@ -208,7 +208,7 @@ extension AppDelegate {
         document.baseHash = RecoveryStore.hash(text)
         clearRecovery(document)
         updateTitle()
-        afterSaved(url.path)
+        pushLater(url.path)
         return true
     }
 
