@@ -2,6 +2,8 @@
 
 마크다운 파일을 편집하는 최소 기능의 Windows 프로그램입니다. 미리보기 창은 따로 없고, Doom Emacs처럼 편집기 안에서 제목을 크게 그리고 커서가 없는 줄의 꾸밈 기호를 숨겨 글 모양을 바로 보여 줍니다.
 
+![MdPad 화면: 왼쪽에 파일 사이드바, 오른쪽 편집기에는 제목이 단계 아이콘과 함께 크게 보이고 꾸밈 기호는 숨겨져 있음](assets/screenshot.png)
+
 같은 기능의 macOS 앱이 [mac/](mac/README.md)에 있습니다. 두 앱은 [spec/](spec/README.md)의 사례로 같은 동작을 약속합니다.
 
 ## 기능
@@ -375,4 +377,4 @@ pwsh -File install.ps1
 - `tests\` — 로직 테스트(`logic\`), UI 테스트(`ui-smoke.ps1`, `ui-features.ps1`), 설치 검증
 - `mac/` — macOS 앱(Swift). [mac/README.md](mac/README.md)
 - `spec/` — 두 앱이 함께 따르는 동작 사례
-- `assets/` — 두 앱의 아이콘과 글꼴. 글꼴은 `assets/fonts/`(Maple Mono NF KR, 출처와 버전은 그 안의 `README.md`). 아이콘 원본은 `icon.svg`이고, 고친 뒤 macOS에서 `assets/make-icons.sh`를 돌리면 `MdPad.ico`(Windows)와 `mac/MdPad.icns`(macOS)를 다시 만듭니다.
+- `assets/` — 두 앱의 아이콘과 글꼴, 이 README의 화면 사진(`screenshot.png`, 예시 문서를 띄운 Windows 앱). 글꼴은 `assets/fonts/`(Maple Mono NF KR, 출처와 버전은 그 안의 `README.md`). 아이콘 원본은 `icon.svg`이고, 고친 뒤 macOS에서 `assets/make-icons.sh`를 돌리면 `MdPad.ico`(Windows)와 `mac/MdPad.icns`(macOS)를 다시 만듭니다.
