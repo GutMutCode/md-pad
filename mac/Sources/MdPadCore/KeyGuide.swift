@@ -222,6 +222,7 @@ public enum KeyGuide {
         KeyEntry("상대 줄 번호 켜기·끄기", vim: ":set rnu|:set nornu", words: "줄번호 상대 relativenumber norelativenumber"),
         KeyEntry("편집기에서 제목 크게 보기 켜고 끄기", vim: "Space t h", words: "제목 헤딩 크기 글꼴 doom 라이브 미리보기 heading size scale", command: "toggleHeadingSize"),
         KeyEntry("꾸밈 기호 숨기기 켜고 끄기", vim: "Space t m", words: "별표 백틱 링크 주소 마크업 숨김 doom org-appear 라이브 미리보기 hide markup", command: "toggleHideMarkup"),
+        KeyEntry("글 속 이미지 보기 켜고 끄기", vim: "Space t i", words: "그림 사진 이미지 인라인 라이브 미리보기 image picture inline", command: "toggleImages"),
         KeyEntry("Vim 모드 켜고 끄기", words: "빔 vi vim", command: "toggleVim"),
         KeyEntry("단축키 찾기", "F1|⇧⌘P", vim: "Space ?|Space :|:help|:h", words: "도움말 명령 키 목록 help command palette", command: "keySearch"),
 

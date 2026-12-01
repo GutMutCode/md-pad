@@ -68,6 +68,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .toggleRelativeLineNumbers: toggleRelativeLineNumbers()
         case .toggleHeadingSize: toggleHeadingSize()
         case .toggleHideMarkup: toggleHideMarkup()
+        case .toggleImages: toggleImages()
         case .pickTheme: pickTheme()
         case .quit: window.performClose(nil)
         }

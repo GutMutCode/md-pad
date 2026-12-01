@@ -61,6 +61,8 @@ extension AppDelegate {
     }
 
     func afterDocumentShown() {
+        // 문서가 이미지 파일이면 그 문서를 띄운 칸마다 그림을 덮는다.
+        for pane in panes { pane.showImage() }
         scheduleSessionSave()
         refreshSidebarDocument()
         updateTitle()
@@ -102,6 +104,12 @@ extension AppDelegate {
             return nil
         }
 
+        if MarkdownImages.isImageFile(url.path) {
+            guard FileManager.default.fileExists(atPath: url.path) else { return "파일을 열 수 없습니다. 그런 파일이 없습니다." }
+            openImage(url)
+            return nil
+        }
+
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -116,6 +124,15 @@ extension AppDelegate {
         editor.folds.restore(FoldMemory.locate(editor.text, foldMemory.folds(for: url.path)))
         AppDelegate.recentFiles.add(url.path)
         return nil
+    }
+
+    // 이미지 파일을 문서로 연다. 칸에는 그림을 보여 주고(EditorPane.showImage), 글은 비어 있으며 저장하지 않는다.
+    func openImage(_ url: URL) {
+        let document = blankOrNewDocument()
+        showDocument(document)
+        document.isImage = true
+        setDocument(url, "")
+        AppDelegate.recentFiles.add(url.path)
     }
 
     // 문서의 지금 접힘을 기억한다. 칸에 띄워 둔 문서는 그 칸의 접힘을 쓴다.
@@ -164,11 +181,23 @@ extension AppDelegate {
     }
 
     func save(_ document: OpenDocument) -> Bool {
+        if refuseToSaveImage(document) { return true }
         guard let url = document.path else { return saveAs(document) }
         return writeFile(document, url)
     }
 
+    // 이미지 파일을 연 문서는 저장할 글이 없다. 저장하면 그림 파일이 빈 글로 덮어써진다.
+    func refuseToSaveImage(_ document: OpenDocument) -> Bool {
+        guard document.isImage else { return false }
+
+        // Vim은 저장 명령 뒤에 "저장했습니다."를 적으므로, 그 뒤에 알려야 이 말이 남는다.
+        DispatchQueue.main.async { [weak self] in self?.notice("이미지는 저장하지 않습니다.") }
+        return true
+    }
+
     func saveAs(_ document: OpenDocument) -> Bool {
+        if refuseToSaveImage(document) { return true }
+
         // 어느 글을 저장하는지 보이도록 그 문서를 올린다.
         showDocument(document)
         let panel = NSSavePanel()
@@ -187,6 +216,9 @@ extension AppDelegate {
 
     // 접기와 구역만 보기는 화면에서 숨길 뿐이라 항상 문서 전체를 저장한다.
     func writeFile(_ document: OpenDocument, _ url: URL) -> Bool {
+        // 어느 길로 왔든 그림 파일에는 글을 쓰지 않는다.
+        if document.isImage { return true }
+
         let text = document.text
 
         // 편집 중 섞인 줄바꿈을 원래 파일의 방식(LF 또는 CRLF)으로 맞춘다.

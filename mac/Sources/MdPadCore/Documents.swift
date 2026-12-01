@@ -159,6 +159,7 @@ public enum HostCommand {
     case toggleRelativeLineNumbers
     case toggleHeadingSize
     case toggleHideMarkup
+    case toggleImages
     case pickTheme
     case quit
 }
@@ -249,7 +250,11 @@ public final class OpenDocument {
 
     public var name: String { path?.lastPathComponent ?? "제목 없음" }
     public var text: String { state.store.text as String }
-    public var isDirty: Bool { text != savedText }
+    // 글이 아니라 그림 파일을 연 문서. 칸에는 그림을 보여 주고, 글은 비어 있으며 고치거나 저장하지 않는다.
+    public var isImage = false
+
+    // 그림은 저장할 글이 없다. 그림 파일을 빈 글로 덮어쓰는 일이 없도록 고친 것으로 치지 않는다.
+    public var isDirty: Bool { !isImage && text != savedText }
 
     // 다른 파일이 이 자리에 들어와도 잃을 것이 없는 문서.
     public var isBlank: Bool { path == nil && state.store.text.length == 0 }

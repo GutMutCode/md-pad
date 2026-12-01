@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ImageIO
 import MdPadCore
 
 // 명세로 확인할 수 없는 부분을 실제 NSTextView에서 확인한다: 숨긴 줄의 배치, 입력기 경로, 물리 키, 실행 취소. 포커스를 가져가지 않는다.
@@ -90,6 +91,7 @@ final class SelfTest {
         fonts()
         hiding()
         editorLook()
+        inlineImages()
         largeFolds()
         narrowing()
         composition()
@@ -116,6 +118,132 @@ final class SelfTest {
         keys()
         print("\(passed) passed, \(failed) failed")
         return failed == 0
+    }
+
+    // 글 속 이미지와 이미지 파일 열기. Windows ui-features 14와 같은 것을 본다.
+    func inlineImages() {
+        if !app.scaleHeadings || !app.hideMarkup { app.setEditorLook(scaleHeadings: true, hideMarkup: true) }
+        if !app.showImages { app.toggleImages() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-images-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        // 가로 200점, 세로 100점의 그림.
+        let png = folder.appendingPathComponent("사진.png")
+        let context = CGContext(data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.2, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        let destination = CGImageDestinationCreateWithURL(png as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationFinalize(destination)
+
+        let text = "첫 줄\n![사진](사진.png)\n앞 ![사진](사진.png) 뒤\n![없음](없는.png)\n끝"
+        let note = folder.appendingPathComponent("노트.md")
+        try? text.write(to: note, atomically: true, encoding: .utf8)
+        view.vim?.enterNormal()
+        app.open(note)
+        editor.select(0)
+        app.updateShownLine()
+        check("그림을 읽음", waitUntil { ImageCache.get(png.path) != nil })
+        settle()
+
+        let ns = text as NSString
+        let alone = ns.range(of: "![사진](사진.png)").location
+        let sentence = ns.range(of: "앞 ").location
+        let inside = sentence + 2
+        let insideEnd = NSMaxRange(ns.range(of: "![사진](사진.png)", range: NSRange(location: inside, length: ns.length - inside)))
+        let missing = ns.range(of: "![없음]").location
+        func glyph(_ index: Int) -> Int {
+            layout.ensureLayout(for: view.textContainer!)
+            return layout.glyphIndexForCharacter(at: index)
+        }
+        func height(_ index: Int) -> CGFloat { layout.lineFragmentRect(forGlyphAt: glyph(index), effectiveRange: nil).height }
+        func property(_ index: Int) -> NSLayoutManager.GlyphProperty { layout.propertyForGlyph(at: glyph(index)) }
+        func x(_ index: Int) -> CGFloat { layout.location(forGlyphAt: glyph(index)).x }
+        func baseline(_ index: Int) -> CGFloat { layout.location(forGlyphAt: glyph(index)).y }
+        let normal = height(0)
+        // 화면에 그린 것을 읽어 그 점이 그림의 색(빨강)인가 본다.
+        func red(_ target: NSView, _ point: NSPoint) -> Bool {
+            guard let rep = target.bitmapImageRepForCachingDisplay(in: target.bounds) else { return false }
+            target.cacheDisplay(in: target.bounds, to: rep)
+            let x = Int(point.x * CGFloat(rep.pixelsWide) / target.bounds.width)
+            let y = Int((target.isFlipped ? point.y : target.bounds.height - point.y) * CGFloat(rep.pixelsHigh) / target.bounds.height)
+            guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+            // 화면의 색 공간으로 바뀌어 (0.8, 0.2, 0.2)가 조금 밝게 나온다. 빨강이 뚜렷이 큰가로 본다.
+            return color.redComponent > 0.6 && color.redComponent - color.greenComponent > 0.3 && color.redComponent - color.blueComponent > 0.3
+        }
+        // 글 대신 그린 그림의 가운데. 밑이 글의 기준선에서 틈만큼 위에 있다.
+        func inlineCenter(_ index: Int) -> NSPoint {
+            let fragment = layout.lineFragmentRect(forGlyphAt: glyph(index), effectiveRange: nil)
+            let origin = view.textContainerOrigin
+            return NSPoint(x: origin.x + fragment.minX + x(index) + 100, y: origin.y + fragment.minY + baseline(index) - HidingLayoutManager.picturePad - 50)
+        }
+        // 줄 맨 앞에 늘어놓은 그림의 가운데.
+        func topCenter(_ index: Int) -> NSPoint {
+            let fragment = layout.lineFragmentRect(forGlyphAt: glyph(index), effectiveRange: nil)
+            let origin = view.textContainerOrigin
+            return NSPoint(x: origin.x + fragment.minX + view.textContainer!.lineFragmentPadding + 100, y: origin.y + fragment.minY + HidingLayoutManager.picturePad + 50)
+        }
+
+        check("그림만 있는 줄은 그림만큼 높음", height(alone) >= 108 && height(alone) < 108 + normal, "\(height(alone)), 보통 \(normal)")
+        check("그림의 글은 숨기고 첫 글자가 그림 자리", property(alone).contains(.controlCharacter)
+            && (alone + 1..<NSMaxRange(ns.range(of: "![사진](사진.png)"))).allSatisfy { property($0).contains(.null) })
+        check("문장 속 그림은 그림 폭만큼 자리를 차지", abs(x(insideEnd) - x(inside) - 200) < 1, "\(x(insideEnd) - x(inside))")
+        check("문장의 글은 그림 밑에 맞춤", baseline(sentence) >= 108, "\(baseline(sentence))")
+        check("없는 그림은 글 그대로", abs(height(missing) - normal) < 0.5 && property(missing) == [])
+        check("그림을 그 자리에 그림", red(view, inlineCenter(alone)) && red(view, inlineCenter(inside)))
+
+        // 커서가 들어온 줄은 그림을 줄 맨 앞에 두고 원래 글을 그 아래에 보여 준다.
+        editor.select(alone + 2)
+        app.updateShownLine()
+        settle()
+        check("커서 줄은 글을 보여 줌", property(alone) == [] && property(alone + 1) == [])
+        check("커서 줄의 글은 그림 아래", baseline(alone) > 108 && height(alone) > 108 + normal * 0.9, "\(baseline(alone)) \(height(alone))")
+        check("커서 줄의 그림은 줄 맨 앞에 그림", red(view, topCenter(alone)))
+        let tall = NSRect(x: 0, y: 0, width: 2, height: height(alone))
+        check("커서는 글자 높이로 그림", view.textHeight(tall).height < normal * 1.1 && view.textHeight(tall).maxY == tall.maxY, "\(view.textHeight(tall))")
+        check("보통 줄의 커서는 그대로", view.textHeight(NSRect(x: 0, y: 0, width: 2, height: normal)).height == normal)
+
+        // 꾸밈 기호를 숨기지 않으면 모든 줄이 글을 보여 준다.
+        app.setEditorLook(scaleHeadings: true, hideMarkup: false)
+        check("기호를 숨기지 않으면 그림 아래에 글", property(inside) == [] && baseline(sentence) > 108 && height(sentence) > 108 + normal * 0.9)
+        app.setEditorLook(scaleHeadings: true, hideMarkup: true)
+
+        // Space t i로 끄고 켠다. 다음 실행에도 기억한다.
+        press(kVK_Space, characters: " ")
+        press(kVK_ANSI_T, characters: "t")
+        press(kVK_ANSI_I, characters: "i")
+        check("Space t i는 그림을 끔", !app.showImages && app.imagesMenuItem.state == .off && UserDefaults.standard.object(forKey: AppDelegate.imagesKey) as? Bool == false)
+        check("끄면 줄이 보통 높이", abs(height(alone) - normal) < 0.5 && abs(height(inside) - normal) < 0.5, "\(height(alone))")
+        check("끄면 그림을 그리지 않음", !red(view, topCenter(alone)) && !red(view, topCenter(inside)))
+        app.toggleImages()
+        check("다시 켬", app.showImages && height(inside) >= 108)
+
+        // 그림 파일을 열면 칸에 그림과 크기를 보여 주고, 글을 쳐도 그림 파일은 그대로다.
+        let original = try? Data(contentsOf: png)
+        app.open(png)
+        check("그림 파일은 그림 문서로 엶", app.current.isImage && !app.focused.cover.isHidden && app.current.name == "사진.png")
+        check("그림의 크기를 보여 줌", waitUntil { app.focused.cover.note.stringValue == "200 × 100" }, app.focused.cover.note.stringValue)
+        let cover = app.focused.cover
+        cover.layoutSubtreeIfNeeded()
+        check("칸에 그림을 그림", red(cover, NSPoint(x: cover.imageView.frame.midX, y: cover.imageView.frame.midY)))
+        check("그림 문서는 고칠 수 없음", !view.isEditable && editor.readOnly)
+        press(kVK_ANSI_I, characters: "i")
+        view.insertText("글", replacementRange: NSRange(location: NSNotFound, length: 0))
+        press(kVK_Escape, characters: "\u{1b}")
+        press(kVK_ANSI_P, characters: "p")
+        check("그림 문서에는 글이 들어가지 않음", editor.store.text.length == 0 && !app.current.isDirty, editor.store.text as String)
+        _ = app.save(app.current)
+        check("저장해도 그림 파일은 그대로", (try? Data(contentsOf: png)) == original)
+        check("저장하지 않는다고 알림", waitUntil { app.status.stringValue == "이미지는 저장하지 않습니다." }, app.status.stringValue)
+        let image = app.current!
+
+        // 글 문서로 돌아오면 그림을 걷고 다시 고칠 수 있다.
+        app.open(note)
+        check("글 문서로 가면 그림을 걷음", app.focused.cover.isHidden && view.isEditable && !editor.readOnly)
+        app.removeDocument(image)
+        app.removeDocument(app.current)
     }
 
     // 서식 명령과 Option 키. 한글 입력 상태에서도 물리 키로 받는다.
@@ -1233,6 +1361,20 @@ final class SelfTest {
         let language = view.textStorage!.attribute(AppDelegate.languageKey, at: arrow.location, effectiveRange: &languageRange) as? String
         check("한글 옆의 ->도 영문으로 잡아 합자가 됨", language == "en" && languageRange == arrow, "\(String(describing: language)) \(languageRange)")
         check("한글은 그대로", view.textStorage!.attribute(AppDelegate.languageKey, at: arrow.location - 2, effectiveRange: nil) == nil)
+
+        // 배치할 때 글꼴이 글리프 모양을 바꿔도, 여는 괄호 뒤의 한글처럼 숨긴 글자는 숨긴 채로 둔다.
+        app.load("첫\n[할 일](할일.md) 끝")
+        editor.select(0)
+        app.updateShownLine()
+        settle()
+        layout.ensureLayout(for: view.textContainer!)
+        let address = (editor.store.text).range(of: "(할일.md)")
+        func x(_ index: Int) -> CGFloat { layout.location(forGlyphAt: layout.glyphIndexForCharacter(at: index)).x }
+        check("링크의 한글 주소도 숨김", (address.location..<NSMaxRange(address)).allSatisfy(glyphHidden), "\((address.location..<NSMaxRange(address)).map(glyphHidden))")
+        check("숨긴 한글 주소는 자리를 차지하지 않음", abs(x(NSMaxRange(address)) - x(address.location)) < 0.5, "\(x(NSMaxRange(address)) - x(address.location))")
+        app.load(text)
+        editor.select(ns.length)
+        settle()
 
         // 커서가 들어온 줄은 기호를 다시 보여 주고, 떠난 줄은 숨긴다.
         editor.select(strong + 3)

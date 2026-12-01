@@ -64,6 +64,8 @@ extension AppDelegate {
         pane.lineNumbers.lineColor = color("muted", .secondaryLabelColor)
         pane.lineNumbers.caretLineColor = color("foreground", .textColor)
         pane.lineNumbers.needsDisplay = true
+        pane.cover.background = background
+        pane.cover.note.textColor = color("muted", .secondaryLabelColor)
     }
 
     // 보기 메뉴의 테마. 고른 테마에 체크 표시가 붙는다.

@@ -2,6 +2,13 @@ import AppKit
 import Carbon.HIToolbox
 import MdPadCore
 
+// 글 속 이미지 하나와 그 주소가 가리키는 파일(InlineImages). 위치는 문서 전체 기준이다.
+struct InlineImage: Equatable {
+    let start: Int
+    let end: Int
+    let path: String
+}
+
 // 접힘과 구역 밖의 글을 화면에서 숨긴다. TextKit 2에는 글리프를 숨기는 길이 없어서 TextKit 1을 쓴다.
 final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     weak var editor: EditorBuffer?
@@ -18,6 +25,17 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     private(set) var shownLine = NSRange(location: NSNotFound, length: 0)
     // 기호 글자는 한 칸 폭이라 한글(두 칸) 옆에서 작아 보이므로 이만큼 키워 그린다. Windows와 같다.
     static let symbolScale: CGFloat = 1.4
+
+    // 글 속 이미지(InlineImages). 그릴 수 있는 주소의 것만 차례대로 둔다. 꺼 두면 비어 있다(EditorLook).
+    private(set) var images: [InlineImage] = []
+    // 꾸밈 기호 숨기기가 켜져 있는가. 켜져 있으면 커서가 없는 줄의 그림은 글 대신 그 자리에 그린다.
+    private(set) var hideMarkup = false
+    // 그림이 차지해도 되는 높이를 정하는 편집기 높이. 칸 크기가 바뀌면 EditorDocumentView가 알려 준다.
+    private(set) var viewportHeight: CGFloat = 0
+    // 그림 위아래의 틈과, 그림이 편집기 높이에서 차지해도 되는 몫. Windows와 같다.
+    static let picturePad: CGFloat = 4
+    static let heightShare: CGFloat = 0.8
+    static let leastMaxHeight: CGFloat = 120
 
     override init() {
         super.init()
@@ -64,12 +82,135 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     // setMarks가 글 끝에서의 거리를 재려고 기억하는 글 길이.
     private var marksTextLength = 0
 
+    // 커서 줄이 바뀌면 그 줄의 모양이 바뀌는가. 숨긴 기호나, 글 대신 그리는 그림이 있을 때다.
+    var changesWithShownLine: Bool { !marks.isEmpty || (hideMarkup && !images.isEmpty) }
+
+    // 글 속 이미지를 바꾼다. 달라진 그림의 줄만 다시 배치한다. 글이 바뀐 곳 뒤의 그림은 글 끝에서의 거리로 맞춰 본다.
+    func setImages(_ new: [InlineImage], hideMarkup hides: Bool) {
+        let old = images
+        let oldLength = imagesTextLength
+        let oldHides = hideMarkup
+        images = new
+        hideMarkup = hides
+        guard let storage = textStorage else { return }
+        imagesTextLength = storage.length
+        if oldHides != hides {
+            invalidateImageLines(old + new)
+            return
+        }
+        guard old != new || oldLength != storage.length else { return }
+
+        var prefix = 0
+        while prefix < old.count && prefix < new.count && old[prefix] == new[prefix] { prefix += 1 }
+        var suffix = 0
+        while suffix < old.count - prefix && suffix < new.count - prefix {
+            let a = old[old.count - 1 - suffix], b = new[new.count - 1 - suffix]
+            guard a.path == b.path, a.end - a.start == b.end - b.start, oldLength - a.start == storage.length - b.start else { break }
+            suffix += 1
+        }
+        let changed = Array(old[prefix..<(old.count - suffix)]) + Array(new[prefix..<(new.count - suffix)])
+        invalidateImageLines(changed.filter { $0.end <= storage.length })
+    }
+
+    private var imagesTextLength = 0
+
+    // 그림을 다 읽었거나 파일이 바뀌었다. 그림이 든 줄을 모두 다시 배치한다.
+    func picturesChanged() {
+        invalidateImageLines(images)
+    }
+
+    // 편집기 높이가 바뀌면 그림이 차지해도 되는 높이도 바뀐다.
+    func setViewportHeight(_ height: CGFloat) {
+        guard height != viewportHeight else { return }
+        viewportHeight = height
+        if !images.isEmpty { DispatchQueue.main.async { [weak self] in self?.picturesChanged() } }
+    }
+
+    // 다른 프로그램에서 그림을 바꿨을 수 있다. 다시 보게 하면 바뀐 그림이 있을 때 ImageCache가 알려 준다.
+    func recheckPictures() {
+        for image in images { _ = ImageCache.get(image.path) }
+    }
+
+    private func invalidateImageLines(_ list: [InlineImage]) {
+        guard let storage = textStorage, !list.isEmpty else { return }
+        let text = storage.string as NSString
+        for image in list where image.start < text.length {
+            invalidate(text.lineRange(for: NSRange(location: image.start, length: 0)))
+        }
+        // 줄 높이가 바뀌므로 편집기 높이도 다시 맞춘다. 글을 고치는 도중일 수 있으므로 끝난 뒤에 한다.
+        DispatchQueue.main.async { [weak self] in
+            for view in self?.textContainers.compactMap(\.textView) ?? [] { view.sizeToFit() }
+        }
+    }
+
+    // 그림과 화면에 그릴 크기. 아직 읽지 못했거나 그릴 수 없으면 nil이다. 글의 폭과 편집기 높이 안에 들어가게 줄인다.
+    // 그림의 점 하나를 화면의 한 단위로 본다(웹 브라우저와 같다).
+    func picture(_ image: InlineImage) -> (picture: ImageCache.Picture, size: NSSize)? {
+        guard let picture = ImageCache.get(image.path) else { return nil }
+        let container = textContainers.first
+        let width = (container?.size.width ?? 0) - 2 * (container?.lineFragmentPadding ?? 0)
+        let maxWidth = width > 0 && width < 32000 ? width.rounded(.down) - 1 : 600
+        let maxHeight = viewportHeight > 0 ? max(HidingLayoutManager.leastMaxHeight, (viewportHeight * HidingLayoutManager.heightShare).rounded(.down)) : .infinity
+        let fitted = MarkdownImages.fit(Double(picture.width), Double(picture.height), Double(maxWidth), Double(maxHeight))
+        return fitted.width > 0 ? (picture, NSSize(width: fitted.width, height: fitted.height)) : nil
+    }
+
+    // Start가 index 이상인 첫 이미지. 이미지는 차례대로 들어 있다.
+    func firstImage(startingAt index: Int) -> Int {
+        var low = 0
+        var high = images.count
+        while low < high {
+            let mid = (low + high) / 2
+            if images[mid].start < index { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
+    // index를 덮은 이미지(글 대신 그림을 그리는 줄의 것만).
+    func inlineImage(at index: Int) -> InlineImage? {
+        guard hideMarkup, !images.isEmpty else { return nil }
+        var low = 0
+        var high = images.count
+        while low < high {
+            let mid = (low + high) / 2
+            if images[mid].end <= index { low = mid + 1 } else { high = mid }
+        }
+        guard low < images.count, images[low].start <= index, !NSLocationInRange(images[low].start, shownLine) else { return nil }
+        return images[low]
+    }
+
+    // 글을 그대로 보여 주는 줄의 맨 앞에 늘어놓을 그림과 자리(줄 조각의 왼쪽 위 기준). 폭이 넘치면 다음 줄로 내린다.
+    // 글 사이에 끼우지 않는 것은, 그림 바로 앞뒤의 글자가 화면의 같은 자리를 놓고 다투어 커서가 제 글자 위에 서지 못하기 때문이다(Windows와 같다).
+    func topPictures(_ line: NSRange) -> (height: CGFloat, items: [(picture: ImageCache.Picture, rect: NSRect)]) {
+        // 꾸밈 기호를 숨기는 줄에서는 그림이 글 자리를 차지하므로 여기에 늘어놓지 않는다.
+        guard !images.isEmpty, !hideMarkup || NSLocationInRange(line.location, shownLine) else { return (0, []) }
+        let pad = HidingLayoutManager.picturePad
+        let container = textContainers.first
+        let maxX = (container?.size.width ?? 0) - 2 * (container?.lineFragmentPadding ?? 0)
+        var items: [(picture: ImageCache.Picture, rect: NSRect)] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        var index = firstImage(startingAt: line.location)
+        while index < images.count && images[index].start < NSMaxRange(line) {
+            defer { index += 1 }
+            guard let (picture, size) = picture(images[index]) else { continue }
+            if x > 0 && x + size.width > maxX {
+                y += rowHeight
+                x = 0
+                rowHeight = 0
+            }
+            items.append((picture, NSRect(x: x, y: y + pad, width: size.width, height: size.height)))
+            x += size.width
+            rowHeight = max(rowHeight, size.height + 2 * pad)
+        }
+        return (y + rowHeight, items)
+    }
+
     // 기호를 보여 줄 줄을 바꾼다. 떠난 줄과 들어온 줄만 다시 배치한다.
     func showLine(_ line: NSRange) {
         guard line != shownLine else { return }
         let previous = shownLine
         shownLine = line
-        guard !marks.isEmpty else { return }
+        guard changesWithShownLine else { return }
         if previous.location != NSNotFound { invalidate(previous) }
         if line.location != NSNotFound { invalidate(line) }
     }
@@ -148,17 +289,27 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         font: NSFont,
         forGlyphRange range: NSRange
     ) -> Int {
-        if hidden.isEmpty && marks.isEmpty { return 0 }
+        let drawsInline = hideMarkup && !images.isEmpty
+        if hidden.isEmpty && marks.isEmpty && !drawsInline { return 0 }
 
         var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
         var replaced = Array(UnsafeBufferPointer(start: glyphs, count: range.length))
         var space: CGGlyph?
+        // 한 이미지의 글자는 이어져 있으므로 그림이 있는지 한 번만 본다.
+        var lastImage: (start: Int, drawn: Bool)?
+        func drawn(_ image: InlineImage) -> Bool {
+            if lastImage?.start != image.start { lastImage = (image.start, picture(image) != nil) }
+            return lastImage!.drawn
+        }
         for i in 0..<range.length {
             let index = characterIndexes[i]
             // 줄바꿈은 남긴다. 함께 숨기면 앞뒤 줄이 한 줄로 붙어 다음에 보이는 줄이 엉뚱한 곳에서 꺾인다.
             if changed[i].contains(.controlCharacter) { continue }
             if isHidden(index) {
                 changed[i] = .null
+            } else if drawsInline, let image = inlineImage(at: index), drawn(image) {
+                // 그림이 그 글의 자리를 차지한다. 첫 글자는 그림 폭의 빈칸이 되고(shouldUse, boundingBoxForControlGlyphAt) 나머지는 숨긴다.
+                changed[i] = index == image.start ? .controlCharacter : .null
             } else if let mark = mark(at: index) {
                 // 기호(◉ , ☐)를 그릴 자리는 그 글자 수만큼 빈칸을 두고 drawGlyphs가 그 위에 그린다. 나머지는 폭 없이 숨긴다.
                 if let symbol = mark.symbol, index - mark.start < (symbol as NSString).length {
@@ -189,12 +340,60 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
         let chars = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
-        guard chars.length > 0, hiddenSet.covers(chars.location, NSMaxRange(chars)) else { return false }
+        guard chars.length > 0 else { return false }
+        if hiddenSet.covers(chars.location, NSMaxRange(chars)) {
+            lineFragmentRect.pointee.size.height = 0
+            lineFragmentUsedRect.pointee.size = .zero
+            baselineOffset.pointee = 0
+            return true
+        }
+        guard !images.isEmpty, let storage = textStorage else { return false }
 
-        lineFragmentRect.pointee.size.height = 0
-        lineFragmentUsedRect.pointee.size = .zero
-        baselineOffset.pointee = 0
+        // 글 대신 그린 그림은 밑이 글의 기준선에 닿게 올라앉는다(Windows의 TextEmbeddedObject와 같다). 줄은 가장 큰 그림만큼 높아진다.
+        let pad = HidingLayoutManager.picturePad
+        var inline: CGFloat = 0
+        var index = firstImage(startingAt: chars.location)
+        while index < images.count && images[index].start < NSMaxRange(chars) {
+            if inlineImage(at: images[index].start) != nil, let (_, size) = picture(images[index]) { inline = max(inline, size.height + 2 * pad) }
+            index += 1
+        }
+
+        // 글을 그대로 보여 주는 줄은 첫 조각 위에 그림을 늘어놓고 글을 그 아래로 내린다.
+        let line = (storage.string as NSString).lineRange(for: NSRange(location: chars.location, length: 0))
+        let top = line.location == chars.location ? topPictures(line).height : 0
+        guard inline > 0 || top > 0 else { return false }
+
+        var baseline = baselineOffset.pointee
+        var grow: CGFloat = 0
+        if inline > baseline {
+            grow += inline - baseline
+            baseline = inline
+        }
+        grow += top
+        baseline += top
+        lineFragmentRect.pointee.size.height += grow
+        lineFragmentUsedRect.pointee.size.height += grow
+        baselineOffset.pointee = baseline
         return true
+    }
+
+    // 글 대신 그림을 그리는 이미지의 첫 글자는 그림 폭만큼의 빈칸이다.
+    func layoutManager(_ layoutManager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction, forControlCharacterAt charIndex: Int) -> NSLayoutManager.ControlCharacterAction {
+        guard let image = inlineImage(at: charIndex), image.start == charIndex else { return action }
+        return .whitespace
+    }
+
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        boundingBoxForControlGlyphAt glyphIndex: Int,
+        for textContainer: NSTextContainer,
+        proposedLineFragment proposedRect: NSRect,
+        glyphPosition: NSPoint,
+        characterIndex charIndex: Int
+    ) -> NSRect {
+        guard let image = inlineImage(at: charIndex), let (_, size) = picture(image) else { return .zero }
+        // 높이는 줄 조각을 정할 때(shouldSetLineFragmentRect) 따로 늘리므로 여기서는 폭만 잡는다.
+        return NSRect(x: glyphPosition.x, y: glyphPosition.y, width: size.width, height: 0)
     }
 
     // 접힌 줄 끝에 `...`을 그린다. 글에는 넣지 않으므로 저장에도 들어가지 않는다.
@@ -214,6 +413,49 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             ("..." as NSString).draw(at: NSPoint(x: origin.x + used.maxX, y: origin.y + used.minY), withAttributes: attributes)
         }
         drawSymbols(chars, at: origin)
+        drawPictures(chars, at: origin)
+    }
+
+    // 글 속 이미지를 그린다. 글 대신 그리는 그림은 빈칸 자리에, 글을 보여 주는 줄의 그림은 그 줄의 첫 조각 위에 그린다.
+    private func drawPictures(_ chars: NSRange, at origin: NSPoint) {
+        guard !images.isEmpty, let storage = textStorage, chars.location < storage.length else { return }
+        let text = storage.string as NSString
+        let pad = HidingLayoutManager.picturePad
+        let first = text.lineRange(for: NSRange(location: chars.location, length: 0)).location
+        var drawnLines = Set<Int>()
+        var index = firstImage(startingAt: first)
+        while index < images.count && images[index].start < NSMaxRange(chars) {
+            defer { index += 1 }
+            let image = images[index]
+            guard image.start < storage.length, !isHidden(image.start) else { continue }
+
+            // 그리는 범위 밖까지 그려도 화면은 그 범위만 다시 칠하므로 해가 없다.
+            if inlineImage(at: image.start) != nil {
+                guard let (picture, size) = picture(image) else { continue }
+                let glyph = glyphIndexForCharacter(at: image.start)
+                let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let location = location(forGlyphAt: glyph)
+                let bottom = origin.y + fragment.minY + location.y - pad
+                draw(picture, in: NSRect(x: origin.x + fragment.minX + location.x, y: bottom - size.height, width: size.width, height: size.height))
+                continue
+            }
+
+            let line = text.lineRange(for: NSRange(location: image.start, length: 0))
+            guard drawnLines.insert(line.location).inserted else { continue }
+            let pictures = topPictures(line)
+            guard !pictures.items.isEmpty else { continue }
+            let fragment = lineFragmentRect(forGlyphAt: glyphIndexForCharacter(at: line.location), effectiveRange: nil)
+            let left = origin.x + fragment.minX + (textContainers.first?.lineFragmentPadding ?? 0)
+            for (picture, rect) in pictures.items {
+                draw(picture, in: rect.offsetBy(dx: left, dy: origin.y + fragment.minY))
+            }
+        }
+    }
+
+    // 화면의 점에 맞춰 그려야 흐려지지 않는다.
+    private func draw(_ picture: ImageCache.Picture, in rect: NSRect) {
+        let box = NSRect(x: rect.minX.rounded(), y: rect.minY.rounded(), width: rect.width, height: rect.height)
+        picture.image.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
     }
 
     // 제목의 단계 아이콘과 체크박스를 비워 둔 칸에 키워 그린다. 키운 글자는 원래 글자 칸의 가운데에 맞춘다.
@@ -588,6 +830,7 @@ final class EditorView: NSTextView {
 
     // Normal 모드에서는 글자를 덮는 커서로 그린다.
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        let rect = textHeight(rect)
         guard vim?.state == .normal else {
             super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
             return
@@ -598,6 +841,19 @@ final class EditorView: NSTextView {
         }
         color.withAlphaComponent(0.45).setFill()
         blockRect(rect).fill(using: .sourceOver)
+    }
+
+    // 그림(InlineImages)이 든 줄은 줄이 그림만큼 높다. 커서는 그 줄의 맨 아래에 있는 글자의 높이로 그린다.
+    // 본문 줄 높이의 2.5배를 넘으면 그림이 든 줄로 본다. 가장 큰 제목(1.4배)은 넘지 않는다. Windows의 EditorBuffer.CharacterRect와 같다.
+    func textHeight(_ rect: NSRect) -> NSRect {
+        guard let layoutManager, let textStorage else { return rect }
+        let body = font ?? .systemFont(ofSize: 15)
+        let normal = layoutManager.defaultLineHeight(for: body) * 1.2
+        guard rect.height > normal * 2.5 else { return rect }
+        let index = min(selectedRange().location, textStorage.length - 1)
+        let here = index >= 0 ? textStorage.attribute(.font, at: index, effectiveRange: nil) as? NSFont ?? body : body
+        let height = layoutManager.defaultLineHeight(for: here) * 1.2
+        return NSRect(x: rect.minX, y: rect.maxY - height, width: rect.width, height: height)
     }
 
     // 커서 아래 글자의 폭으로 그린다. 글꼴의 가장 넓은 글자 폭(두 칸짜리 글자)으로 그리면 영문 위에서 두 배로 넓다.
@@ -665,6 +921,8 @@ final class EditorDocumentView: NSView {
         let width = max(0, clip.bounds.width - insets.left - insets.right)
         if editor.frame.origin != .zero { editor.setFrameOrigin(.zero) }
         if editor.frame.width != width { editor.setFrameSize(NSSize(width: width, height: editor.frame.height)) }
+        // 글 속 그림은 편집기 높이의 80%까지 차지한다.
+        (editor.layoutManager as? HidingLayoutManager)?.setViewportHeight(clip.bounds.height)
         let size = NSSize(width: width, height: max(editor.frame.height + editor.scrollRoomBelow, clip.bounds.height))
         if frame.size != size { setFrameSize(size) }
         // 여백이 바뀌면 클립 뷰가 왼쪽 여백만큼 앞으로 굴러 있어야 글이 줄 번호 칸 밑에 깔리지 않는다.

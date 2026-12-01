@@ -454,6 +454,7 @@ func vimHostCommands() {
     command(" tZ", .toggleZenFullscreen)
     command(" tl", .toggleLineNumbers)
     command(" tr", .toggleRelativeLineNumbers)
+    command(" ti", .toggleImages)
     command(" tc", .pickTheme)
     command(" qq", .quit)
 

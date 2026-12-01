@@ -15,6 +15,9 @@ final class EditorPane {
     var document: OpenDocument!
     // Vim 입력 모드에서 제목을 본문 크기로 두는 줄(EditorLook).
     var rawLine: NSRange?
+    // 이미지 파일을 연 문서는 편집기 위에 그림을 덮어 보여 준다.
+    let cover = ImageCover()
+    private var imageObserver: NSObjectProtocol?
 
     init() {
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -48,8 +51,18 @@ final class EditorPane {
         label.isHidden = true
         root.label = label
         root.scroll = scroll
+        root.cover = cover
         root.addSubview(label)
         root.addSubview(scroll)
+        root.addSubview(cover)
+        cover.isHidden = true
+        // 그림을 눌러도 이 칸이 지금 칸이 된다. 키는 그 아래의 편집기가 받는다.
+        cover.onClick = { [unowned self] in view.window?.makeFirstResponder(view) }
+        imageObserver = NotificationCenter.default.addObserver(forName: ImageCache.changed, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            layout.picturesChanged()
+            if !cover.isHidden { showImage() }
+        }
     }
 
     var store: TextViewStore { document.state.store as! TextViewStore }
@@ -61,6 +74,29 @@ final class EditorPane {
         document = next
         if let editor { editor.switchTo(next.state) } else { editor = EditorBuffer(document: next.state) }
         attachStorage()
+        showImage()
+    }
+
+    // 그림 파일이 바뀌었을 수 있을 때(다른 프로그램에서 돌아왔을 때). 다시 그리면서 파일을 한 번 더 본다.
+    func refreshImages() {
+        showImage()
+        layout.recheckPictures()
+    }
+
+    // 문서가 이미지 파일이면 그림을 덮어 보여 주고, 아니면 걷는다. 그림을 띄운 동안에는 그 아래의 빈 글을 고치지 못하게 한다.
+    func showImage() {
+        let path = document?.isImage == true ? document.path?.path : nil
+        cover.isHidden = path == nil
+        view.isEditable = path == nil
+        editor?.readOnly = path != nil
+        guard let path else {
+            cover.show(nil, note: "")
+            return
+        }
+
+        // 그림은 뒤에서 읽는다. 다 읽으면 ImageCache.changed로 다시 부른다.
+        let picture = ImageCache.get(path)
+        cover.show(picture, note: picture.map { "\($0.width) × \($0.height)" } ?? (ImageCache.isLoading(path) ? "" : "이 그림은 보여 줄 수 없습니다."))
     }
 
     // 배치를 이 칸의 문서의 글로 옮긴다. replaceTextStorage는 같은 글을 보는 다른 칸의 배치까지 옮기므로 하나만 뗀다.
@@ -75,6 +111,7 @@ final class EditorPane {
 
     // 칸을 닫는다. 문서는 문서 목록에 남는다.
     func close() {
+        if let imageObserver { NotificationCenter.default.removeObserver(imageObserver) }
         editor.detach()
         layout.textStorage?.removeLayoutManager(layout)
         root.removeFromSuperview()
@@ -339,6 +376,7 @@ extension AppDelegate {
 final class PaneRootView: NSView {
     weak var label: NSTextField?
     weak var scroll: NSScrollView?
+    weak var cover: NSView?
 
     override var isFlipped: Bool { true }
 
@@ -347,6 +385,7 @@ final class PaneRootView: NSView {
         let labelHeight: CGFloat = label?.isHidden == false ? 18 : 0
         label?.frame = NSRect(x: 8, y: 2, width: max(0, bounds.width - 16), height: max(0, labelHeight - 2))
         scroll?.frame = NSRect(x: 0, y: labelHeight, width: bounds.width, height: max(0, bounds.height - labelHeight))
+        cover?.frame = scroll?.frame ?? bounds
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -492,5 +531,60 @@ final class SplitGrid: NSView {
 
     override func mouseUp(with event: NSEvent) {
         dragging = nil
+    }
+}
+
+// 이미지 파일을 연 문서의 칸에 덮는 그림과 크기. 그림은 칸에 맞춰 줄이고, 원래 크기보다 키우지는 않는다. Windows의 EditorPane.ShowImage와 같다.
+final class ImageCover: NSView {
+    let imageView = NSImageView()
+    let note = NSTextField(labelWithString: "")
+    var onClick: (() -> Void)?
+    var background = NSColor.textBackgroundColor {
+        didSet { needsDisplay = true }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        imageView.imageScaling = .scaleProportionallyDown
+        imageView.imageAlignment = .alignCenter
+        imageView.setAccessibilityIdentifier("ImageView")
+        note.alignment = .center
+        note.font = .systemFont(ofSize: 12)
+        note.setAccessibilityIdentifier("ImageNote")
+        addSubview(imageView)
+        addSubview(note)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    override var isFlipped: Bool { true }
+
+    func show(_ picture: ImageCache.Picture?, note text: String) {
+        imageView.image = picture?.image
+        note.stringValue = text
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let noteHeight: CGFloat = 26
+        note.frame = NSRect(x: 12, y: max(0, bounds.height - noteHeight), width: max(0, bounds.width - 24), height: 16)
+        imageView.frame = NSRect(x: 16, y: 16, width: max(0, bounds.width - 32), height: max(0, bounds.height - noteHeight - 16))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        background.setFill()
+        dirtyRect.fill()
+    }
+
+    // 그림과 글자 위를 눌러도 이 뷰가 받는다.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onClick?()
     }
 }

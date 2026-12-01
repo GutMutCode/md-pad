@@ -77,6 +77,22 @@ enum EditorLook {
 extension AppDelegate {
     static let headingSizeKey = "EditorHeadingSize"
     static let hideMarkupKey = "EditorHideMarkup"
+    static let imagesKey = "EditorImages"
+
+    @objc func toggleImages() {
+        showImages.toggle()
+        imagesMenuItem.state = showImages ? .on : .off
+        UserDefaults.standard.set(showImages, forKey: AppDelegate.imagesKey)
+        for pane in panes { applySyntax(pane) }
+        notice(showImages ? "글 속 이미지를 그 자리에 그립니다." : "글 속 이미지를 글 그대로 보여 줍니다.")
+    }
+
+    // 문서에 적힌 이미지 주소가 가리키는 파일. 문서의 폴더를 기준으로 하고, /로 시작하면 링크처럼 작업 폴더를 기준으로 한다.
+    func imageFile(_ document: OpenDocument?, _ target: String) -> String? {
+        let folder = document?.path?.deletingLastPathComponent().path
+        let fromRoot = folder != nil && target.hasPrefix("/")
+        return MarkdownImages.filePath(target, documentFolder: folder, projectRoot: fromRoot ? scopeFor(folder!) : nil)
+    }
 
     @objc func toggleHeadingSize() {
         setEditorLook(scaleHeadings: !scaleHeadings, hideMarkup: hideMarkup)
@@ -103,6 +119,10 @@ extension AppDelegate {
         guard let storage = pane.view.textStorage else { return }
         updateShownLine(pane)
         pane.layout.setMarks(hideMarkup ? MarkdownHighlight.marks(storage.string as NSString, spans) : [])
+        let images = showImages && pane.document?.isImage != true ? MarkdownImages.find(storage.string as NSString, spans).compactMap { image in
+            imageFile(pane.document, image.target).map { InlineImage(start: image.start, end: image.end, path: $0) }
+        } : []
+        pane.layout.setImages(images, hideMarkup: hideMarkup)
         applyLookFonts(storage, spans: spans, rawLine: pane.rawLine)
         if pane === focused { lookSpans = spans }
     }
@@ -143,7 +163,7 @@ extension AppDelegate {
                 i += 1
             }
         }
-        let symbols = symbolRunChanges(storage)
+        let symbols = symbolRunChanges(storage, spans: spans)
         guard !changes.isEmpty || !symbols.isEmpty else { return }
         storage.beginEditing()
         for (range, font) in changes { storage.addAttribute(.font, value: font, range: range) }
@@ -159,10 +179,18 @@ extension AppDelegate {
 
     // 글자는 옆 글자의 문자 체계로 모양을 잡으므로, 한글 옆의 ->는 한글로 다뤄져 합자가 되지 않는다.
     // 앱에 넣은 Maple Mono NF KR은 한글 체계에 합자를 걸어 두지 않았다. 기호 묶음을 영문으로 잡게 언어를 정한다.
+    // 숨기는 글(꾸밈 기호와 글 속 이미지)도 영문으로 잡아 앞 글과 따로 배치되게 한다. 앞 글과 한 묶음이면, 숨긴 글 안에서
+    // 기호나 공백 뒤에 오는 한글은 배치할 때(NSATSTypesetter) 글리프와 폭을 되찾아 "[할 일](할일.md)"의 주소 자리가 비고 그림 옆에 틈이 생긴다.
     // 이미 정해 둔 곳은 그대로 두고 달라진 곳만 돌려준다(true는 정하기, false는 지우기).
-    func symbolRunChanges(_ storage: NSTextStorage) -> [(NSRange, Bool)] {
+    func symbolRunChanges(_ storage: NSTextStorage, spans: [MarkdownHighlight.Span]) -> [(NSRange, Bool)] {
         let all = NSRange(location: 0, length: storage.length)
-        let wanted = AppDelegate.symbolRun.matches(in: storage.string, range: all).map(\.range)
+        let text = storage.string as NSString
+        let runs = NSMutableIndexSet()
+        for match in AppDelegate.symbolRun.matches(in: storage.string, range: all) { runs.add(in: match.range) }
+        if hideMarkup { for mark in MarkdownHighlight.marks(text, spans) where mark.end <= text.length { runs.add(in: NSRange(location: mark.start, length: mark.end - mark.start)) } }
+        if showImages { for image in MarkdownImages.find(text, spans) { runs.add(in: NSRange(location: image.start, length: image.end - image.start)) } }
+        var wanted: [NSRange] = []
+        runs.enumerateRanges(options: []) { range, _ in wanted.append(range) }
         var have: [NSRange] = []
         storage.enumerateAttribute(AppDelegate.languageKey, in: all) { value, range, _ in
             if value != nil { have.append(range) }
@@ -183,8 +211,8 @@ extension AppDelegate {
         let line = (storage.string as NSString).lineRange(for: NSRange(location: caret, length: 0))
         if line != pane.layout.shownLine {
             pane.layout.showLine(line)
-            // 기호가 나타나 글이 밀렸다. 커서를 밀린 글자 위에 다시 그린다.
-            if !pane.layout.marks.isEmpty { pane.view.remeasureCaret(line) }
+            // 기호나 그림이 나타나 글이 밀렸다. 커서를 밀린 글자 위에 다시 그린다.
+            if pane.layout.changesWithShownLine { pane.view.remeasureCaret(line) }
         }
 
         // 입력 모드는 지금 칸에만 있다.

@@ -894,6 +894,7 @@ public final class VimMode {
             else if c == "r" { host.run(.toggleRelativeLineNumbers) }
             else if c == "h" { host.run(.toggleHeadingSize) }
             else if c == "m" { host.run(.toggleHideMarkup) }
+            else if c == "i" { host.run(.toggleImages) }
             else { message = "없는 명령입니다: SPC t \(c)" }
         case VimMode.interfacePrefix:
             if c == "z" { host.run(.toggleZen) } else { message = "없는 명령입니다: SPC u \(c)" }

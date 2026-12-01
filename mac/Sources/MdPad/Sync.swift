@@ -53,6 +53,8 @@ extension AppDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        // 다른 프로그램에서 그림을 바꿨을 수 있다. 바뀌었으면 다시 읽는다.
+        for pane in panes { pane.refreshImages() }
         // 돌아왔으면 넘어갈 때 잡아 둔 올리기는 그만두고, 글쓰기를 멈췄을 때 올리기로 둔다.
         leaveTimer?.invalidate()
         if Date().timeIntervalSince(lastPull) >= AppDelegate.pullInterval { pullNow() }

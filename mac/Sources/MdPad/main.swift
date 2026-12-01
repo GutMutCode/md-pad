@@ -80,6 +80,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         item.state = scaleHeadings ? .on : .off
         return item
     }()
+    // 글 속 이미지 보기(InlineImages). 처음에는 켜져 있다.
+    var showImages = UserDefaults.standard.object(forKey: AppDelegate.imagesKey) as? Bool ?? true
+    lazy var imagesMenuItem: NSMenuItem = {
+        let item = NSMenuItem(title: "글 속 이미지 보기", action: #selector(toggleImages), keyEquivalent: "")
+        item.state = showImages ? .on : .off
+        return item
+    }()
     lazy var hideMarkupMenuItem: NSMenuItem = {
         let item = NSMenuItem(title: "꾸밈 기호 숨기기", action: #selector(toggleHideMarkup), keyEquivalent: "")
         item.state = hideMarkup ? .on : .off
@@ -336,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             relativeLineNumbersMenuItem!,
             headingSizeMenuItem,
             hideMarkupMenuItem,
+            imagesMenuItem,
             .separator(),
             item("이 구역 접기·펴기 (Tab)", #selector(toggleFoldCommand), ""),
             item("문서 전체 접기·펴기 (⇧Tab)", #selector(cycleFoldsCommand), ""),

@@ -178,8 +178,11 @@ public final class EditorBuffer {
     }
 
     public func replace(_ start: Int, _ length: Int, _ value: String) {
-        store.replace(NSRange(location: start + base, length: length), with: value)
+        if !readOnly { store.replace(NSRange(location: start + base, length: length), with: value) }
     }
+
+    // 그림을 띄운 칸에서는 명령이 글을 고치지 않는다. 키로 치는 글은 편집기의 isEditable이 막는다.
+    public var readOnly = false
 
     public func beginChange() { store.beginChange() }
     public func endChange() { store.endChange() }

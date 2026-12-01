@@ -66,13 +66,16 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 - 앱 아이콘(`MdPad.icns`)은 [assets/icon.svg](../assets/icon.svg)에서 [assets/make-icons.sh](../assets/make-icons.sh)로 만들어 넣어 둡니다. Windows 아이콘도 같은 원본에서 나옵니다.
 - 글꼴은 Windows와 같은 [assets/fonts](../assets/fonts/README.md)의 Maple Mono NF KR을 `build.sh`가 앱의 `Resources/fonts`에 넣고, 앱이 설치 없이 그 앱에서만 쓰도록 등록합니다. `swift run`으로 띄우면 저장소의 `assets/fonts`를 읽습니다. 한자는 설치된 Maple Mono NF CN, 없으면 시스템 글꼴로 나옵니다.
 - 꾸밈 기호 숨기기는 TextKit 1의 글리프를 숨기거나 빈칸으로 바꾸고, 제목 아이콘과 체크박스 기호는 그 빈칸 위에 그립니다. 커서 줄이 바뀔 때 그 줄만 다시 배치하도록 배치는 필요한 곳만 합니다(`allowsNonContiguousLayout`).
+- 글 속 이미지도 같은 방법입니다. 커서가 없는 줄에서는 이미지 글의 첫 글자를 그림 폭의 빈칸(제어 글자)으로 바꾸고 나머지를 숨긴 뒤 그 자리에 그림을 그리고, 커서 줄은 첫 줄 조각을 그림만큼 높여 그 위에 그림을 늘어놓습니다. 그림은 ImageIO로 뒤에서 읽고 사진의 방향대로 세웁니다.
+- 숨기는 글(꾸밈 기호와 이미지)은 앞 글과 따로 배치되도록 언어를 영문으로 정해 둡니다. 앞 글과 한 묶음이면 숨긴 글 안에서 기호나 공백 뒤에 오는 한글이 배치할 때 폭을 되찾아, `[할 일](할일.md)`의 주소 자리가 비어 보였습니다(Maple Mono NF KR에서만).
+- 이미지 주소가 `/`로 시작하면 링크처럼 작업 폴더 기준이라, Windows의 `C:/…` 같은 전체 경로는 없습니다. WebP는 macOS가 따로 설치한 것 없이 그립니다.
 - Git 동기화의 로그인은 git이 쓰는 자격 증명(키체인, SSH 키)이 맡습니다. Windows는 Git Credential Manager입니다.
 - 미리보기는 없지만, 미리보기를 두 번 누른 자리를 찾던 `PreviewJump.swift`는 두 앱이 함께 보는 [spec/functions/preview-jump.json](../spec/functions/preview-jump.json)의 사례를 맞추려고 남겨 둡니다. Windows의 `PreviewHtml.cs`와 같습니다.
 - 숨김 파일은 neotree 규칙에 macOS의 숨김(점으로 시작하는 이름 포함)을 더합니다. 이름에 `:`는 쓸 수 없습니다.
 - 지운 파일은 macOS 휴지통으로 갑니다.
 - [글 폴더](../README.md#글-폴더)는 `~/Documents/MdPad`이고, 문서 폴더가 OneDrive 안이면 `~/MdPad`입니다. 문서 폴더는 링크를 따라간 실제 위치로 판단합니다. iCloud Drive의 "데스크탑 및 문서 폴더"를 켜 두었다면 `~/Documents`는 iCloud로 동기화됩니다.
 - 자동 복구 복사본은 `~/Library/Application Support/MdPad/recovery`에 씁니다. 창마다 쥔 잠금은 flock입니다.
-- 설정(Vim 모드, 글자 크기, 줄 번호, 제목 크게, 꾸밈 기호 숨기기, Git 자동 동기화, 고른 글 폴더, 작업 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
+- 설정(Vim 모드, 글자 크기, 줄 번호, 제목 크게, 꾸밈 기호 숨기기, 글 속 이미지 보기, Git 자동 동기화, 고른 글 폴더, 작업 폴더, 창의 자리)은 macOS 기본 설정에 둡니다. 끝낼 때의 작업 상태(열린 파일, 커서, 사이드바, 집중 모드)는 `~/Library/Application Support/MdPad/session.json`에 두고, Windows 앱과 같은 모양입니다. `swift run`으로 띄운 앱은 번들 ID가 없어서 설치한 앱과 설정을 따로 둡니다.
 - 짝 글자가 고친 글은 실행 취소 한 번에 따로 되돌아갑니다. Windows는 이어서 친 글과 함께 되돌립니다.
 - 한 앱이 창 하나를 씁니다. 이미 떠 있을 때 파일을 열면 새 창이 아니라 탭으로 엽니다.
 - Windows는 화면 오류가 나도 프로그램이 꺼지지 않게 막지만, Swift는 오류로 꺼지는 것을 막을 수 없습니다. 꺼져도 자동 복구가 2초 전까지의 글을 살립니다.
@@ -80,7 +83,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 ## 구성
 
 - `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
-  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `FileIcons.swift` 사이드바 아이콘, `PreviewJump.swift` 미리보기를 두 번 누른 자리(사례 확인용), `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표, `LineNumbering.swift` 줄 번호와 상대 줄 번호에 쓸 글, `GitSync.swift` 글 폴더의 Git 동기화, `FoldMemory.swift` 파일마다 접힘 기억
-- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다. `LineNumbers.swift`는 편집기 왼쪽의 줄 번호 칸, `EditorLook.swift`는 제목 크기·꾸밈 기호 숨기기·굵게와 기울임 글꼴, `EditorPane.swift`는 칸 나누기, `Sync.swift`·`ClosingPush.swift`는 Git 동기화를 앱에 잇는 부분, `NoteCommands.swift`는 오늘 노트와 제목으로 새 노트입니다.
+  - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `FileIcons.swift` 사이드바 아이콘, `PreviewJump.swift` 미리보기를 두 번 누른 자리(사례 확인용), `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `MarkdownImages.swift` 글에서 이미지 찾기와 이미지 주소가 가리키는 파일, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표, `LineNumbering.swift` 줄 번호와 상대 줄 번호에 쓸 글, `GitSync.swift` 글 폴더의 Git 동기화, `FoldMemory.swift` 파일마다 접힘 기억
+- `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고 글 속 이미지를 그리며(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다. `ImageCache.swift`는 그림 파일을 뒤에서 읽어 두고 바뀌면 다시 읽습니다. `LineNumbers.swift`는 편집기 왼쪽의 줄 번호 칸, `EditorLook.swift`는 제목 크기·꾸밈 기호 숨기기·굵게와 기울임 글꼴, `EditorPane.swift`는 칸 나누기와 이미지 파일을 연 칸에 덮는 그림, `Sync.swift`·`ClosingPush.swift`는 Git 동기화를 앱에 잇는 부분, `NoteCommands.swift`는 오늘 노트와 제목으로 새 노트입니다.
 - `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
 - `build.sh`, `install.sh`, `Info.plist`
