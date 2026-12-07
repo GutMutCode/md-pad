@@ -80,6 +80,8 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        // 넘치지 않을 때는 스크롤 막대 자리를 비워, 편집기와의 경계에 줄이 둘로 보이지 않게 한다.
+        scroll.autohidesScrollers = true
         scroll.drawsBackground = false
 
         message.font = .systemFont(ofSize: 11)
@@ -350,6 +352,9 @@ extension AppDelegate: FileSidebarHost {
 
     func showSidebarPane() {
         sidebarPane.isHidden = false
+        // 켜자마자 지난번 사이드바를 되살릴 때는 창이 아직 자리를 잡지 않아 폭이 0이다. 그대로 폭을 정하면
+        // 나중에 사이드바가 창을 거의 다 차지하므로, 먼저 자리를 잡게 한다.
+        window.contentView?.layoutSubtreeIfNeeded()
         mainSplit.adjustSubviews()
         // 숨겼던 칸을 다시 보이면 NSSplitView가 편집기와 반씩 나누므로, 알맞은 폭이 아니면 220으로 둔다.
         let width = mainSplit.subviews.first?.frame.width ?? 0

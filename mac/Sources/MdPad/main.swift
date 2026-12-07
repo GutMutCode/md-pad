@@ -188,6 +188,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         sidebarPane.isHidden = true
         split.addArrangedSubview(sidebarPane)
         split.addArrangedSubview(paneHost)
+        // 창 크기를 바꾸면 편집기가 늘고 줄며, 사이드바는 폭을 지킨다.
+        split.setHoldingPriority(.defaultLow + 10, forSubviewAt: 0)
+        split.setHoldingPriority(.defaultLow, forSubviewAt: 1)
 
         for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
         commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
