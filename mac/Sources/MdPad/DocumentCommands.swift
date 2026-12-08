@@ -39,11 +39,16 @@ extension AppDelegate {
         if view.hasMarkedText() { view.unmarkText() }
         saveRecoveryCopy(current)
         recoveryTimer?.invalidate()
+        // 글을 바꿔 끼우고, 접힘과 커서를 되살리고, 색을 입히는 걸음마다 글자를 다시 놓으면 한문처럼 놓기 느린 글에서
+        // 눈에 띄게 늦다. 다 바꾼 뒤에 한 번만 놓는다.
+        let shown = view!
+        shown.defersLayout = true
         current = document
         documents.use(document)
         editor.switchTo(document.state)
         view.vim?.afterDocumentSwitch()
         afterDocumentShown()
+        shown.endDeferredLayout()
     }
 
     // 사용자가 다른 문서로 갈 때. Ctrl+O로 돌아올 수 있다.

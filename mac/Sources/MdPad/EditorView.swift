@@ -873,9 +873,37 @@ final class EditorView: NSTextView {
         return width > 0 ? width : fallback
     }
 
+    // 켜 둔 동안에는 다시 그리기, 커서 깜박임 자리, 커서로 굴리기를 미룬다. 셋 다 그때마다 보이는 글의 글자를 다시 놓기 때문이다.
+    // endDeferredLayout이 미룬 것을 한 번에 한다.
+    var defersLayout = false
+
+    private var deferredScroll: NSRange?
+
+    override func scrollRangeToVisible(_ range: NSRange) {
+        if defersLayout {
+            deferredScroll = range
+            return
+        }
+        super.scrollRangeToVisible(range)
+    }
+
+    func endDeferredLayout() {
+        defersLayout = false
+        if let range = deferredScroll { super.scrollRangeToVisible(NSRange(location: min(range.location, (string as NSString).length), length: 0)) }
+        deferredScroll = nil
+        needsDisplay = true
+        updateInsertionPointStateAndRestartTimer(true)
+    }
+
+    override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
+        if defersLayout { return }
+        super.updateInsertionPointStateAndRestartTimer(restartFlag)
+    }
+
     override func setNeedsDisplay(_ invalidRect: NSRect, avoidAdditionalLayout flag: Bool) {
         var rect = invalidRect
         if vim?.state == .normal { rect.size.width += (font ?? .systemFont(ofSize: 15)).maximumAdvancement.width }
+        if defersLayout { return }
         super.setNeedsDisplay(rect, avoidAdditionalLayout: flag)
     }
 }
