@@ -84,6 +84,34 @@ final class SelfTest {
         }
     }
 
+    // 글꼴에 없는 글자(한자)는 시스템이 다른 글꼴로 바꿔 둔다. 글을 고쳐도 그 글꼴이 남아야 글자가 깨지지 않는다.
+    func substitutedFonts() {
+        let base = AppDelegate.writingFont(app.fontSize)
+        func name(_ index: Int) -> String { (view.textStorage!.attribute(.font, at: index, effectiveRange: nil) as? NSFont)?.fontName ?? "nil" }
+        app.load("天命之謂性\n\n率性之謂道\n")
+        view.vim?.enterNormal()
+        layout.ensureLayout(for: view.textContainer!)
+        let before = name(0)
+        guard before != base.fontName else { return }   // 한자를 대신 그릴 글꼴이 없는 환경
+        editor.select(4)
+        press(kVK_ANSI_A, characters: "a")
+        view.insertText(" 하늘 abc", replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle()
+        check("한자 뒤에 글을 써도 한자의 글꼴은 그대로", name(0) == before && name(4) == before && name(16) == before, "\(name(0)) \(name(4)) \(name(16))")
+        check("새로 쓴 한글과 영문은 본문 글꼴", name(6) == base.fontName && name(9) == base.fontName, "\(name(6)) \(name(9))")
+        press(kVK_Escape, characters: "\u{1b}")
+        // 한자 줄을 제목으로 만들면 크기가 바뀐다. 이때도 한자는 대신할 글꼴로 남는다.
+        editor.select(0)
+        press(kVK_ANSI_I, characters: "I", flags: .shift)
+        view.insertText("# ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        press(kVK_Escape, characters: "\u{1b}")
+        editor.select(editor.text.length - 1)
+        app.updateShownLine()
+        settle()
+        let heading = view.textStorage!.attribute(.font, at: 2, effectiveRange: nil) as? NSFont
+        check("제목이 된 한자도 대신할 글꼴", heading?.fontName == before && (heading?.pointSize ?? 0) > base.pointSize, "\(String(describing: heading))")
+    }
+
     func run() -> Bool {
         if app.lineNumbers.isShown { app.setLineNumbers(number: false, relative: false) }
         if app.themeID != Theme.defaultID { app.setTheme(Theme.defaultID) }
@@ -91,6 +119,7 @@ final class SelfTest {
         fonts()
         hiding()
         editorLook()
+        substitutedFonts()
         inlineImages()
         largeFolds()
         narrowing()

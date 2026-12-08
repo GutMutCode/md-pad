@@ -149,6 +149,7 @@ extension AppDelegate {
 
         let segments = EditorLook.segments(spans, length: storage.length, scaleHeadings: scaleHeadings, rawLine: rawLine)
         var changes: [(NSRange, NSFont)] = []
+        let text = storage.string as NSString
         var index = 0
         storage.enumerateAttribute(.font, in: NSRange(location: 0, length: storage.length)) { value, run, _ in
             let current = value as? NSFont
@@ -158,7 +159,12 @@ extension AppDelegate {
                 let wanted = font(segments[i].style)
                 if current != wanted {
                     let overlap = NSIntersectionRange(segments[i].range, run)
-                    if overlap.length > 0 { changes.append((overlap, wanted)) }
+                    if overlap.length > 0 {
+                        // 한자처럼 글꼴에 없는 글자는 시스템이 다른 글꼴로 바꿔 두었다. 크기가 맞으면 그대로 둔다.
+                        // 글을 고칠 때마다 원래 글꼴로 되돌리면 이미 만든 글리프가 다른 글꼴로 그려져 엉뚱한 글자가 나온다.
+                        let substituted = current?.pointSize == wanted.pointSize
+                        for part in substituted ? AppDelegate.covered(text, overlap, by: wanted) : [overlap] { changes.append((part, wanted)) }
+                    }
                 }
                 i += 1
             }
@@ -166,11 +172,36 @@ extension AppDelegate {
         let symbols = symbolRunChanges(storage, spans: spans)
         guard !changes.isEmpty || !symbols.isEmpty else { return }
         storage.beginEditing()
-        for (range, font) in changes { storage.addAttribute(.font, value: font, range: range) }
+        for (range, font) in changes {
+            storage.addAttribute(.font, value: font, range: range)
+            // 바꾼 글꼴에 없는 글자는 여기서 바로 대신할 글꼴을 정한다. 미뤄 두면 글리프와 글꼴이 어긋난 채 그려질 수 있다.
+            storage.fixFontAttribute(in: range)
+        }
         for (range, on) in symbols {
             if on { storage.addAttribute(AppDelegate.languageKey, value: "en", range: range) } else { storage.removeAttribute(AppDelegate.languageKey, range: range) }
         }
         storage.endEditing()
+    }
+
+    // range에서 font에 글리프가 있는 글자들의 구간. 짝 글자(서러게이트)는 앞 글자를 따른다.
+    static func covered(_ text: NSString, _ range: NSRange, by font: NSFont) -> [NSRange] {
+        var characters = [unichar](repeating: 0, count: range.length)
+        text.getCharacters(&characters, range: range)
+        var glyphs = [CGGlyph](repeating: 0, count: range.length)
+        if CTFontGetGlyphsForCharacters(font, characters, &glyphs, range.length) { return [range] }
+        var found: [NSRange] = []
+        var start = -1
+        for i in 0..<range.length {
+            let low = i > 0 && UTF16.isTrailSurrogate(characters[i])
+            let has = low ? start >= 0 : glyphs[i] != 0
+            if has, start < 0 { start = i }
+            if !has, start >= 0 {
+                found.append(NSRange(location: range.location + start, length: i - start))
+                start = -1
+            }
+        }
+        if start >= 0 { found.append(NSRange(location: range.location + start, length: range.length - start)) }
+        return found
     }
 
     static let languageKey = NSAttributedString.Key(kCTLanguageAttributeName as String)
