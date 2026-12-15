@@ -950,6 +950,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SidebarColumn.MinWidth = 120;
         SidebarColumn.Width = new GridLength(_sidebarWidth);
         SidebarSplitterColumn.Width = GridLength.Auto;
+        SidebarSplitter.Visibility = Visibility.Visible;
         SidebarPanel.Visibility = Visibility.Visible;
         SyncSidebar();
         SidebarList.UpdateLayout();
@@ -963,6 +964,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         _sidebarWidth = SidebarColumn.ActualWidth;
         CloseSidebarPrompt();
         SidebarPanel.Visibility = Visibility.Collapsed;
+        SidebarSplitter.Visibility = Visibility.Collapsed;
         SidebarColumn.MinWidth = 0;
         SidebarColumn.Width = new GridLength(0);
         SidebarSplitterColumn.Width = new GridLength(0);

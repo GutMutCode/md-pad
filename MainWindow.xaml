@@ -570,8 +570,19 @@
                     </ListBox.ContextMenu>
                 </ListBox>
             </DockPanel>
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                          ResizeBehavior="PreviousAndNext" Background="{DynamicResource LineBrush}" />
+            <!-- 보이는 경계는 1px 줄이고, 끌어서 폭을 바꾸는 자리는 양옆으로 2px씩 넓혀 5px이다.
+                 음수 여백만큼 열 밖으로 나가므로 열(Auto)의 폭은 1px이 된다. -->
+            <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="5" Margin="-2,0" Panel.ZIndex="1"
+                          HorizontalAlignment="Center" VerticalAlignment="Stretch" Focusable="False" Visibility="Collapsed"
+                          ResizeBehavior="PreviousAndNext">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border Background="Transparent">
+                            <Rectangle Width="1" HorizontalAlignment="Center" Fill="{DynamicResource LineBrush}" />
+                        </Border>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
             <Grid Grid.Column="2">
             <!-- 편집 칸(EditorPane)이 들어가는 자리. 칸을 나누면 SplitGrid가 칸들을 늘어놓는다. -->
             <Border x:Name="PaneHost" Grid.Column="0" />
