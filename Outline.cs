@@ -33,6 +33,7 @@ static class OutlineCommands
     public static readonly RoutedCommand SearchFolder = new();
     public static readonly RoutedCommand Headings = new();
     public static readonly RoutedCommand InsertLink = new();
+    public static readonly RoutedCommand InsertTemplate = new();
     public static readonly RoutedCommand ToggleZen = new();
     public static readonly RoutedCommand Documents = new();
     public static readonly RoutedCommand NextDocument = new();

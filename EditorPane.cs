@@ -38,6 +38,8 @@ sealed class EditorPane
                     new MenuItem { Header = "붙여넣기(_P)", Command = ApplicationCommands.Paste },
                     new Separator(),
                     new MenuItem { Header = "모두 선택(_A)", Command = ApplicationCommands.SelectAll },
+                    new Separator(),
+                    new MenuItem { Header = "템플릿 넣기(_I)...", Command = OutlineCommands.InsertTemplate, InputGestureText = "Ctrl+Shift+T" },
                 },
             },
         };

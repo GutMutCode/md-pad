@@ -293,6 +293,8 @@ static class Program
         VimLongJumpKeepsCaretInView();
         NotesFolderAvoidsOneDrive();
         LineNumbersCountWhatJMoves();
+        TemplateQuickInsert();
+        McpServerAndBridge();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -3928,6 +3930,8 @@ static class Program
         Command(" no", HostCommand.OpenNotesFolder);
         Command(" nd", HostCommand.OpenTodayNote);
         Command(" nn", HostCommand.NewNote);
+        Command(" nt", HostCommand.InsertTemplate);
+        Command(" mnt", HostCommand.InsertTemplate);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);
@@ -4001,5 +4005,233 @@ static class Program
         Check("a checkbox line is seen", Outline.IsCheckboxLine(checkbox, 0));
         Check("a plain item is not a checkbox", !Outline.IsCheckboxLine(checkbox, 1));
         Check("a checkbox in a code block is not one", !Outline.IsCheckboxLine("```\n- [ ] a\n```", 1));
+    }
+
+    static void TemplateQuickInsert()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mdpad-templates-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            // 1. 폴더 없음 -> 빈 목록, 샘플 생성 및 재호출 시 기존 내용 보호
+            Check("templates: missing folder returns empty", Templates.List(root).Count, 0);
+            var sample = Templates.CreateSample(root);
+            Check("templates: sample file created", File.Exists(sample));
+            Check("templates: sample file name", Path.GetFileName(sample), Templates.SampleFileName);
+
+            var initial = Templates.List(root);
+            Check("templates: sample listed", initial.Count, 1);
+            Check("templates: sample entry name", initial[0].Name, "게임_메모");
+            Check("templates: sample preview", initial[0].Preview, "## 게임 메모 ({{date}} {{time}})");
+
+            File.WriteAllText(sample, "# 커스텀\n{{date}}");
+            Templates.CreateSample(root);
+            Check("templates: CreateSample does not overwrite existing file", File.ReadAllText(sample), "# 커스텀\n{{date}}");
+
+            // 하위 폴더 .md 포함, 비-md/숨김 파일 제외, 일반 편집 즉시 반영
+            Directory.CreateDirectory(Path.Combine(root, Templates.FolderName, "집필"));
+            File.WriteAllText(Path.Combine(root, Templates.FolderName, "집필", "장면_기록.md"), "\n### 장면 ({{datetime}})\n내용");
+            File.WriteAllText(Path.Combine(root, Templates.FolderName, "ignore.txt"), "not markdown");
+            File.WriteAllText(Path.Combine(root, Templates.FolderName, "temp.md~"), "hidden backup");
+            var listed = Templates.List(root);
+            Check("templates: lists nested md only", string.Join(",", listed.Select(t => t.Name)), "게임_메모,집필/장면_기록");
+            Check("templates: preview skips leading blank lines", listed[1].Preview, "### 장면 ({{datetime}})");
+
+            // 초성 검색 호환
+            var picker = new PickerModel();
+            picker.SetItems(listed.Select(t => new PickerItem(t.Name, t.Preview, t, t.RelativePath)).ToList());
+            picker.SetQuery("ㄱㅁ");
+            Check("templates: fuzzy chosung matches sample", picker.SelectedItem?.Label ?? "", "게임_메모");
+
+            // 2. 변수 치환 + LF/CRLF 줄바꿈 유지
+            var now = new DateTime(2026, 12, 14, 9, 5, 0);
+            var renderedLf = Templates.Render("D={{date}}\r\nT={{time}}\rDT={{datetime}}", now, "\n");
+            Check("templates: render LF", renderedLf, "D=2026-12-14\nT=09:05\nDT=2026-12-14 09:05");
+            var renderedCrlf = Templates.Render("A={{date}}\nB={{time}}", now, "\r\n");
+            Check("templates: render CRLF", renderedCrlf, "A=2026-12-14\r\nB=09:05");
+
+            // 3. 커서 위치 삽입, 선택 영역 대체, 단일 Undo/Redo 복구
+            var buffer = MakeEditor("앞|뒤");
+            var block = Templates.Render("## 메모 {{date}} {{time}}\n- 내용", now, buffer.Newline);
+            Check("templates: insert at caret succeeds", Templates.Insert(buffer, block));
+            Check("templates: inserted at caret", buffer.Text, "앞## 메모 2026-12-14 09:05\n- 내용뒤");
+            Check("templates: caret moves to end of inserted block", buffer.SelectionStart, "앞## 메모 2026-12-14 09:05\n- 내용".Length);
+            Check("templates: single Undo restores original text", buffer.Undo() && buffer.Text == "앞뒤");
+            Check("templates: single Redo reapplies inserted block", buffer.Redo() && buffer.Text == "앞## 메모 2026-12-14 09:05\n- 내용뒤");
+
+            var selectedBuffer = MakeEditor("가«나»다");
+            Check("templates: replace selection", Templates.Insert(selectedBuffer, "템플릿") && selectedBuffer.Text == "가템플릿다");
+            Check("templates: Undo restores selection replacement", selectedBuffer.Undo() && selectedBuffer.Text == "가나다");
+
+            // 4. 문서 맨 아래 --- 구분선과 함께 추가 + 단일 Undo
+            var bottomBuffer = MakeEditor("# 일지\n기존| 글\n\n");
+            Check("templates: append at bottom succeeds", Templates.Insert(bottomBuffer, "## 보스전\n승리", appendAtBottom: true));
+            Check("templates: appended with divider", bottomBuffer.Text, "# 일지\n기존 글\n\n---\n\n## 보스전\n승리");
+            Check("templates: bottom caret at end", bottomBuffer.SelectionStart, bottomBuffer.Text.Length);
+            Check("templates: Undo restores bottom append in one step", bottomBuffer.Undo() && bottomBuffer.Text == "# 일지\n기존 글\n\n");
+
+            // 구역만 보기(Narrow) 중에도 구역 안에서만 안전하게 삽입 및 Undo
+            var narrowed = MakeEditor("# 앞\n본문\n# 대상\n|내용\n# 뒤");
+            narrowed.Narrow("# 앞\n본문\n".Length, "# 앞\n본문\n# 대상\n내용".Length);
+            narrowed.Select("# 대상\n".Length, 0);
+            Check("templates: insert inside narrowed region", Templates.Insert(narrowed, "삽입-"));
+            Check("templates: narrowed text updated", narrowed.Text, "# 대상\n삽입-내용");
+            Check("templates: narrowed Undo restores cleanly", narrowed.Undo() && narrowed.Text == "# 대상\n내용");
+            narrowed.Widen();
+            Check("templates: surrounding document untouched after narrow", narrowed.Text, "# 앞\n본문\n# 대상\n내용\n# 뒤");
+
+            var emptyBuffer = MakeEditor("|");
+            Check("templates: append on empty doc omits divider", Templates.Insert(emptyBuffer, "첫 메모", appendAtBottom: true) && emptyBuffer.Text == "첫 메모");
+
+            // 읽기 전용(이미지 문서) 보호
+            var readOnlyBuffer = MakeEditor("|");
+            readOnlyBuffer.ReadOnly = true;
+            try
+            {
+                Check("templates: read-only buffer rejects insert", !Templates.Insert(readOnlyBuffer, "금지") && readOnlyBuffer.Text == "");
+            }
+            finally
+            {
+                readOnlyBuffer.ReadOnly = false;
+            }
+
+            // 5. 자동 복구(Dirty) 및 저장/CRLF 유지 흐름 호환성
+            var recoveryDir = Path.Combine(root, ".recovery");
+            var crlfEditor = MakeEditor("# 제목\r\n본문|");
+            var openDoc = new OpenDocument(crlfEditor.Current, new RecoveryStore(recoveryDir))
+            {
+                Path = Path.Combine(root, "note.md"),
+                Newline = "\r\n",
+                SavedText = crlfEditor.Text,
+            };
+            Check("templates: clean before insert", !openDoc.IsDirty);
+            Templates.Insert(crlfEditor, Templates.Render("추가 {{time}}", now, crlfEditor.Newline));
+            Check("templates: dirty after insert", openDoc.IsDirty);
+            Check("templates: FileContent keeps CRLF", openDoc.FileContent(openDoc.State.Document.Text), "# 제목\r\n본문추가 09:05");
+            openDoc.Recovery.Save(openDoc.State.Document.Text, new RecoveryInfo(openDoc.Path, openDoc.Newline, null));
+            openDoc.Recovery.Flush();
+            Check("templates: recovery copy written without error", openDoc.Recovery.LastError is null);
+            openDoc.Recovery.Clear();
+            openDoc.Recovery.Dispose();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    static void McpServerAndBridge()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mdpad-mcp-test-" + Guid.NewGuid().ToString("N"));
+        var notes = Path.Combine(root, "notes");
+        var data = Path.Combine(root, "data");
+        Directory.CreateDirectory(notes);
+        Directory.CreateDirectory(data);
+
+        var prevNotes = Environment.GetEnvironmentVariable("MDPAD_NOTES_DIR");
+        var prevData = Environment.GetEnvironmentVariable("MDPAD_DATA_DIR");
+        var prevPipe = Environment.GetEnvironmentVariable("MDPAD_BRIDGE_PIPE");
+        var pipeName = "MdPad.Test." + Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable("MDPAD_NOTES_DIR", notes);
+        Environment.SetEnvironmentVariable("MDPAD_DATA_DIR", data);
+        Environment.SetEnvironmentVariable("MDPAD_BRIDGE_PIPE", pipeName);
+
+        try
+        {
+            var service = new MdPad.Mcp.MdPadNotesService();
+            var server = new MdPad.Mcp.McpServer(service);
+
+            // 1. JSON-RPC initialize & tools/list
+            var init = server.HandleMessage("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}""");
+            Check("mcp: initialize echoes protocol", init?["result"]?["protocolVersion"]?.GetValue<string>() ?? "", "2025-03-26");
+            var notif = server.HandleMessage("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            Check("mcp: notification returns null", notif is null);
+            var tools = server.HandleMessage("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+            Check("mcp: tools/list has 13 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 13);
+
+            // 2. 노트 생성 · 템플릿 · 초성 검색 · 본문 검색 · 구역 수정
+            Templates.CreateSample(notes);
+            var created = service.CreateNote("스토리/첫 장면", "초기 내용", null, openInApp: false);
+            Check("mcp: create_note succeeds", created.Error is null);
+            var createdPath = Path.Combine(notes, "스토리", "첫_장면.md");
+            Check("mcp: create_note writes expected path", File.Exists(createdPath));
+            Check("mcp: create_note refuses duplicate", service.CreateNote("스토리/첫 장면", "덮기", null, openInApp: false).Error is not null);
+
+            var listed = service.ListNotes(null, "ㅊㅈㅁ", 20);
+            Check("mcp: list_notes matches Korean chosung", listed.Count == 1 && listed[0].Path == "스토리/첫_장면.md");
+
+            var appended = service.AppendNote("today", "오늘 첫 기록", "게임_메모", withDivider: true);
+            Check("mcp: append_note today with template succeeds", appended.Error is null);
+            Check("mcp: today note created", File.Exists(service.TodayNotePath));
+
+            var hits = service.SearchNotes("오늘 첫 기록", null, 10);
+            Check("mcp: search_notes finds appended text", hits.Count, 1);
+
+            // 구역 단위 수정 (다른 구역 보존 + CRLF 유지)
+            var secPath = Path.Combine(notes, "guide.md");
+            File.WriteAllText(secPath, "# 소개\r\n원본 소개\r\n\r\n## 목표\r\n옛 목표\r\n\r\n## 끝\r\n보존\r\n");
+            var secRes = service.UpdateSection("guide.md", "목표", "새 목표", replaceHeading: false);
+            Check("mcp: update_section succeeds", secRes.Error is null);
+            Check("mcp: update_section preserves siblings and CRLF",
+                File.ReadAllText(secPath),
+                "# 소개\r\n원본 소개\r\n\r\n## 목표\r\n새 목표\r\n\r\n## 끝\r\n보존\r\n");
+
+            // 경로 탈출 차단
+            Check("mcp: path traversal rejected", service.ReadNote("../outside.md", true).Error is not null);
+
+            // 3. RecoveryStore 미저장 복구본 보호
+            var rec = new RecoveryStore(Path.Combine(data, "recovery"));
+            rec.Save("미저장 글", new RecoveryInfo(secPath, "\r\n", null));
+            rec.Flush();
+            Check("mcp: blocks write when recovery copy exists", service.AppendNote("guide.md", "추가", null, true).Error is not null);
+            rec.Clear();
+            rec.Dispose();
+
+            // 4. Phase 2 Named Pipe 브리지 왕복 검증 (실시간 편집기 조회·삽입·미저장 차단)
+            string? lastInserted = null;
+            string? lastMode = null;
+            using var bridge = new AppBridgeServer(req => Task.FromResult(req.Action switch
+            {
+                "get_active" => new BridgeResponse
+                {
+                    Ok = true,
+                    Path = secPath,
+                    Name = "guide.md",
+                    IsDirty = false,
+                    Newline = "\r\n",
+                    CaretOffset = 4,
+                    SelectedText = "소개",
+                    Content = "# 소개\r\n",
+                },
+                "insert" => new BridgeResponse
+                {
+                    Ok = true,
+                    Path = secPath,
+                    Name = "guide.md",
+                    Mode = lastMode = req.Mode,
+                    CaretOffset = (lastInserted = req.Text)?.Length ?? 0,
+                    TextLength = req.Text?.Length ?? 0,
+                    Message = "삽입됨",
+                },
+                "check_dirty" => new BridgeResponse { Ok = true, IsDirty = req.Path is not null && FileTree.SamePath(req.Path, secPath) },
+                _ => new BridgeResponse { Ok = false, Error = "unknown" },
+            }), pipeName);
+
+            var activeResp = AppBridge.Send(new BridgeRequest("get_active"), timeoutMs: 2000, pipeName: pipeName);
+            Check("bridge: get_active succeeds", activeResp is { Ok: true, Name: "guide.md", SelectedText: "소개" });
+
+            var liveInsert = service.InsertInEditor("다듬은 초안", null, "split_draft");
+            Check("bridge: insert_in_editor split_draft succeeds", liveInsert.Error is null && lastMode == "split_draft" && lastInserted == "다듬은 초안");
+
+            // 실행 중인 앱이 dirty라고 답하면 디스크 덮어쓰기 차단
+            Check("bridge: live dirty blocks disk append", service.AppendNote("guide.md", "충돌", null, true).Error is not null);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MDPAD_NOTES_DIR", prevNotes);
+            Environment.SetEnvironmentVariable("MDPAD_DATA_DIR", prevData);
+            Environment.SetEnvironmentVariable("MDPAD_BRIDGE_PIPE", prevPipe);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
     }
 }

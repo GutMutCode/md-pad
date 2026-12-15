@@ -138,6 +138,7 @@ static class KeyGuide
         new("굵게", "Ctrl+B", Words: "볼드 진하게 강조 bold", Command: EditingCommands.ToggleBold),
         new("기울임", "Ctrl+I", Words: "이탤릭 강조 italic", Command: EditingCommands.ToggleItalic, KeysInVim: "입력·선택 모드의 Ctrl+I"),
         new("링크 넣기", "Ctrl+Shift+K", "Space l l", "하이퍼링크 주소 url link", OutlineCommands.InsertLink),
+        new("템플릿 넣기", "Ctrl+Shift+T", "Space n t", "스니펫 블록 삽입 snippet template", OutlineCommands.InsertTemplate),
 
         // 구조 편집
         new("아래에 같은 종류 추가", "Ctrl+Enter|Alt+Enter", Words: "헤딩 추가 제목 추가 목록 추가 항목 추가 표 행 추가 heading", Command: OutlineCommands.AddSibling),

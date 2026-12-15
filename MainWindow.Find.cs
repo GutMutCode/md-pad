@@ -14,7 +14,7 @@ public partial class MainWindow
 
     readonly PickerModel _picker = new();
     readonly DispatcherTimer _pickerSearchTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
-    Action<PickerItem?, string>? _pickerAccept;
+    Action<PickerItem?, string, bool>? _pickerAccept;
     Func<string, CancellationToken, List<PickerItem>>? _pickerSearch;
     CancellationTokenSource? _pickerWork;
 
@@ -189,7 +189,11 @@ public partial class MainWindow
         }, items);
 
     // 찾기 창을 연다. 입력마다 후보를 새로 만들어야 하면 search를 준다. accept는 고른 후보와 입력한 글을 받는다.
-    void OpenPicker(string title, Action<PickerItem?, string> accept, List<PickerItem>? items = null, Func<string, CancellationToken, List<PickerItem>>? search = null)
+    void OpenPicker(string title, Action<PickerItem?, string> accept, List<PickerItem>? items = null, Func<string, CancellationToken, List<PickerItem>>? search = null) =>
+        OpenPicker(title, (item, typed, _) => accept(item, typed), items, search);
+
+    // Shift+Enter 구분이 필요한 찾기 창. shift가 true면 Shift를 누른 채 골랐다.
+    void OpenPicker(string title, Action<PickerItem?, string, bool> accept, List<PickerItem>? items = null, Func<string, CancellationToken, List<PickerItem>>? search = null)
     {
         CancelPickerWork();
         _pickerAccept = accept;
@@ -226,13 +230,13 @@ public partial class MainWindow
         if (back?.Focus() != true) Editor.Focus();
     }
 
-    void AcceptPicker()
+    void AcceptPicker(bool shift = false)
     {
         var accept = _pickerAccept;
         var item = _picker.SelectedItem;
         var typed = PickerInput.Text;
         ClosePicker();
-        accept?.Invoke(item, typed);
+        accept?.Invoke(item, typed, shift);
     }
 
     void CancelPickerWork()
@@ -318,7 +322,7 @@ public partial class MainWindow
         }
         else if (key == Key.Return)
         {
-            AcceptPicker();
+            AcceptPicker(shift: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
         }
         else if (key == Key.Escape)
         {
@@ -342,7 +346,7 @@ public partial class MainWindow
         if (e.OriginalSource is not DependencyObject source || ItemsControl.ContainerFromElement(PickerList, source) is not ListBoxItem row) return;
 
         _picker.Select(PickerList.ItemContainerGenerator.IndexFromContainer(row));
-        AcceptPicker();
+        AcceptPicker(shift: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
         e.Handled = true;
     }
 
@@ -491,6 +495,91 @@ public partial class MainWindow
     {
         if (MarkdownLinks.LooksLikeWebAddress(typed)) return typed.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + typed : typed;
         return item?.Value is string file ? MarkdownLinks.AddressFor(file, documentFolder) : typed.Replace(" ", "%20");
+    }
+
+    // 노트 루트의 _templates/ 폴더에서 마크다운 템플릿을 골라 현재 커서(Enter) 또는 문서 맨 아래(Shift+Enter)에 넣는다.
+    void PickTemplate()
+    {
+        if (Buffer.ReadOnly)
+        {
+            ShowNotice("이미지에는 템플릿을 넣을 수 없습니다.");
+            return;
+        }
+
+        var notesRoot = NotesFolder.Current;
+        var templates = Templates.List(notesRoot);
+        if (templates.Count == 0)
+        {
+            var folder = Templates.Folder(notesRoot);
+            List<PickerItem> emptyActions =
+            [
+                new("샘플 템플릿 만들고 바로 넣기 (게임_메모.md)", "_templates/게임_메모.md 생성 후 현재 문서에 삽입", "create-insert", "샘플 생성 게임 메모"),
+                new("샘플 템플릿 만들고 편집하기 (게임_메모.md)", "_templates/게임_메모.md 생성 후 편집기로 열기", "create-open", "샘플 생성 편집 게임 메모"),
+            ];
+            OpenPicker($"템플릿 없음 ({folder}에 .md 파일을 두세요)", (item, _, shift) =>
+            {
+                if (item?.Value is not string action) return;
+                if (CreateSampleTemplate() is not { } samplePath) return;
+
+                if (action == "create-open")
+                {
+                    GoToFile(samplePath);
+                    return;
+                }
+                if (Templates.Read(samplePath) is not { } raw)
+                {
+                    ShowNotice("생성한 샘플 템플릿을 읽을 수 없습니다.");
+                    return;
+                }
+                InsertRenderedTemplate(Templates.Render(raw, DateTime.Now, Buffer.Newline), appendAtBottom: shift);
+            }, emptyActions);
+            return;
+        }
+
+        var items = templates
+            .Select(template => new PickerItem(template.Name, template.Preview, template, template.RelativePath))
+            .ToList();
+        OpenPicker("템플릿 넣기 · Enter 커서 위치 · Shift+Enter 문서 아래 추가", (item, _, shift) =>
+        {
+            if (item?.Value is not TemplateEntry entry) return;
+            if (Templates.Read(entry.FullPath) is not { } raw)
+            {
+                ShowNotice($"템플릿을 읽을 수 없습니다: {entry.RelativePath}");
+                return;
+            }
+            InsertRenderedTemplate(Templates.Render(raw, DateTime.Now, Buffer.Newline), appendAtBottom: shift);
+        }, items);
+    }
+
+    string? CreateSampleTemplate()
+    {
+        try
+        {
+            var path = Templates.CreateSample(NotesFolder.Ensure());
+            PushLater(path);
+            if (IsSidebarOpen)
+            {
+                _sidebar.Tree.Refresh();
+                SyncSidebar();
+            }
+            return path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowError("샘플 템플릿을 만들 수 없습니다.", ex);
+            return null;
+        }
+    }
+
+    void InsertRenderedTemplate(string rendered, bool appendAtBottom)
+    {
+        if (!Templates.Insert(Buffer, rendered, appendAtBottom))
+        {
+            ShowNotice("읽기 전용 문서에는 템플릿을 넣을 수 없습니다.");
+            return;
+        }
+        _vim?.AfterExternalEdit(enterInsert: true);
+        Editor.Focus();
     }
 
     // 링크를 따라간다. 웹 주소는 브라우저로, 파일은 이 창의 문서로, #제목은 그 제목으로 간다. 따라가지 못한 이유가 있으면 돌려준다.

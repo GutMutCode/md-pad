@@ -152,6 +152,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
         InitSync();
+        InitBridge();
     }
 
     bool IsDirty => CurrentDocument.IsDirty;
@@ -1214,6 +1215,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.DiscardDocument: RemoveDocument(CurrentDocument); break;
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;
+            case HostCommand.InsertTemplate: PickTemplate(); break;
             case HostCommand.FindReplace: OpenFind(replace: true); break;
             case HostCommand.ToggleZen: ToggleZen(fullscreen: false); break;
             case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;
@@ -1592,6 +1594,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void InsertLink_Executed(object sender, ExecutedRoutedEventArgs e) => InsertLink();
 
+    void InsertTemplate_Executed(object sender, ExecutedRoutedEventArgs e) => PickTemplate();
+
     void ToggleZen_Executed(object sender, ExecutedRoutedEventArgs e) => ToggleZen(fullscreen: true);
 
     void Documents_Executed(object sender, ExecutedRoutedEventArgs e) => PickDocument();
@@ -1689,6 +1693,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     protected override void OnClosed(EventArgs e)
     {
+        StopBridge();
         SaveSession();
         foreach (var document in _documents.Items) RememberFolds(document);
         _recoveryTimer.Stop();

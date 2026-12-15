@@ -292,6 +292,7 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.SearchFolder}" Executed="SearchFolder_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Headings}" Executed="Headings_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.InsertLink}" Executed="InsertLink_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.InsertTemplate}" Executed="InsertTemplate_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Executed="ToggleZen_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleLineNumbers}" Executed="ToggleLineNumbers_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" Executed="ToggleRelativeLineNumbers_Executed" />
@@ -365,6 +366,7 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.SearchFolder}" Gesture="Ctrl+Shift+F" />
         <KeyBinding Command="{x:Static local:OutlineCommands.Headings}" Gesture="Ctrl+Shift+O" />
         <KeyBinding Command="{x:Static local:OutlineCommands.InsertLink}" Gesture="Ctrl+Shift+K" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.InsertTemplate}" Gesture="Ctrl+Shift+T" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Gesture="F11" />
         <KeyBinding Command="{x:Static local:OutlineCommands.NextDocument}" Gesture="Ctrl+Tab" />
         <KeyBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Gesture="Ctrl+Shift+Tab" />
@@ -416,6 +418,7 @@
                 <MenuItem Header="줄만 아래로 옮기기(_M)" Command="{x:Static local:OutlineCommands.MoveLineDown}" InputGestureText="Alt+Shift+↓" />
                 <Separator />
                 <MenuItem Header="링크 넣기(_G)..." Command="{x:Static local:OutlineCommands.InsertLink}" InputGestureText="Ctrl+Shift+K" />
+                <MenuItem Header="템플릿 넣기(_V)..." Command="{x:Static local:OutlineCommands.InsertTemplate}" InputGestureText="Ctrl+Shift+T" />
             </MenuItem>
             <MenuItem Header="보기(_V)">
                 <MenuItem Header="글자 크게(_I)" Command="NavigationCommands.IncreaseZoom" InputGestureText="Ctrl++" />

@@ -77,6 +77,7 @@ enum HostCommand
     DiscardDocument,
     NewDocument,
     InsertLink,
+    InsertTemplate,
     FindReplace,
     ToggleZen,
     ToggleZenFullscreen,
@@ -1153,6 +1154,8 @@ sealed partial class VimMode
                 else if (c == 'd') _host.Run(HostCommand.OpenTodayNote);
                 // 제목 한 줄로 새 노트(Doom의 SPC n f처럼 노트를 만든다).
                 else if (c == 'n') _host.Run(HostCommand.NewNote);
+                // 노트 루트 _templates/에서 마크다운 템플릿을 골라 넣는다.
+                else if (c == 't') _host.Run(HostCommand.InsertTemplate);
                 else Message = $"없는 명령입니다: SPC n {c}";
                 break;
             case OpenPrefix:

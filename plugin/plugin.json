@@ -1,0 +1,12 @@
+{
+  "name": "mdpad",
+  "displayName": "MdPad",
+  "version": "0.1.0",
+  "description": "MdPad local markdown workspace and live editor integration: search notes, use _templates, update sections safely, and insert drafts directly into the active MdPad editor.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "지금 MdPad에 열려 있는 문서와 오늘 노트 상태를 알려줘",
+    "오늘 노트에 게임 메모 템플릿으로 방금 내용을 정리해서 추가해 줘",
+    "현재 MdPad에서 선택한 문단을 다듬어서 오른쪽 분할 칸에 초안으로 띄워줘"
+  ]
+}

@@ -1,0 +1,44 @@
+---
+name: mdpad-workflow
+description: Local markdown note-taking and live editor workflow for MdPad. Use when the user asks to read, search, organize, draft, polish, or append notes in MdPad, work with today's daily note, insert _templates snippets, edit the active MdPad editor, or sync the MdPad notes folder.
+---
+
+# MdPad Workflow
+
+MdPad manages a local markdown notes folder (`Documents/MdPad` or user-configured folder) with daily notes (`노트/yyyyMMdd.md`), reusable templates (`_templates/*.md`), automatic recovery copies, Git sync, and a live Named Pipe bridge to the running WPF window.
+
+## 1. Check Context First
+
+- Start with `get_workspace_status` when you need the notes folder path, today's note status, recent/session files, template count, or whether MdPad is currently running.
+- Start with `get_active_editor` whenever the user talks about what is currently open, selected, or at the cursor in MdPad.
+
+## 2. Live Editor Workflows (When MdPad Is Running)
+
+Use `insert_in_editor` so edits stay inside MdPad's Undo stack (`Ctrl+Z` restores in one step) or appear side-by-side:
+
+| User intent | Recommended tool call |
+| --- | --- |
+| Rewrite / polish selected text for review | `get_active_editor` → `insert_in_editor(text=..., mode="split_draft")` so the user can compare side-by-side before replacing |
+| Insert text or a snippet right at the cursor | `insert_in_editor(text=..., template=..., mode="cursor")` |
+| Append a log entry at the bottom of the open doc | `insert_in_editor(text=..., template=..., mode="append")` |
+| Open a newly created or referenced note in MdPad | `open_note_in_app(path=..., split_pane=true/false)` |
+
+If `get_active_editor` reports `app_running: false`, fall back cleanly to file-based tools (`read_note`, `append_note`, `create_note`, `update_section`).
+
+## 3. Daily Notes & `_templates/`
+
+- Pass `path: "today"` to `read_note`, `append_note`, or `open_note_in_app` to target today's daily note (`노트/yyyyMMdd.md`).
+- Call `list_templates` to discover available `_templates/*.md` files before rendering or inserting.
+- Pass `template: "<name>"` directly to `append_note`, `create_note`, or `insert_in_editor` — `{{date}}`, `{{time}}`, and `{{datetime}}` are substituted automatically with the document's line endings preserved.
+
+## 4. Searching, Reading & Section Updates
+
+- Use `list_notes(query=...)` for filename/path search (supports Korean initial consonants / 초성) and `search_notes(query=...)` for full-text search.
+- Use `read_note(path=..., include_outline=true)` to inspect headings (`headings`) and markdown links (`links`) before modifying structure.
+- Use `update_section(path=..., heading=..., content=...)` to replace only a single heading's body without touching surrounding sections or line endings.
+- If `append_note` or `update_section` refuses because of unsaved edits (`has_unsaved_edits`), do **not** bypass the guard: either use `insert_in_editor` or ask the user to save in MdPad first.
+
+## 5. Git Sync
+
+- Only call `sync_notes` when the user explicitly asks to commit, push, or sync their notes.
+- If a rebase conflict is reported, stop and tell the user to resolve it in the notes folder rather than forcing anything.

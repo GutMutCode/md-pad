@@ -1,0 +1,300 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace MdPad.Mcp;
+
+// 표준 입출력(stdio) 기반 JSON-RPC 2.0 MCP 서버.
+sealed class McpServer(MdPadNotesService service)
+{
+    static readonly JsonSerializerOptions JsonOut = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    static readonly JsonSerializerOptions PrettyJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public async Task RunAsync(TextReader input, TextWriter output)
+    {
+        while (await input.ReadLineAsync() is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var response = HandleMessage(line);
+            if (response is null) continue;
+
+            await output.WriteLineAsync(response.ToJsonString(JsonOut));
+            await output.FlushAsync();
+        }
+    }
+
+    public JsonObject? HandleMessage(string rawJson)
+    {
+        rawJson = rawJson.TrimStart('\uFEFF');
+        JsonNode? parsed;
+        try
+        {
+            parsed = JsonNode.Parse(rawJson);
+        }
+        catch (JsonException ex)
+        {
+            return ErrorResponse(null, -32700, $"Parse error: {ex.Message}");
+        }
+
+        if (parsed is not JsonObject req)
+            return ErrorResponse(null, -32600, "Invalid Request");
+
+        var hasId = req.TryGetPropertyValue("id", out var idNode) && idNode is not null;
+        var method = req["method"]?.GetValue<string>() ?? "";
+        var @params = req["params"] as JsonObject;
+
+        // 알림(notification)에는 응답하지 않는다.
+        if (!hasId || method.StartsWith("notifications/", StringComparison.Ordinal))
+            return null;
+
+        var id = idNode!.DeepClone();
+        try
+        {
+            return method switch
+            {
+                "initialize" => OkResponse(id, HandleInitialize(@params)),
+                "ping" => OkResponse(id, new JsonObject()),
+                "tools/list" => OkResponse(id, new JsonObject { ["tools"] = ToolDefinitions() }),
+                "tools/call" => OkResponse(id, HandleToolCall(@params)),
+                _ => ErrorResponse(id, -32601, $"Method not found: {method}"),
+            };
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(id, -32603, ex.Message);
+        }
+    }
+
+    static JsonObject HandleInitialize(JsonObject? @params)
+    {
+        var protocol = @params?["protocolVersion"]?.GetValue<string>() ?? "2024-11-05";
+        return new JsonObject
+        {
+            ["protocolVersion"] = protocol,
+            ["capabilities"] = new JsonObject
+            {
+                ["tools"] = new JsonObject(),
+            },
+            ["serverInfo"] = new JsonObject
+            {
+                ["name"] = "mdpad-mcp",
+                ["version"] = "0.1.0",
+            },
+            ["instructions"] = "MdPad local notes, templates, and live editor MCP server. Always respect unsaved edits in MdPad and use insert_in_editor (mode: split_draft or cursor) when editing an open document interactively.",
+        };
+    }
+
+    JsonObject HandleToolCall(JsonObject? @params)
+    {
+        var name = @params?["name"]?.GetValue<string>() ?? "";
+        var args = @params?["arguments"] as JsonObject ?? new JsonObject();
+
+        (object? data, string? error) = name switch
+        {
+            "get_workspace_status" => (service.GetWorkspaceStatus(), null),
+            "list_notes" => (service.ListNotes(
+                GetString(args, "subfolder"),
+                GetString(args, "query"),
+                GetInt(args, "limit", 100)), null),
+            "search_notes" => (service.SearchNotes(
+                GetString(args, "query") ?? "",
+                GetString(args, "subfolder"),
+                GetInt(args, "limit", 50)), null),
+            "read_note" => service.ReadNote(
+                GetString(args, "path") ?? "",
+                GetBool(args, "include_outline", true)),
+            "list_templates" => (service.ListTemplates(), null),
+            "render_template" => RenderTemplateResult(GetString(args, "name") ?? ""),
+            "create_note" => service.CreateNote(
+                GetString(args, "title") ?? "",
+                GetString(args, "content"),
+                GetString(args, "template"),
+                GetBool(args, "open_in_app", false)),
+            "append_note" => service.AppendNote(
+                GetString(args, "path") ?? "",
+                GetString(args, "content"),
+                GetString(args, "template"),
+                GetBool(args, "with_divider", true)),
+            "update_section" => service.UpdateSection(
+                GetString(args, "path") ?? "",
+                GetString(args, "heading") ?? "",
+                GetString(args, "content") ?? "",
+                GetBool(args, "replace_heading", false)),
+            "get_active_editor" => (service.GetActiveEditor(), null),
+            "insert_in_editor" => service.InsertInEditor(
+                GetString(args, "text"),
+                GetString(args, "template"),
+                GetString(args, "mode") ?? "cursor"),
+            "open_note_in_app" => service.OpenNoteInApp(
+                GetString(args, "path") ?? "",
+                GetBool(args, "split_pane", false)),
+            "sync_notes" => service.SyncNotes(),
+            _ => (null, $"Unknown tool: {name}"),
+        };
+
+        if (error is not null)
+        {
+            return new JsonObject
+            {
+                ["content"] = new JsonArray
+                {
+                    new JsonObject { ["type"] = "text", ["text"] = error },
+                },
+                ["isError"] = true,
+            };
+        }
+
+        var text = JsonSerializer.Serialize(data, PrettyJson);
+        return new JsonObject
+        {
+            ["content"] = new JsonArray
+            {
+                new JsonObject { ["type"] = "text", ["text"] = text },
+            },
+            ["isError"] = false,
+        };
+    }
+
+    (object?, string?) RenderTemplateResult(string name)
+    {
+        var (resolvedName, rendered, err) = service.RenderTemplate(name);
+        if (err is not null) return (null, err);
+        return (new { name = resolvedName, rendered }, null);
+    }
+
+    static JsonArray ToolDefinitions() => new(
+        Tool("get_workspace_status",
+            "MdPad 글 폴더, 오늘 노트, 템플릿 수, 최근 파일, 세션 문서, Git 동기화 가능 여부와 실행 중인 MdPad 편집기 상태를 조회한다.",
+            Schema()),
+        Tool("list_notes",
+            "MdPad 글 폴더 안의 마크다운(.md) 노트 목록을 조회한다. 한글 초성이나 키워드로 필터링할 수 있다.",
+            Schema(
+                Prop("subfolder", "string", "글 폴더 기준 하위 폴더 경로 (선택)"),
+                Prop("query", "string", "파일 경로/이름 퍼지 검색어 (한글 초성 지원, 선택)"),
+                Prop("limit", "integer", "최대 반환 개수 (기본 100)"))),
+        Tool("search_notes",
+            "MdPad 글 폴더의 노트 본문 전체에서 키워드를 검색해 파일 경로·줄 번호·일치 줄을 반환한다.",
+            Schema(["query"],
+                Prop("query", "string", "찾을 글자 또는 문구"),
+                Prop("subfolder", "string", "검색할 하위 폴더 (선택)"),
+                Prop("limit", "integer", "최대 결과 개수 (기본 50)"))),
+        Tool("read_note",
+            "특정 노트(또는 'today')의 본문, 줄바꿈 형식, 헤딩 목차, 링크, 미저장 편집 여부를 읽는다.",
+            Schema(["path"],
+                Prop("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+                Prop("include_outline", "boolean", "헤딩 목차와 링크 포함 여부 (기본 true)"))),
+        Tool("list_templates",
+            "노트 루트의 _templates/ 폴더에 있는 마크다운 템플릿 목록과 첫 줄 미리보기를 반환한다.",
+            Schema()),
+        Tool("render_template",
+            "_templates/의 템플릿을 읽어 {{date}}, {{time}}, {{datetime}} 변수를 현재 시각 기준으로 치환해 반환한다.",
+            Schema(["name"],
+                Prop("name", "string", "템플릿 이름 또는 상대 경로 (한글 초성/부분 일치 지원)"))),
+        Tool("create_note",
+            "MdPad 규칙(띄어쓰기→_, '# 제목')으로 새 노트를 만든다. 이미 파일이 있으면 덮어쓰지 않는다.",
+            Schema(["title"],
+                Prop("title", "string", "새 노트 제목 ('폴더/제목'으로 하위 폴더 지정 가능)"),
+                Prop("content", "string", "초기 본문 내용 (선택)"),
+                Prop("template", "string", "초기 본문에 사용할 _templates/ 템플릿 이름 (선택)"),
+                Prop("open_in_app", "boolean", "생성 후 실행 중인 MdPad 창에서 바로 열지 여부 (기본 false)"))),
+        Tool("append_note",
+            "기존 노트나 오늘 노트('today') 맨 아래에 내용 또는 템플릿을 안전하게 추가한다. MdPad에서 미저장 편집 중이면 덮어쓰지 않고 막는다.",
+            Schema(["path"],
+                Prop("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+                Prop("content", "string", "추가할 마크다운 본문 (선택)"),
+                Prop("template", "string", "추가할 _templates/ 템플릿 이름 (선택)"),
+                Prop("with_divider", "boolean", "기존 내용 뒤에 --- 구분선을 넣을지 여부 (기본 true)"))),
+        Tool("update_section",
+            "노트의 특정 마크다운 헤딩 구역만 안전하게 교체한다. 문서의 다른 구역과 줄바꿈 형식을 보존하며 미저장 편집 중이면 차단한다.",
+            Schema(["path", "heading", "content"],
+                Prop("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+                Prop("heading", "string", "수정할 헤딩 제목 텍스트"),
+                Prop("content", "string", "헤딩 아래에 들어갈 새 본문 내용"),
+                Prop("replace_heading", "boolean", "헤딩 줄 자체도 content로 교체할지 여부 (기본 false)"))),
+        Tool("get_active_editor",
+            "실행 중인 MdPad 창에 현재 열려 있는 문서, 커서 위치, 선택한 텍스트, 열린 탭 목록을 실시간으로 읽는다.",
+            Schema()),
+        Tool("insert_in_editor",
+            "실행 중인 MdPad 편집기에 텍스트나 렌더링된 템플릿을 실시간으로 넣는다. Ctrl+Z 1회로 복구 가능하며, split_draft 모드는 오른쪽 분할 칸에 초안을 띄운다.",
+            Schema(
+                Prop("text", "string", "삽입할 마크다운 텍스트 (선택)"),
+                Prop("template", "string", "렌더링해 삽입할 _templates/ 템플릿 이름 (선택)"),
+                Prop("mode", "string", "'cursor'(커서/선택 위치 삽입, 기본), 'append'(문서 끝 --- 추가), 'split_draft'(오른쪽 분할 칸에 새 초안 문서로 열기)"))),
+        Tool("open_note_in_app",
+            "실행 중인 MdPad 창에서 지정한 노트(또는 'today')를 연다.",
+            Schema(["path"],
+                Prop("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+                Prop("split_pane", "boolean", "오른쪽 분할 칸으로 열지 여부 (기본 false)"))),
+        Tool("sync_notes",
+            "MdPad 글 폴더의 변경 사항을 Git으로 커밋하고 원격 저장소와 동기화(pull --rebase & push)한다. 사용자가 요청했을 때만 실행한다.",
+            Schema())
+    );
+
+    static JsonObject Tool(string name, string description, JsonObject inputSchema) => new()
+    {
+        ["name"] = name,
+        ["description"] = description,
+        ["inputSchema"] = inputSchema,
+    };
+
+    static (string Name, JsonObject Def) Prop(string name, string type, string description) =>
+        (name, new JsonObject { ["type"] = type, ["description"] = description });
+
+    static JsonObject Schema(params (string Name, JsonObject Def)[] props) => Schema([], props);
+
+    static JsonObject Schema(string[] required, params (string Name, JsonObject Def)[] props)
+    {
+        var properties = new JsonObject();
+        foreach (var (name, def) in props) properties[name] = def;
+
+        var schema = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = properties,
+        };
+        if (required.Length > 0)
+        {
+            var req = new JsonArray();
+            foreach (var name in required) req.Add(name);
+            schema["required"] = req;
+        }
+        return schema;
+    }
+
+    static JsonObject OkResponse(JsonNode id, JsonObject result) => new()
+    {
+        ["jsonrpc"] = "2.0",
+        ["id"] = id,
+        ["result"] = result,
+    };
+
+    static JsonObject ErrorResponse(JsonNode? id, int code, string message) => new()
+    {
+        ["jsonrpc"] = "2.0",
+        ["id"] = id,
+        ["error"] = new JsonObject
+        {
+            ["code"] = code,
+            ["message"] = message,
+        },
+    };
+
+    static string? GetString(JsonObject args, string key) =>
+        args[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    static int GetInt(JsonObject args, string key, int fallback) =>
+        args[key] is JsonValue v && v.TryGetValue<int>(out var n) ? n : fallback;
+
+    static bool GetBool(JsonObject args, string key, bool fallback) =>
+        args[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : fallback;
+}

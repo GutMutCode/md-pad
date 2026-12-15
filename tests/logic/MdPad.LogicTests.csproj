@@ -12,6 +12,7 @@
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="Markdig" Version="1.5.1" />
+    <Compile Include="..\..\AppBridge.cs" Link="AppBridge.cs" />
     <Compile Include="..\..\AutoPairs.cs" Link="AutoPairs.cs" />
     <Compile Include="..\..\Documents.cs" Link="Documents.cs" />
     <Compile Include="..\..\EditorBuffer.cs" Link="EditorBuffer.cs" />
@@ -33,6 +34,9 @@
     <Compile Include="..\..\Theme.cs" Link="Theme.cs" />
     <Compile Include="..\..\MarkdownHighlight.cs" Link="MarkdownHighlight.cs" />
     <Compile Include="..\..\MarkdownImages.cs" Link="MarkdownImages.cs" />
+    <Compile Include="..\..\Templates.cs" Link="Templates.cs" />
+    <Compile Include="..\..\mcp\MdPadNotesService.cs" Link="MdPadNotesService.cs" />
+    <Compile Include="..\..\mcp\McpServer.cs" Link="McpServer.cs" />
     <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
     <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />
   </ItemGroup>
