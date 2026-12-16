@@ -128,6 +128,7 @@ final class SelfTest {
         undo()
         fontSize()
         sessionRestore()
+        dashboard()
         themes()
         blockCursor()
         format()
@@ -140,6 +141,8 @@ final class SelfTest {
         documents()
         panes()
         quickNotes()
+        templatesAndBridge()
+        fileWatch()
         gitSync()
         sidebar()
         sidebarLongNames()
@@ -725,6 +728,72 @@ final class SelfTest {
 
         pane.sidebar.process("q")
         check("q로 닫음", !app.isSidebarOpen && window.firstResponder === view)
+
+        // 사이드바와 편집기 사이 경계: 열면 1pt 줄(테마의 border 색) + 5pt 끌기 자리, 닫으면 경계와 끌기 자리 모두 숨긴다.
+        window.setContentSize(NSSize(width: 900, height: 640))
+        app.mainSplit.sidebarWidth = SidebarSplitView.defaultSidebarWidth
+        window.contentView?.layoutSubtreeIfNeeded()
+        check("사이드바를 닫으면 경계도 숨김", app.mainSplit.dividerThickness == 0 && app.paneHost.frame.minX == 0 && abs(app.paneHost.frame.width - app.mainSplit.bounds.width) < 0.5,
+              "\(app.paneHost.frame) / \(app.mainSplit.bounds)")
+        check("숨긴 경계는 마우스에 잡히지 않음", app.mainSplit.hitTest(NSPoint(x: 0, y: 100)) !== app.mainSplit)
+
+        // 여러 번 열고 닫아도 폭이 줄어들지 않고, 경계선이 실제로 그려진다.
+        for cycle in 1...4 {
+            app.toggleSidebarPane()
+            settle()
+            window.contentView?.layoutSubtreeIfNeeded()
+            check("사이드바 \(cycle)번째 열기 폭 유지", abs(app.sidebarPane.frame.width - 220) < 0.5, "\(app.sidebarPane.frame.width)")
+            if cycle == 1 {
+                let gap = app.paneHost.frame.minX - app.sidebarPane.frame.maxX
+                check("보이는 경계는 1pt 줄", app.mainSplit.dividerThickness == 1 && abs(gap - 1) < 0.5, "thickness=\(app.mainSplit.dividerThickness), gap=\(gap)")
+                let dividerX = app.sidebarPane.frame.maxX
+                let hits = (-3...3).map { app.mainSplit.hitTest(NSPoint(x: dividerX + CGFloat($0), y: 100)) === app.mainSplit }
+                check("끌어서 폭을 바꾸는 자리는 5pt", hits == [false, true, true, true, true, true, false], "\(hits)")
+                check("경계 색은 테마의 border 색", app.mainSplit.dividerColor == app.color("border", .separatorColor))
+                // 경계선이 투명하게 비지 않고 실제로 그려지는지 화면 픽셀로 확인한다.
+                if let rep = app.mainSplit.bitmapImageRepForCachingDisplay(in: app.mainSplit.bounds) {
+                    app.mainSplit.cacheDisplay(in: app.mainSplit.bounds, to: rep)
+                    let scale = CGFloat(rep.pixelsWide) / app.mainSplit.bounds.width
+                    let color = rep.colorAt(x: Int(dividerX * scale), y: Int(100 * scale))?.usingColorSpace(.sRGB)
+                    check("경계선이 실제로 그려짐", (color?.alphaComponent ?? 0) > 0.9, "\(String(describing: color))")
+                }
+            }
+            app.toggleSidebarPane()
+            settle()
+            window.contentView?.layoutSubtreeIfNeeded()
+            check("사이드바 \(cycle)번째 닫기 경계 숨김", app.mainSplit.dividerThickness == 0 && app.paneHost.frame.minX == 0 && abs(app.paneHost.frame.width - app.mainSplit.bounds.width) < 0.5
+                  && app.mainSplit.hitTest(NSPoint(x: 0, y: 100)) !== app.mainSplit, "\(app.paneHost.frame)")
+            // 닫은 뒤에는 경계선 픽셀이 전혀 남지 않아야 한다.
+            if let rep = app.mainSplit.bitmapImageRepForCachingDisplay(in: app.mainSplit.bounds) {
+                app.mainSplit.cacheDisplay(in: app.mainSplit.bounds, to: rep)
+                let scale = CGFloat(rep.pixelsWide) / app.mainSplit.bounds.width
+                let edge = rep.colorAt(x: 0, y: Int(100 * scale))?.usingColorSpace(.sRGB)
+                let bg = app.color("background", .textBackgroundColor).usingColorSpace(.sRGB)
+                let matchesBg = edge != nil && bg != nil
+                    && abs(edge!.redComponent - bg!.redComponent) < 0.05
+                    && abs(edge!.greenComponent - bg!.greenComponent) < 0.05
+                    && abs(edge!.blueComponent - bg!.blueComponent) < 0.05
+                check("사이드바 \(cycle)번째 닫기 왼쪽 끝이 편집기 배경", matchesBg, "edge=\(String(describing: edge)) bg=\(String(describing: bg))")
+            }
+        }
+
+        // 사용자가 바꾼 폭과 창 크기 변경에서도 사이드바 폭을 지킨다.
+        app.openSidebar()
+        app.mainSplit.setPosition(300, ofDividerAt: 0)
+        settle()
+        app.closeSidebar()
+        app.openSidebar()
+        settle()
+        check("닫았다 다시 열어도 바꾼 폭(300) 유지", abs(app.sidebarPane.frame.width - 300) < 0.5, "\(app.sidebarPane.frame.width)")
+        window.setContentSize(NSSize(width: 700, height: 500))
+        settle()
+        check("창 크기를 바꿔도 사이드바 폭 유지", abs(app.sidebarPane.frame.width - 300) < 0.5, "\(app.sidebarPane.frame.width)")
+        app.closeSidebar()
+        window.setContentSize(NSSize(width: 900, height: 640))
+        settle()
+        check("닫힌 채 창 크기를 바꿔도 경계 없음", app.paneHost.frame.minX == 0 && abs(app.paneHost.frame.width - app.mainSplit.bounds.width) < 0.5, "\(app.paneHost.frame)")
+        check("사이드바 스크롤 배경은 테마 panel 색", app.sidebarPane.scroll.drawsBackground && app.sidebarPane.scroll.backgroundColor == app.color("panel", .windowBackgroundColor))
+        app.mainSplit.sidebarWidth = SidebarSplitView.defaultSidebarWidth
     }
 
     // 편집 칸(Vim의 창): 나누고, 옮겨 다니고, 닫는다. 같은 문서를 두 칸에 띄우면 한쪽에서 고친 글이 다른 쪽에도 보인다.
@@ -799,6 +868,200 @@ final class SelfTest {
         check("Ctrl+W o로 지금 칸만 남김", app.panes.count == 1 && app.focused === keep && app.paneHost.subviews.first === keep.root)
         check("남은 칸에서 고칠 수 있음", window.firstResponder === keep.view && view.vim?.editor === keep.editor)
         while app.documents.items.count > 1 { app.removeDocument(app.current) }
+    }
+
+    // 템플릿 넣기(Space n t)와, MCP 서버가 실행 중인 편집기에 하는 부탁(handleBridge).
+    func templatesAndBridge() {
+        let notes = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-selftest-templates-\(UUID().uuidString)").standardizedFileURL
+        setenv("MDPAD_NOTES_DIR", notes.path, 1)
+        defer {
+            unsetenv("MDPAD_NOTES_DIR")
+            try? FileManager.default.removeItem(at: notes)
+        }
+        func reset(_ text: String) {
+            while app.panes.count > 1 { _ = app.closePane() }
+            while app.documents.items.count > 1 { app.removeDocument(app.current) }
+            app.load(text)
+            view.vim?.enterNormal()
+        }
+        func pressTemplateKeys() {
+            press(kVK_Space, characters: " ")
+            press(kVK_ANSI_N, characters: "n")
+            press(kVK_ANSI_T, characters: "t")
+        }
+
+        // 템플릿이 없으면 샘플을 만들어 바로 넣게 한다.
+        reset("첫 줄\n")
+        pressTemplateKeys()
+        check("Space n t는 템플릿이 없으면 샘플을 권함", app.picker.isOpen && app.picker.model.results.count == 2, "\(app.picker.model.results.count)")
+        app.picker.acceptSelected(shift: false)
+        let sample = notes.appendingPathComponent("\(Templates.folderName)/\(Templates.sampleFileName)").path
+        check("샘플 템플릿을 만들어 커서 자리에 넣고 이어 씀", FileManager.default.fileExists(atPath: sample) && (editor.text as String).hasPrefix("## 게임 메모 (20") && (editor.text as String).hasSuffix("첫 줄\n") && view.vim?.state == .insert, editor.text as String)
+        check("날짜와 시간을 채움", !(editor.text as String).contains("{{"))
+        view.vim?.enterNormal()
+        _ = editor.undo()
+        check("넣은 템플릿은 실행 취소 한 번으로 되돌아감", editor.text as String == "첫 줄\n", editor.text as String)
+
+        // 고른 템플릿을 Shift+Return으로 문서 맨 아래에 붙인다.
+        try? "## 회의 {{date}}".write(toFile: (Templates.folder(notes.path) as NSString).appendingPathComponent("회의.md"), atomically: true, encoding: .utf8)
+        reset("첫 줄\n\n")
+        pressTemplateKeys()
+        check("있는 템플릿을 이름순으로 보여 줌", app.picker.model.results.map(\.label) == ["게임_메모", "회의"], app.picker.model.results.map(\.label).joined(separator: ","))
+        app.picker.model.setQuery("ㅎㅇ")
+        app.picker.showResults()
+        app.picker.acceptSelected(shift: true)
+        let meeting = Templates.render("## 회의 {{date}}", Date())
+        check("Shift+Return은 문서 맨 아래에 구분선과 함께 붙임", editor.text as String == "첫 줄\n\n---\n\n\(meeting)", editor.text as String)
+        app.insertTemplate()
+        check("메뉴로도 템플릿 찾기 창을 엶", app.picker.isOpen)
+        app.picker.close()
+
+        // MCP 서버가 지금 열린 글과 고른 글을 읽는다.
+        // 입력 모드에서 제목이 있는 긴 글을 짧은 글로 통째로 바꿔도 옛 글의 범위로 글꼴을 고치지 않는다(예외가 나면 검사가 멈춘다).
+        view.vim?.afterExternalEdit(enterInsert: true)
+        reset("가나다")
+        check("입력 모드에서 더 짧은 글로 바꿔도 됨", editor.text as String == "가나다", editor.text as String)
+        editor.select(1, 1)
+        let active = app.handleBridge(BridgeRequest("get_active"))
+        check("열린 글과 고른 글을 알려 줌", active.ok && active.content == "가나다" && active.selectedText == "나" && active.caretOffset == 1 && active.isDirty == false && active.openDocuments?.count == 1,
+              "\(active.content ?? "nil") \(active.selectedText ?? "nil") \(active.caretOffset ?? -1)")
+
+        // 커서 자리에 넣으면 고른 글이 바뀌고, 줄바꿈은 문서의 것으로 맞춘다.
+        let inserted = app.handleBridge(BridgeRequest("insert", text: "X\r\nY", mode: "cursor"))
+        check("커서 자리에 넣음", inserted.ok && inserted.mode == "cursor" && editor.text as String == "가X\nY다" && inserted.caretOffset == 4, editor.text as String)
+        _ = editor.undo()
+        check("넣은 글은 실행 취소 한 번으로 되돌아감", editor.text as String == "가나다", editor.text as String)
+        let appended = app.handleBridge(BridgeRequest("insert", text: "끝", mode: "append"))
+        check("문서 맨 아래에 붙임", appended.ok && appended.mode == "append" && editor.text as String == "가나다\n\n---\n\n끝", editor.text as String)
+
+        // 초안은 지금 글을 건드리지 않고 오른쪽 칸의 새 문서로 띄운다.
+        let original = app.current!
+        let draft = app.handleBridge(BridgeRequest("insert", text: "고친 초안", mode: "split_draft"))
+        check("초안을 오른쪽 칸의 새 문서로 엶", draft.ok && draft.mode == "split_draft" && app.panes.count == 2 && app.current !== original && editor.text as String == "고친 초안" && app.documents.items.count == 2,
+              "\(app.panes.count) \(app.documents.items.count) \(editor.text)")
+        check("원래 글은 그대로", original.text == "가나다\n\n---\n\n끝", original.text)
+
+        // 초안을 적용한 뒤에는 초안과 그 칸을 닫고 원래 칸으로 돌아간다. 사용자가 고친 초안은 함부로 버리지 않는다.
+        editor.replace(0, 0, "내가 ")
+        let refused = app.handleBridge(BridgeRequest("close_draft"))
+        check("사용자가 고친 초안은 닫지 않음", !refused.ok && app.panes.count == 2 && editor.text as String == "내가 고친 초안", refused.message ?? "")
+        editor.replace(0, 3, "")
+        let closed = app.handleBridge(BridgeRequest("close_draft"))
+        check("초안과 그 칸을 닫고 원래 글로 돌아감", closed.ok && app.panes.count == 1 && app.documents.items.count == 1 && app.current === original && editor.text as String == "가나다\n\n---\n\n끝",
+              "\(app.panes.count) \(app.documents.items.count)")
+        check("닫을 초안이 없어도 괜찮음", app.handleBridge(BridgeRequest("close_draft")).ok)
+        _ = app.handleBridge(BridgeRequest("insert", text: "둘째 초안", mode: "split_draft"))
+        editor.replace(0, 0, "고침 ")
+        let forced = app.handleBridge(BridgeRequest("close_draft", force: true))
+        check("버려도 된다고 하면 고친 초안도 닫음", forced.ok && app.panes.count == 1 && app.current === original, "\(app.panes.count)")
+
+        // 노트를 열고, 파일이 바뀌면 다시 읽는다. 고치는 중인 글은 그대로 둔다.
+        reset("")
+        let note = notes.appendingPathComponent("열 글.md")
+        try? "처음 글\n".write(to: note, atomically: true, encoding: .utf8)
+        let opened = app.handleBridge(BridgeRequest("open", path: note.path))
+        check("노트를 엶", opened.ok && app.current.path?.path == note.path && editor.text as String == "처음 글\n", opened.error ?? "")
+        check("고치지 않은 글은 저장 안 한 글이 아님", app.handleBridge(BridgeRequest("check_dirty", path: note.path)).isDirty == false)
+        editor.replace(0, 0, "쓰는 중 ")
+        check("고치는 중인 글을 알림", app.handleBridge(BridgeRequest("check_dirty", path: note.path)).isDirty == true)
+        try? "밖에서 고친 글\n".write(to: note, atomically: true, encoding: .utf8)
+        let kept = app.handleBridge(BridgeRequest("reload_if_clean", path: note.path))
+        check("고치는 중인 글은 다시 읽지 않음", kept.ok && kept.reloaded == false && kept.isDirty == true && editor.text as String == "쓰는 중 처음 글\n", editor.text as String)
+        _ = editor.undo()
+        let reloaded = app.handleBridge(BridgeRequest("reload_if_clean", path: note.path))
+        check("고치지 않은 글은 바뀐 파일로 다시 읽음", reloaded.reloaded == true && editor.text as String == "밖에서 고친 글\n" && !app.current.isDirty, editor.text as String)
+        check("열리지 않은 글은 저장 안 한 글이 아님", app.handleBridge(BridgeRequest("check_dirty", path: notes.appendingPathComponent("없음.md").path)).isDirty == false)
+        check("모르는 부탁은 거절", !app.handleBridge(BridgeRequest("erase_everything")).ok)
+        let split = app.handleBridge(BridgeRequest("open", path: notes.appendingPathComponent("노트/새 글.md").path, splitPane: true))
+        check("없는 노트는 오른쪽 칸에 새 글로 엶", split.ok && app.panes.count == 2 && app.current.path?.lastPathComponent == "새 글.md", split.error ?? "")
+        reset("")
+    }
+
+    // 앱 밖에서 파일을 고치거나 만들면 닫았다 다시 열지 않아도 바로 반영된다. 고치는 중인 글은 덮어쓰지 않는다.
+    func fileWatch() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-watch-\(UUID().uuidString)").standardizedFileURL
+        let sub = root.appendingPathComponent("하위")
+        let sibling = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-watch-\(UUID().uuidString)-extra").standardizedFileURL
+        try? FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        setenv("MDPAD_NOTES_DIR", root.path, 1)
+        defer {
+            app.stopFileWatch()
+            if app.isSidebarOpen { app.closeSidebar() }
+            app.onlyPane()
+            while app.documents.items.count > 1 { app.removeDocument(app.current) }
+            app.load("")
+            unsetenv("MDPAD_NOTES_DIR")
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: sibling)
+        }
+
+        // 겹치는 하위 폴더는 상위 폴더 하나로 합치고, 이름 앞부분만 같은 형제 폴더는 따로 둔다.
+        let minimal = FolderWatcher.minimalRoots([sub.path, root.path, sibling.path])
+        let resolvedRoot = root.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedSibling = sibling.resolvingSymlinksInPath().standardizedFileURL.path
+        check("파일 감시 상위 폴더 정리", minimal == [resolvedRoot, resolvedSibling].sorted(), "\(minimal)")
+        check(".git 내부 경로 무시", FolderWatcher.isGitInternal(root.path + "/.git/index.lock") && !FolderWatcher.isGitInternal(root.path + "/글.md"))
+
+        func waitUntil(_ timeout: TimeInterval = 2.5, _ condition: () -> Bool) -> Bool {
+            let limit = Date().addingTimeInterval(timeout)
+            while Date() < limit {
+                if condition() { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            return condition()
+        }
+
+        app.onlyPane()
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        let note = sub.appendingPathComponent("장면2.md")
+        try? "처음 문장\n둘째 줄\n".write(to: note, atomically: true, encoding: .utf8)
+        app.open(note)
+        view.setSelectedRange(NSRange(location: 4, length: 0))
+        app.openNotesFolder()
+        app.sidebarPane.sidebar.tree.reveal(note.path)
+        app.sidebarPane.sync()
+        app.initFileWatch()
+        // FSEventStream이 시작 시점을 잡도록 아주 잠깐 둔다.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+
+        // 1. 고치지 않은 문서를 밖에서 atomic 저장하면 바로 다시 읽고 커서도 지킨다.
+        try? "바뀐 문장\n둘째 줄 수정\n".write(to: note, atomically: true, encoding: .utf8)
+        let autoReloaded = waitUntil { self.editor.text as String == "바뀐 문장\n둘째 줄 수정\n" }
+        check("외부 수정 즉시 자동 리로드", autoReloaded && !app.current.isDirty, editor.text as String)
+        check("자동 리로드 뒤 커서 유지", view.selectedRange().location == 4, "\(view.selectedRange())")
+
+        // 2. 고치는 중인 문서는 밖에서 바뀌어도 덮어쓰지 않는다.
+        editor.replace(0, 0, "내 편집 ")
+        check("고치는 중 상태", app.current.isDirty)
+        try? "외부 덮어쓰기 시도\n".write(to: note, atomically: true, encoding: .utf8)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+        check("고치는 중인 문서는 외부 수정으로 덮지 않음", editor.text as String == "내 편집 바뀐 문장\n둘째 줄 수정\n" && app.current.isDirty, editor.text as String)
+
+        // 3. 분할 칸의 비활성 문서도 밖에서 바뀌면 바로 반영된다.
+        let other = sub.appendingPathComponent("결정로그.md")
+        try? "로그 1\n".write(to: other, atomically: true, encoding: .utf8)
+        _ = app.splitPane(sideBySide: true, path: other.path)
+        let otherDoc = app.current!
+        _ = app.focusPane("w")
+        check("다른 칸으로 이동", app.current !== otherDoc)
+        try? "로그 1\n로그 2\n".write(to: other, atomically: true, encoding: .utf8)
+        let splitReloaded = waitUntil { otherDoc.text == "로그 1\n로그 2\n" }
+        check("분할 칸의 다른 문서도 외부 수정 즉시 반영", splitReloaded && !otherDoc.isDirty, otherDoc.text)
+
+        // 4. 밖에서 새 파일이 생기면 사이드바 목록에도 자동으로 나타난다.
+        let added = sub.appendingPathComponent("새장면.md")
+        try? "# 새장면\n".write(to: added, atomically: true, encoding: .utf8)
+        let sidebarUpdated = waitUntil {
+            self.app.sidebarPane.sidebar.tree.items.contains { FileTree.samePath($0.fullPath, added.path) }
+        }
+        check("외부에서 만든 파일이 사이드바에 자동 반영", sidebarUpdated)
+
+        // 5. 감시가 꺼져 있어도 창 복귀(checkExternalChanges) 안전망이 바뀐 글을 다시 읽는다.
+        app.stopFileWatch()
+        try? "복귀 때 읽은 글\n".write(to: other, atomically: true, encoding: .utf8)
+        app.checkExternalChanges()
+        check("창 복귀 안전망 리로드", otherDoc.text == "복귀 때 읽은 글\n" && !otherDoc.isDirty, otherDoc.text)
     }
 
     // 오늘 노트(Space n d)와 제목으로 새 노트(Space n n). 파일은 저장할 때 생긴다.
@@ -1282,6 +1545,87 @@ final class SelfTest {
         app.toggleZen(fullscreen: false)
         check("집중 모드를 나가면 사이드바가 열려 있음", app.isSidebarOpen)
         app.closeSidebar()
+    }
+
+    // 시작 대시보드: 빠른 실행, 최근 파일, 지난 세션 이어하기, 키보드 이동, 세션 보호를 본다.
+    func dashboard() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-dashboard-\(UUID().uuidString)").standardizedFileURL
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let noteA = folder.appendingPathComponent("알파.md")
+        let noteB = folder.appendingPathComponent("베타.md")
+        try? "# 알파\n첫째 문서".write(to: noteA, atomically: true, encoding: .utf8)
+        try? "# 베타\n둘째 문서".write(to: noteB, atomically: true, encoding: .utf8)
+
+        // 지난 세션 파일과 최근 파일을 준비한다.
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.load("")
+        app.open(noteA)
+        app.open(noteB)
+        app.saveSession()
+        let savedOnDisk = Session.load(AppDelegate.sessionFile)
+        check("대시보드 검사 전 세션을 저장함", savedOnDisk?.documents.count == 2)
+
+        // 모든 문서를 닫고 빈 상태에서 대시보드를 연다.
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.removeDocument(app.current)
+        app.pendingSession = savedOnDisk
+        app.showDashboard()
+        settle()
+        check("대시보드가 열리고 포커스를 받음", app.isDashboardOpen && window.firstResponder === app.dashboard && window.title == "MdPad", window.title)
+        check("지난 세션 이어하기 항목이 맨 위", app.dashboard.items.first?.id == "restore-session", "\(app.dashboard.items.map(\.id))")
+        check("최근 파일 목록에 베타·알파가 들어감", app.dashboard.items.contains { $0.title == "베타.md" } && app.dashboard.items.contains { $0.title == "알파.md" })
+
+        // 대시보드만 보고 종료해도 지난 세션 파일(session.json)이 빈 세션으로 덮어써지지 않는다.
+        app.saveSession()
+        check("대시보드 상태에서 saveSession은 지난 세션을 보존", Session.load(AppDelegate.sessionFile) == savedOnDisk)
+
+        // j / k 키로 선택 이동.
+        app.dashboard.keyDown(with: keyEvent(kVK_ANSI_J, "j"))
+        check("j로 다음 항목 이동", app.dashboard.selectedIndex == 1, "\(app.dashboard.selectedIndex)")
+        app.dashboard.keyDown(with: keyEvent(kVK_ANSI_K, "k"))
+        check("k로 이전 항목 이동", app.dashboard.selectedIndex == 0, "\(app.dashboard.selectedIndex)")
+
+        // Esc로 닫으면 편집기로 돌아간다.
+        app.dashboard.keyDown(with: keyEvent(kVK_Escape, "\u{1b}"))
+        check("Esc로 대시보드 닫기", !app.isDashboardOpen && window.firstResponder === view)
+
+        // 다시 열어 '1' 키로 첫 번째 최근 파일(베타.md)을 바로 연다.
+        app.showDashboard()
+        app.dashboard.keyDown(with: keyEvent(kVK_ANSI_1, "1"))
+        settle()
+        check("숫자 1로 최근 파일 바로 열기", !app.isDashboardOpen && app.current.path == noteB && window.firstResponder === view, app.current.name)
+
+        // 다시 빈 문서로 만들고 대시보드에서 'r' 키로 지난 세션을 이어한다.
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.removeDocument(app.current)
+        app.pendingSession = savedOnDisk
+        app.showDashboard()
+        app.dashboard.keyDown(with: keyEvent(kVK_ANSI_R, "r"))
+        settle()
+        check("r 키로 지난 세션 복원", !app.isDashboardOpen && app.documents.items.compactMap { $0.path?.lastPathComponent } == ["알파.md", "베타.md"], "\(app.documents.items.map(\.name))")
+
+        // 'e' 키나 ⌘N은 빈 문서로 시작한다.
+        while app.documents.items.count > 1 { app.removeDocument(app.current) }
+        app.removeDocument(app.current)
+        app.pendingSession = savedOnDisk
+        app.showDashboard()
+        if let folder = ProcessInfo.processInfo.environment["MDPAD_SNAPSHOT_DIR"] {
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            window.setContentSize(NSSize(width: 900, height: 640))
+            for (theme, name) in [("catppuccin-mocha", "dashboard-dark.png"), (Theme.defaultID, "dashboard-light.png")] {
+                app.setTheme(theme)
+                settle()
+                window.contentView?.layoutSubtreeIfNeeded()
+                let target = app.dashboard
+                if let rep = target.bitmapImageRepForCachingDisplay(in: target.bounds) {
+                    target.cacheDisplay(in: target.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name))
+                }
+            }
+        }
+        app.newDocument()
+        check("⌘N으로 대시보드를 닫고 빈 문서 시작", !app.isDashboardOpen && window.firstResponder === view)
     }
 
     // 테마를 고르면 편집기, 화면 둘레, 미리보기가 테마 색이 되고 편집기의 마크다운에 색을 칠한다.

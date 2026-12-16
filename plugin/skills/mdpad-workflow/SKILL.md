@@ -5,7 +5,7 @@ description: Local markdown note-taking and live editor workflow for MdPad. Use 
 
 # MdPad Workflow
 
-MdPad manages a local markdown notes folder (`Documents/MdPad` or user-configured folder) with daily notes (`노트/yyyyMMdd.md`), reusable templates (`_templates/*.md`), automatic recovery copies, Git sync, and a live Named Pipe bridge to the running WPF window.
+MdPad manages a local markdown notes folder (`Documents/MdPad` or user-configured folder) with daily notes (`노트/yyyyMMdd.md`), reusable templates (`_templates/*.md`), automatic recovery copies, Git sync, and a live local bridge (Named Pipe on Windows, Unix socket on macOS) to the running MdPad window.
 
 ## 1. Check Context First
 

@@ -150,6 +150,7 @@ public enum HostCommand {
     case newNote
     case newDocument
     case insertLink
+    case insertTemplate
     case findReplace
     case toggleZen
     case toggleZenFullscreen

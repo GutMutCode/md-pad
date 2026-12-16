@@ -53,8 +53,8 @@ extension AppDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        // 다른 프로그램에서 그림을 바꿨을 수 있다. 바뀌었으면 다시 읽는다.
-        for pane in panes { pane.refreshImages() }
+        // 다른 프로그램에서 글이나 그림을 바꿨을 수 있다. 바뀌었으면 다시 읽는다.
+        checkExternalChanges()
         // 돌아왔으면 넘어갈 때 잡아 둔 올리기는 그만두고, 글쓰기를 멈췄을 때 올리기로 둔다.
         leaveTimer?.invalidate()
         if Date().timeIntervalSince(lastPull) >= AppDelegate.pullInterval { pullNow() }
@@ -124,33 +124,57 @@ extension AppDelegate {
         notice(skipped.isEmpty ? message : "\(message) 고치는 중인 \(skipped.joined(separator: ", "))은 다시 읽지 않았습니다.")
     }
 
-    // 파일이 바뀐 문서를 다시 읽는다. 고치는 중인 문서는 글을 잃지 않도록 그대로 두고 이름을 돌려준다.
+    // 글 폴더에서 파일이 바뀐 문서를 다시 읽는다. 고치는 중인 문서는 글을 잃지 않도록 그대로 두고 이름을 돌려준다.
     func reloadChangedDocuments() -> [String] {
+        reloadChanged { [sync] in $0.path.map { sync?.contains($0.path) == true } ?? false }.skipped
+    }
+
+    // wanted가 고른 문서 가운데 파일이 바뀐 것을 다시 읽는다. 다시 읽은 문서와, 고치는 중이라 그대로 둔 문서의 이름을 돌려준다.
+    func reloadChanged(where wanted: (OpenDocument) -> Bool) -> (reloaded: [OpenDocument], skipped: [String]) {
+        var reloaded: [OpenDocument] = []
         var skipped: [String] = []
-        for document in documents.items {
-            guard let path = document.path?.path, sync?.contains(path) == true, FileManager.default.fileExists(atPath: path),
+        for document in documents.items where !document.isImage && wanted(document) {
+            guard let path = document.path?.path, FileManager.default.fileExists(atPath: path),
                   let text = TextFile.read(URL(fileURLWithPath: path)), !document.isSavedAs(text) else { continue }
-            if document.isDirty {
+            if document.isDirty || (document === current && view.hasMarkedText()) {
                 skipped.append(document.name)
                 continue
             }
 
-            if document === current {
-                let caret = view.selectedRange().location
-                editor.load(text)
-                view.setSelectedRange(NSRange(location: min(caret, (view.string as NSString).length), length: 0))
-                view.vim?.afterDocumentSwitch()
-            } else {
-                store(document).load(text)
+            let showing = panes.filter { $0.document === document }
+            let savedViews = showing.map { (pane: $0, caret: $0.view.selectedRange().location, origin: $0.scroll.contentView.bounds.origin) }
+            for pane in showing { pane.editor.showEverything() }
+            document.state.closedFolds.removeAll()
+            document.state.narrowRange = nil
+            document.state.marks.removeAll()
+            store(document).load(text)
+            let length = store(document).text.length
+            for item in savedViews {
+                item.pane.view.setSelectedRange(NSRange(location: min(item.caret, length), length: 0))
+                item.pane.layout.refresh()
+                item.pane.lineNumbers.refresh()
+                item.pane.scroll.contentView.scroll(to: item.origin)
+                item.pane.scroll.reflectScrolledClipView(item.pane.scroll.contentView)
             }
+            if document === current { view.vim?.afterDocumentSwitch() }
+
             document.newline = text.contains("\r\n") ? "\r\n" : "\n"
             document.savedText = document.text
             document.baseHash = RecoveryStore.hash(text)
+            clearRecovery(document)
+            externalSkippedHashes.removeValue(forKey: ObjectIdentifier(document))
+            reloaded.append(document)
         }
+        guard !reloaded.isEmpty else { return (reloaded, skipped) }
         applyFontSize()
-        for pane in panes { applySyntax(pane) }
+        for pane in panes {
+            applyHighlights(pane)
+            applySyntax(pane)
+        }
         updateTitle()
-        return skipped
+        updateStatus()
+        updatePaneLabels()
+        return (reloaded, skipped)
     }
 
     // 합치지 못한 것은 직접 해결해야 하므로, 메뉴로 직접 부른 동기화의 실패와 함께 창으로 알린다.
@@ -185,7 +209,7 @@ extension AppDelegate: NSMenuItemValidation {
 
 // 파일 메뉴의 "Git 동기화 설정…". 터미널 없이 글 폴더를 고르고 원격 저장소와 잇는다(GitSetup).
 extension AppDelegate {
-    static let notesFolderKey = "NotesFolder"
+    static let notesFolderKey = NotesFolder.settingsKey
 
     // 켤 때 사용자가 고른 글 폴더를 읽어 둔다. 자가 검사는 사용자의 설정을 쓰지 않는다.
     static func loadNotesFolder() {
@@ -262,6 +286,7 @@ extension AppDelegate {
             }
             updateSyncMenu()
             if isSidebarOpen { openNotesFolder() }
+            updateFileWatch()
             notice(message)
             done(nil)
         }

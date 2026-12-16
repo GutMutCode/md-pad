@@ -50,6 +50,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         case .headings: pickHeading()
         case .searchLines: pickLine()
         case .insertLink: insertLink()
+        case .insertTemplate: insertTemplate()
         case .documents: pickDocument()
         case .otherDocument: goToOtherDocument()
         case .nextDocument: cycleDocument(1)

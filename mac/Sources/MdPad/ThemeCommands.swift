@@ -39,8 +39,12 @@ extension AppDelegate {
 
         for pane in panes { applyTheme(to: pane) }
         updatePaneLabels()
-        window.backgroundColor = color("panel", .windowBackgroundColor)
-        sidebarPane.table.backgroundColor = color("panel", .clear)
+        let panel = color("panel", .windowBackgroundColor)
+        window.backgroundColor = panel
+        mainSplit.lineColor = color("border", .separatorColor)
+        sidebarPane.scroll.backgroundColor = panel
+        sidebarPane.table.backgroundColor = panel
+        applyDashboardTheme()
         sidebarPane.iconColor = { [unowned self] name in color(theme?.colorKey(name) ?? name, .secondaryLabelColor) }
         sidebarPane.table.reloadData()
         applyFontSize()

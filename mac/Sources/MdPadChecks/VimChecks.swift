@@ -447,6 +447,7 @@ func vimHostCommands() {
     command(" no", .openNotesFolder)
     command(" nd", .openTodayNote)
     command(" nn", .newNote)
+    command(" nt", .insertTemplate)
     command(" ll", .insertLink)
     command(" mll", .insertLink)
     command(" tz", .toggleZen)

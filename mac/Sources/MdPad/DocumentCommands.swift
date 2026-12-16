@@ -30,6 +30,7 @@ extension AppDelegate {
 
     // 편집기에 문서를 올린다. 내린 문서의 커서, 접힘, 구역만 보기, 실행 취소 기록은 그대로 남는다.
     func showDocument(_ document: OpenDocument) {
+        if isDashboardOpen { hideDashboard(focusEditor: true) }
         if document === current { return }
 
         // 찾기 창의 후보는 지금 문서의 것이므로 다른 문서로 가면 닫는다.
@@ -81,14 +82,17 @@ extension AppDelegate {
     }
 
     func setDocument(_ url: URL?, _ text: String) {
+        if isDashboardOpen { hideDashboard(focusEditor: true) }
         current.path = url
         current.newline = text.contains("\r\n") ? "\r\n" : "\n"
         editor.load(text)
         current.savedText = current.text
         current.baseHash = url == nil ? nil : RecoveryStore.hash(text)
+        externalSkippedHashes.removeValue(forKey: ObjectIdentifier(current))
         scheduleRecoveryCopy()
         view.vim?.reset()
         afterDocumentShown()
+        updateFileWatch()
     }
 
     // 지금 문서를 제목 없는 새 글로 바꾼다. 자체 검사가 쓴다.
@@ -158,6 +162,10 @@ extension AppDelegate {
     }
 
     @objc func newDocument() {
+        if isDashboardOpen {
+            hideDashboard(focusEditor: true)
+            return
+        }
         if current.isBlank { return }
         view.vim?.recordJump()
         showDocument(makeDocument())
@@ -237,14 +245,17 @@ extension AppDelegate {
             return false
         }
 
-        if url != document.path {
+        let pathChanged = url != document.path
+        if pathChanged {
             document.path = url
             AppDelegate.recentFiles.add(url.path)
         }
         document.savedText = text
         document.baseHash = RecoveryStore.hash(text)
+        externalSkippedHashes.removeValue(forKey: ObjectIdentifier(document))
         clearRecovery(document)
         updateTitle()
+        if pathChanged { updateFileWatch() }
         pushLater(url.path)
         return true
     }
@@ -318,7 +329,9 @@ extension AppDelegate {
         // 닫은 문서의 복구 저장소도 뺀다. 남겨 두면 그 문서가 있던 메모리 자리에 새 문서가 생겼을 때
         // ObjectIdentifier가 같아 옛 저장소를 이어 쓰고, 지운 잠금 파일 때문에 살아 있는 글을 복구 대상으로 본다.
         recoveries.removeValue(forKey: ObjectIdentifier(document))?.dispose()
+        externalSkippedHashes.removeValue(forKey: ObjectIdentifier(document))
         documents.remove(document)
+        updateFileWatch()
         updateTitle()
         scheduleSessionSave()
     }

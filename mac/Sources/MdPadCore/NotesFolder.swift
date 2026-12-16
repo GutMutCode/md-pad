@@ -5,6 +5,9 @@ import Foundation
 // 글 폴더를 Git으로 관리하면 OneDrive가 .git을 동기화하다 충돌을 낼 수 있어서 피한다. Windows의 NotesFolder와 같다.
 public enum NotesFolder {
     static let name = "MdPad"
+    // 앱의 설정이 있는 곳과 사용자가 고른 글 폴더의 키. MCP 서버가 앱과 같은 글 폴더를 쓰도록 여기서 읽는다.
+    public static let appID = "com.gutmutcode.mdpad"
+    public static let settingsKey = "NotesFolder"
 
     // documents는 링크를 따라간 실제 경로다. "OneDrive"로 시작하는 폴더(OneDrive-개인, OneDrive-회사 등) 안이면 피한다.
     public static func choose(documents: String, home: String) -> String {

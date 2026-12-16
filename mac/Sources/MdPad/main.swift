@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var commandPrompt: Character = ":"
     var titleShowsNarrow = false
     lazy var findBar = FindBar(self)
+    let dashboard = DashboardView(frame: .zero)
     let picker = PickerPanel(frame: .zero)
     // 다음 키 안내.
     let keyHint = KeyHintPanel(frame: .zero)
@@ -31,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var keyHintTop: NSLayoutConstraint!
     var keyHintBottom: NSLayoutConstraint!
     lazy var sidebarPane = SidebarPane(self)
-    let mainSplit = NSSplitView()
+    lazy var mainSplit = SidebarSplitView(sidebar: sidebarPane, content: paneHost)
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     // 편집 칸(EditorPane). 편집 명령은 모두 지금 칸(focused)의 편집기와 문서를 쓴다.
     var panes: [EditorPane] = []
@@ -95,8 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 마지막으로 칠한 마크다운 자리. 커서 줄이 바뀔 때 글꼴만 다시 맞추려고 둔다.
     var lookSpans: [MarkdownHighlight.Span] = []
     var lookFonts: [EditorLook.Style: NSFont] = [:]
-    // 마지막으로 저장한 작업 상태(SessionRestore).
+    // 마지막으로 저장한 작업 상태(SessionRestore). 처음 켤 때는 바로 열지 않고 대시보드에서 이어할 수 있게 둔다.
     var savedSession: Session?
+    var pendingSession: Session?
     // 색 테마(ThemeCommands).
     var themes: [Theme] = []
     var themeID = UserDefaults.standard.string(forKey: AppDelegate.themeKey) ?? Theme.defaultID
@@ -112,6 +114,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     // 문서마다의 자동 복구 복사본.
     var recoveries: [ObjectIdentifier: RecoveryStore] = [:]
     var recoveryTimer: Timer?
+    // 로컬 MCP 서버의 요청을 받는 소켓(BridgeCommands).
+    var bridge: AppBridgeServer?
+    // AI가 오른쪽 칸에 띄운 초안과 띄울 때의 글. 적용한 뒤 닫아 달라는 부탁(close_draft)이 이 문서들을 닫는다.
+    var bridgeDrafts: [(document: OpenDocument, text: String)] = []
+    // 외부 파일 변경 감시(FileWatch).
+    var fileWatcher: FolderWatcher?
+    var fileWatchTimer: Timer?
+    var pendingWatchPaths: Set<String> = []
+    var externalSkippedHashes: [ObjectIdentifier: String] = [:]
+    var fileWatchEnabled = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.loadNotesFolder()
@@ -152,9 +164,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.setFrameAutosaveName(AppDelegate.mainWindowFrameName)
         window.makeKeyAndOrderFront(nil)
 
-        // 지난번 상태를 연 다음, 파일을 두 번 눌러 켰으면 그 파일을 열어 앞에 둔다.
-        restoreSession()
-        for url in pendingOpen { open(url) }
+        // 지난번 상태는 바로 열지 않고 대시보드에서 '지난 세션 이어하기'로 열 수 있게 보관한다.
+        // 파일을 직접 열며 켠 경우에는 대시보드 없이 그 파일로 바로 들어간다.
+        pendingSession = Session.load(AppDelegate.sessionFile)
+        if pendingOpen.isEmpty {
+            showDashboard()
+        } else {
+            for url in pendingOpen { open(url) }
+        }
+        initBridge()
+        initFileWatch()
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async { [self] in checkRecovery() }
     }
@@ -162,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func applicationWillTerminate(_ notification: Notification) {
         if !CommandLine.arguments.contains("--self-test") { saveSession() }
         for document in documents.items { rememberFolds(document) }
+        stopFileWatch()
+        stopBridge()
         finishRecovery()
         pushBeforeClosing()
     }
@@ -182,15 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.translatesAutoresizingMaskIntoConstraints = false
 
         let split = mainSplit
-        split.isVertical = true
-        split.dividerStyle = .thin
         split.translatesAutoresizingMaskIntoConstraints = false
         sidebarPane.isHidden = true
-        split.addArrangedSubview(sidebarPane)
-        split.addArrangedSubview(paneHost)
-        // 창 크기를 바꾸면 편집기가 늘고 줄며, 사이드바는 폭을 지킨다.
-        split.setHoldingPriority(.defaultLow + 10, forSubviewAt: 0)
-        split.setHoldingPriority(.defaultLow, forSubviewAt: 1)
 
         for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
         commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -212,10 +226,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         tabArea.spacing = 0
         tabArea.translatesAutoresizingMaskIntoConstraints = false
 
+        dashboard.onDismiss = { [unowned self] in hideDashboard(focusEditor: true) }
+
         let content = NSView()
         content.addSubview(tabArea)
         content.addSubview(status)
         content.addSubview(commandRow)
+        content.addSubview(dashboard)
         content.addSubview(findBar)
         content.addSubview(picker)
         content.addSubview(keyHint)
@@ -226,6 +243,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             split.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
+            dashboard.topAnchor.constraint(equalTo: paneHost.topAnchor),
+            dashboard.bottomAnchor.constraint(equalTo: paneHost.bottomAnchor),
+            dashboard.leadingAnchor.constraint(equalTo: paneHost.leadingAnchor),
+            dashboard.trailingAnchor.constraint(equalTo: paneHost.trailingAnchor),
             commandRow.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             commandRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             commandRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
@@ -302,6 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         add("파일", [
             item("새로 만들기", #selector(newDocument), "n"),
             item("열기…", #selector(showOpenPanel), "o"),
+            item("지난 세션 이어하기", #selector(restoreSavedSession), ""),
             item("글 폴더 열기", #selector(openNotesFolder), "n", [.command, .option]),
             item("오늘 노트 열기", #selector(openTodayNote), "d", [.command, .shift]),
             item("제목으로 새 노트…", #selector(newNote), "m", [.command, .shift]),
@@ -325,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("붙여넣기", #selector(NSText.paste(_:)), "v"),
             item("전체 선택", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add("서식", formatMenuItems(item) + [.separator(), item("링크 넣기…", #selector(insertLink), "k")])
+        add("서식", formatMenuItems(item) + [.separator(), item("링크 넣기…", #selector(insertLink), "k"), item("템플릿 넣기…", #selector(insertTemplate), "t", [.command, .shift])])
         add("찾기", [
             item("문서에서 찾기", #selector(find), "f"),
             item("찾아 바꾸기", #selector(findReplace), "f", [.command, .option]),
@@ -337,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         relativeLineNumbersMenuItem = item("상대 줄 번호", #selector(toggleRelativeLineNumbers), "")
         showLineNumbers(number: lineNumbers.number, relative: lineNumbers.relative)
         add("보기", [
+            item("시작 대시보드", #selector(showDashboard), ""),
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             submenu("테마", themeMenu),
@@ -422,6 +445,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     func updateTitle() {
         guard let current else { return }
+        if isDashboardOpen {
+            window.title = "MdPad"
+            window.representedURL = nil
+            window.isDocumentEdited = false
+            updateTabs()
+            updatePaneLabels()
+            return
+        }
         let failed = recoveryFailed ? " [자동 복구 저장 실패]" : ""
         titleShowsNarrow = editor.isNarrowed
         window.title = current.name + (editor.isNarrowed ? " [구역만 보기]" : "") + failed

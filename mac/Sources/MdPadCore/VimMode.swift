@@ -849,6 +849,8 @@ public final class VimMode {
             else if c == "d" { host.run(.openTodayNote) }
             // 제목 한 줄로 새 노트(Doom의 SPC n f처럼 노트를 만든다).
             else if c == "n" { host.run(.newNote) }
+            // 글 폴더의 _templates/에서 템플릿을 골라 넣는다.
+            else if c == "t" { host.run(.insertTemplate) }
             else { message = "없는 명령입니다: SPC n \(c)" }
         case VimMode.openPrefix:
             if c == "p" { host.toggleSidebar() } else { message = "없는 명령입니다: SPC o \(c)" }

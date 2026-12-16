@@ -196,6 +196,9 @@ public enum KeyGuide {
         KeyEntry("오늘 노트 열기", "⇧⌘D", vim: "Space n d", words: "날짜 노트 하루 일기 데일리 저널 daily journal today", command: "openTodayNote"),
         KeyEntry("제목으로 새 노트", "⇧⌘M", vim: "Space n n", words: "새 파일 새 글 메모 씨앗 만들기 캡처 capture new note", command: "newNote"),
         KeyEntry("글 폴더 열기", "⌥⌘N", vim: "Space n o", words: "노트 기본 폴더 홈 사이드바 notes home", command: "openNotesFolder"),
+        KeyEntry("템플릿 넣기", "⇧⌘T", vim: "Space n t", words: "틀 스니펫 블록 삽입 양식 snippet template", command: "insertTemplate"),
+        KeyEntry("시작 대시보드", words: "홈 시작 화면 대시보드 dashboard home", command: "showDashboard"),
+        KeyEntry("지난 세션 이어하기", words: "마지막 기록 세션 복원 restore session", command: "restoreSavedSession"),
         KeyEntry("파일 사이드바", "⇧⌘E", vim: "Space e|Space o p", words: "파일 탐색기 트리 폴더 explorer treemacs neotree", command: "toggleSidebarPane"),
         // 칸: 한 창 안에서 편집기를 나눈다(Vim의 창). 칸마다 다른 문서를 띄우거나 같은 문서를 함께 띄운다.
         KeyEntry("칸을 좌우로 나누기", vim: "Ctrl+W v|Space w v|:vs", words: "창 분할 세로 나란히 옆 split vsplit window", command: "splitPaneRight"),

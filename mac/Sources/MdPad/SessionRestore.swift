@@ -28,11 +28,14 @@ extension AppDelegate {
 
     func saveSession() {
         sessionTimer?.invalidate()
+        // 대시보드가 열려 있고 문서를 열지 않은 상태에서는 지난 세션 파일(session.json)을 빈 상태로 덮어쓰지 않는다.
+        if isDashboardOpen && documents.items.allSatisfy({ $0.path == nil }) { return }
         let session = currentSession()
         if session == savedSession { return }
         // 쓰지 못하면 다음에 다시 쓴다. 글은 자동 복구와 파일에 있으므로 알리지 않는다.
         guard (try? session.save(AppDelegate.sessionFile)) != nil else { return }
         savedSession = session
+        if !session.documents.isEmpty { pendingSession = nil }
     }
 
     func restoreSession() {

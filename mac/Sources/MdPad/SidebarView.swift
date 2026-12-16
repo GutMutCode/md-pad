@@ -51,6 +51,7 @@ final class SidebarTable: NSTableView {
 
 // 왼쪽의 파일 사이드바. 지금 문서의 프로젝트 폴더(.git이 있는 곳)에서 시작한다.
 final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    let scroll = NSScrollView()
     let table = SidebarTable()
     let message = NSTextField(wrappingLabelWithString: "")
     let promptLabel = NSTextField(labelWithString: "")
@@ -77,12 +78,11 @@ final class SidebarPane: NSView, NSTableViewDataSource, NSTableViewDelegate, NST
         table.action = #selector(clicked)
         table.doubleAction = #selector(doubleClicked)
         table.menu = contextMenu()
-        let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         // 넘치지 않을 때는 스크롤 막대 자리를 비워, 편집기와의 경계에 줄이 둘로 보이지 않게 한다.
         scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
+        scroll.drawsBackground = true
 
         message.font = .systemFont(ofSize: 11)
         message.textColor = .secondaryLabelColor
@@ -312,6 +312,124 @@ extension NSFont {
     }
 }
 
+// 사이드바와 편집기를 나누는 칸. 보이는 경계는 1pt 줄(테마의 border 색)이고, 끌어서 폭을 바꾸는 자리는 양옆 2pt씩 5pt다.
+// 사이드바를 닫으면 경계선과 끄는 자리를 모두 그리지 않고 편집기가 전체 폭을 채운다.
+final class SidebarSplitView: NSView {
+    static let dividerWidth: CGFloat = 1
+    static let minPaneWidth: CGFloat = 120
+    static let defaultSidebarWidth: CGFloat = 220
+
+    let sidebar: NSView
+    let content: NSView
+    var sidebarWidth: CGFloat = SidebarSplitView.defaultSidebarWidth
+    var lineColor: NSColor = .separatorColor {
+        didSet { needsDisplay = true }
+    }
+    private var dragging = false
+    private var dragOffset: CGFloat = 0
+
+    init(sidebar: NSView, content: NSView) {
+        self.sidebar = sidebar
+        self.content = content
+        super.init(frame: .zero)
+        sidebar.translatesAutoresizingMaskIntoConstraints = true
+        content.translatesAutoresizingMaskIntoConstraints = true
+        sidebar.autoresizingMask = []
+        content.autoresizingMask = []
+        addSubview(sidebar)
+        addSubview(content)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("코드에서만 만든다")
+    }
+
+    override var isFlipped: Bool { true }
+
+    var isSidebarOpen: Bool { !sidebar.isHidden }
+    var dividerThickness: CGFloat { isSidebarOpen ? SidebarSplitView.dividerWidth : 0 }
+    var dividerColor: NSColor { lineColor }
+
+    func clampedWidth(_ width: CGFloat) -> CGFloat {
+        let available = bounds.width - SidebarSplitView.dividerWidth
+        guard available > 0 else { return max(width, SidebarSplitView.minPaneWidth) }
+        let maxWidth = max(SidebarSplitView.minPaneWidth, available - SidebarSplitView.minPaneWidth)
+        return min(max(width, SidebarSplitView.minPaneWidth), min(maxWidth, available)).rounded()
+    }
+
+    func setSidebarOpen(_ open: Bool) {
+        sidebar.isHidden = !open
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+    }
+
+    func setPosition(_ position: CGFloat, ofDividerAt _: Int) {
+        sidebarWidth = clampedWidth(position)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func layout() {
+        super.layout()
+        guard isSidebarOpen else {
+            content.frame = bounds
+            return
+        }
+        let left = clampedWidth(sidebarWidth)
+        sidebar.frame = NSRect(x: 0, y: 0, width: left, height: bounds.height)
+        content.frame = NSRect(x: left + SidebarSplitView.dividerWidth, y: 0,
+                               width: max(0, bounds.width - left - SidebarSplitView.dividerWidth), height: bounds.height)
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        needsLayout = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard isSidebarOpen else { return }
+        lineColor.setFill()
+        NSRect(x: sidebar.frame.maxX, y: 0, width: SidebarSplitView.dividerWidth, height: bounds.height).fill()
+    }
+
+    private func hitsDivider(_ local: NSPoint) -> Bool {
+        guard isSidebarOpen else { return false }
+        let x = sidebar.frame.maxX
+        return local.x >= x - 2 && local.x < x + 3
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        if bounds.contains(local), hitsDivider(local) { return self }
+        return super.hitTest(point)
+    }
+
+    override func resetCursorRects() {
+        guard isSidebarOpen else { return }
+        let rect = NSRect(x: sidebar.frame.maxX - 2, y: 0, width: 5, height: bounds.height)
+        addCursorRect(rect, cursor: .resizeLeftRight)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let local = convert(event.locationInWindow, from: nil)
+        dragging = hitsDivider(local)
+        dragOffset = local.x - sidebar.frame.maxX
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard dragging, isSidebarOpen else { return }
+        let local = convert(event.locationInWindow, from: nil)
+        setPosition(local.x - dragOffset, ofDividerAt: 0)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dragging = false
+    }
+}
+
 // 사이드바가 앱에 부탁하는 일.
 extension AppDelegate: FileSidebarHost {
     var isSidebarOpen: Bool { !sidebarPane.isHidden }
@@ -336,6 +454,7 @@ extension AppDelegate: FileSidebarHost {
             tree.refresh()
         }
         showSidebarPane()
+        updateFileWatch()
     }
 
     // 글 폴더(MdPad의 기본 폴더)를 작업 폴더로 삼아 사이드바에 연다. 보던 문서는 그대로 둔다.
@@ -347,18 +466,14 @@ extension AppDelegate: FileSidebarHost {
         tree.setRoot(notes)
         if let path { tree.reveal(path.path) }
         showSidebarPane()
+        updateFileWatch()
         notice("글 폴더를 엽니다: \(notes)")
     }
 
     func showSidebarPane() {
-        sidebarPane.isHidden = false
-        // 켜자마자 지난번 사이드바를 되살릴 때는 창이 아직 자리를 잡지 않아 폭이 0이다. 그대로 폭을 정하면
-        // 나중에 사이드바가 창을 거의 다 차지하므로, 먼저 자리를 잡게 한다.
+        // 켜자마자 지난번 사이드바를 되살릴 때는 창이 아직 자리를 잡지 않아 폭이 0이다. 먼저 자리를 잡게 한 뒤 연다.
         window.contentView?.layoutSubtreeIfNeeded()
-        mainSplit.adjustSubviews()
-        // 숨겼던 칸을 다시 보이면 NSSplitView가 편집기와 반씩 나누므로, 알맞은 폭이 아니면 220으로 둔다.
-        let width = mainSplit.subviews.first?.frame.width ?? 0
-        if width < 120 || width > mainSplit.bounds.width * 0.4 { mainSplit.setPosition(220, ofDividerAt: 0) }
+        mainSplit.setSidebarOpen(true)
         sidebarPane.sync()
         window.makeFirstResponder(sidebarPane.table)
         scheduleSessionSave()
@@ -381,9 +496,8 @@ extension AppDelegate: FileSidebarHost {
 
     func closeSidebar() {
         sidebarPane.closePrompt()
-        sidebarPane.isHidden = true
-        mainSplit.adjustSubviews()
-        window.makeFirstResponder(view)
+        mainSplit.setSidebarOpen(false)
+        window.makeFirstResponder(isDashboardOpen ? dashboard : view)
         scheduleSessionSave()
     }
 
@@ -403,7 +517,7 @@ extension AppDelegate: FileSidebarHost {
     }
 
     func focusEditor() {
-        window.makeFirstResponder(view)
+        window.makeFirstResponder(isDashboardOpen ? dashboard : view)
     }
 
     func askForText(_ label: String, _ initial: String, _ selectionLength: Int, _ accept: @escaping (String) -> Void) {
@@ -425,6 +539,7 @@ extension AppDelegate: FileSidebarHost {
             saveRecoveryCopy(document)
         }
         sidebarPane.sidebar.tree.current = path?.path
+        updateFileWatch()
         updateTitle()
     }
 

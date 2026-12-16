@@ -116,6 +116,7 @@ extension AppDelegate {
     }
 
     func enterZen(fullscreen: Bool) {
+        if isDashboardOpen { hideDashboard(focusEditor: true) }
         isZen = true
         zenFullscreen = fullscreen && !window.styleMask.contains(.fullScreen)
         sidebarBeforeZen = isSidebarOpen
@@ -146,6 +147,8 @@ extension AppDelegate {
     }
 
     func windowDidResize(_ notification: Notification) {
-        if isZen && (notification.object as? NSWindow) === window { applyZenLayout() }
+        guard (notification.object as? NSWindow) === window else { return }
+        if isZen { applyZenLayout() }
+        if isDashboardOpen { dashboard.needsLayout = true }
     }
 }

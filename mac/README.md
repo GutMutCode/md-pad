@@ -52,6 +52,7 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | Ctrl+Alt+N 글 폴더 열기 | ⌥⌘N |
 | Ctrl+Alt+D 오늘 노트 열기 | ⇧⌘D |
 | Ctrl+Alt+M 제목으로 새 노트 | ⇧⌘M |
+| Ctrl+Shift+T 템플릿 넣기 | ⇧⌘T |
 | Ctrl+, 설정 | ⌘, (MdPad 메뉴의 "설정…"과 파일 메뉴의 "Git 동기화 설정…") |
 | Alt+F4 끝내기 | ⌘Q (묻지 않고 끝내고, 저장하지 않은 글은 다음 실행 때 복구). `Space q q`는 Windows처럼 하나씩 물음 |
 | 찾기 막대의 Alt+A | ⌥A |
@@ -60,6 +61,13 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 | 사이드바의 커서 줄 이름이 넘치면 끝을 자름 | 가운데를 잘라 확장자를 남김 |
 
 단축키 찾기(F1, ⇧⌘P)에서 Windows의 키 이름(`ctrl+shift+h`, `alt+up`)으로 입력해도 맞는 Mac 키를 찾습니다.
+
+## 템플릿과 AI 에이전트
+
+- 템플릿 넣기(⇧⌘T, Vim 모드는 `Space n t`, 서식 메뉴)는 글 폴더의 `_templates/`에 둔 `.md` 파일을 골라 넣습니다. Return은 커서 자리에, Shift+Return은 문서 맨 아래에 구분선(`---`)과 함께 넣고, `{{date}}`·`{{time}}`·`{{datetime}}`은 지금 시각으로 바뀝니다. 템플릿이 없으면 샘플(`게임_메모.md`)을 만들어 줍니다. 넣은 글은 실행 취소 한 번으로 되돌아갑니다.
+- 앱 안에 MCP 서버(`MdPad.app/Contents/MacOS/MdPadMcp`)가 들어 있어서, AI 에이전트가 노트를 찾고 읽고, 구역 하나만 고치고, 오늘 노트에 덧붙이고, 지금 열린 글과 커서를 읽어 그 자리에 글을 넣거나 오른쪽 칸에 초안을 띄웁니다. 도구는 Windows의 [mcp/](../mcp)와 같고, 띄운 초안을 적용한 뒤 그 칸을 닫는 `close_draft`가 더 있습니다. 앱에서 저장하지 않고 고치는 중인 글과 자동 복구본이 남은 글은 파일을 덮어쓰지 않습니다.
+- `install.sh`는 Antigravity가 있으면(`~/.gemini/config`) [plugin/](../plugin)을 `~/.gemini/config/plugins/mdpad`에 넣고 이 MCP 서버에 잇습니다. 다른 에이전트는 이 실행 파일을 표준 입출력 MCP 서버로 등록합니다. 예: `claude mcp add mdpad ~/Applications/MdPad.app/Contents/MacOS/MdPadMcp`
+- 실행 중인 앱과 MCP 서버는 `~/Library/Application Support/MdPad/bridge.sock`(유닉스 소켓, 사용자만 접근)으로 이야기합니다. Windows는 Named Pipe입니다. 앱이 꺼져 있어도 파일을 다루는 도구는 됩니다.
 
 ## 그 밖에 다른 점
 
@@ -85,5 +93,6 @@ swift build --package-path mac --product MdPad && mac/.build/debug/MdPad --self-
 - `Sources/MdPadCore/` — 화면과 상관없는 편집 논리. Windows의 같은 이름 파일을 옮겼습니다.
   - `EditorBuffer.swift` 편집 명령이 보는 글, `Documents.swift` 문서·마크·점프, `Outline.swift`·`OutlineEditing.swift` 구조 편집, `Folds.swift` 접기, `VimMode.swift` Vim, `Emphasis.swift` 굵게·기울임, `AutoPairs.swift` 짝 글자, `TextSearch.swift`, `Links.swift`, `Finder.swift` 찾기 창, `FileTree.swift`·`Sidebar.swift` 사이드바, `FileIcons.swift` 사이드바 아이콘, `PreviewJump.swift` 미리보기를 두 번 누른 자리(사례 확인용), `Theme.swift` 색 테마, `MarkdownHighlight.swift` 편집기의 마크다운 색 칠하기, `MarkdownImages.swift` 글에서 이미지 찾기와 이미지 주소가 가리키는 파일, `Recovery.swift` 자동 복구, `NotesFolder.swift` 글 폴더, `KeyGuide.swift` 단축키 표, `LineNumbering.swift` 줄 번호와 상대 줄 번호에 쓸 글, `GitSync.swift` 글 폴더의 Git 동기화, `FoldMemory.swift` 파일마다 접힘 기억
 - `Sources/MdPad/` — AppKit 앱. `EditorView.swift`가 접힌 줄을 숨기고 글 속 이미지를 그리며(TextKit 1) 한글 입력 상태에서도 물리 키로 Vim 키를 받습니다. `ImageCache.swift`는 그림 파일을 뒤에서 읽어 두고 바뀌면 다시 읽습니다. `LineNumbers.swift`는 편집기 왼쪽의 줄 번호 칸, `EditorLook.swift`는 제목 크기·꾸밈 기호 숨기기·굵게와 기울임 글꼴, `EditorPane.swift`는 칸 나누기와 이미지 파일을 연 칸에 덮는 그림, `Sync.swift`·`ClosingPush.swift`는 Git 동기화를 앱에 잇는 부분, `NoteCommands.swift`는 오늘 노트와 제목으로 새 노트입니다.
+- `Sources/MdPadMcpKit/`, `Sources/MdPadMcp/` — MCP 서버. `NotesService.swift`가 도구의 본체이고 `McpServer.swift`가 JSON-RPC를 받습니다. 템플릿(`Templates.swift`)과 앱을 잇는 소켓(`AppBridge.swift`)은 `MdPadCore`에 있고, 앱 쪽은 `TemplateCommands.swift`·`BridgeCommands.swift`입니다. Windows의 `Templates.cs`·`AppBridge.cs`·`MainWindow.Bridge.cs`·`mcp/`를 옮겼습니다.
 - `Sources/MdPadChecks/` — 창 없이 도는 확인. Windows의 `tests/logic`에서 옮겼습니다.
 - `build.sh`, `install.sh`, `Info.plist`

@@ -136,10 +136,15 @@ final class PickerPanel: NSVisualEffectView, NSTextFieldDelegate, NSTableViewDat
         if let back, window?.makeFirstResponder(back) == true { return }
     }
 
-    func acceptSelected() {
+    // 마지막으로 고를 때 Shift를 누르고 있었는가. 템플릿 넣기가 넣을 자리를 가르는 데 쓴다.
+    private(set) var acceptedWithShift = false
+
+    // shift를 주지 않으면 지금 누른 키나 클릭에서 읽는다.
+    func acceptSelected(shift: Bool? = nil) {
         let accept = self.accept
         let item = model.selectedItem
         let typed = input.stringValue
+        acceptedWithShift = shift ?? (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false)
         close()
         accept?(item, typed)
     }

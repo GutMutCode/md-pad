@@ -128,8 +128,10 @@ extension AppDelegate {
     }
 
     // 글자마다 있어야 할 글꼴과 지금 글꼴이 다른 곳만 바꾼다. 글을 고치면 글꼴은 글자를 따라 옮겨 가므로 바뀌는 곳은 고친 줄 근처뿐이다.
+    // 글을 통째로 바꾸는 도중에(파일 다시 읽기) 커서가 옮겨져 불리면 lookSpans는 아직 옛 글의 것이다.
+    // 새 글보다 긴 범위로 글꼴을 고치면 예외가 나므로 그때는 건너뛴다. 바꾼 뒤에 applyLook이 전체를 다시 맞춘다.
     func applyLookFonts() {
-        guard let storage = view.textStorage else { return }
+        guard let storage = view.textStorage, lookSpans.allSatisfy({ NSMaxRange($0.range) <= storage.length }) else { return }
         applyLookFonts(storage, spans: lookSpans, rawLine: focused.rawLine)
     }
 
