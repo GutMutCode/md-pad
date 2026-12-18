@@ -1589,6 +1589,7 @@ final class SelfTest {
         // Esc로 닫으면 편집기로 돌아간다.
         app.dashboard.keyDown(with: keyEvent(kVK_Escape, "\u{1b}"))
         check("Esc로 대시보드 닫기", !app.isDashboardOpen && window.firstResponder === view)
+        check("종료 항목은 q", app.dashboard.items.first { $0.id == "quit" }?.key == "q", "\(app.dashboard.items.map(\.id))")
 
         // 다시 열어 '1' 키로 첫 번째 최근 파일(베타.md)을 바로 연다.
         app.showDashboard()

@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import MdPadCore
 
 // 앱을 처음 켰을 때 보여 주는 Doom Emacs 스타일 시작 대시보드.
-// 빠른 실행(지난 세션 이어하기·오늘 노트·새 노트·파일 찾기·글 폴더·빈 문서·단축키)과 최근 파일 목록을
+// 빠른 실행(지난 세션 이어하기·오늘 노트·새 노트·파일 찾기·글 폴더·빈 문서·단축키·종료)과 최근 파일 목록을
 // 키보드(↑↓/j k, Enter, 단축 글자, 1~8, Esc)와 마우스로 바로 고를 수 있다.
 final class DashboardView: NSView {
     struct Palette {
@@ -37,7 +37,7 @@ final class DashboardView: NSView {
     private let recentHeader = NSTextField(labelWithString: "최근 파일")
     private let recentStack = NSStackView()
     private let emptyRecentLabel = NSTextField(labelWithString: "최근에 연 파일이 없습니다.")
-    private let footerLabel = NSTextField(labelWithString: "↑↓ · j k 이동   Enter 열기   1–8 최근 파일   Esc 닫기")
+    private let footerLabel = NSTextField(labelWithString: "↑↓ · j k 이동   Enter 열기   1–8 최근 파일   Esc 닫기   q 종료")
 
     private(set) var items: [Item] = []
     private var rows: [DashboardRowView] = []
@@ -247,7 +247,6 @@ final class DashboardView: NSView {
         case "g": select(0)
         case "G": select(items.count - 1)
         case "l": activateSelected()
-        case "q": onDismiss?()
         default:
             if let index = items.firstIndex(where: { $0.key == typed }) {
                 select(index)
@@ -525,6 +524,17 @@ extension AppDelegate {
                 detail: "",
                 shortcut: "F1",
                 action: { [unowned self] in openKeySearch() }
+            ),
+            // 앱을 켜자마자 바로 끌 수 있다. 저장 안 한 글 확인과 Git 올리기는 ⌘Q와 같은 길로 간다.
+            DashboardView.Item(
+                id: "quit",
+                key: "q",
+                glyph: "\u{F011}",
+                glyphColor: "red",
+                title: "MdPad 종료",
+                detail: "",
+                shortcut: "q",
+                action: { NSApp.terminate(nil) }
             ),
         ])
 
