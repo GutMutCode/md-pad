@@ -143,6 +143,8 @@ final class LineNumberRuler: NSRulerView {
         layout.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, range, _ in
             guard rect.height > 0 else { return }
             let start = layout.characterIndexForGlyph(at: range.location)
+            // 글이 막 줄었는데 배치가 아직 옛 글의 것이면 글 끝을 넘는 위치가 온다. 그런 조각은 건너뛴다.
+            guard start <= text.length else { return }
             guard start == 0 || text.character(at: start - 1) == 10 else { return }
             let index = start - base
             guard index >= 0, index <= length else { return }
