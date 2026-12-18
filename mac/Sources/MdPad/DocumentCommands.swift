@@ -393,6 +393,7 @@ extension AppDelegate {
     func updateTabs() {
         let documents = self.documents.items
         tabs.isHidden = documents.count < 2 || isZen
+        updateTitleStrip()
         guard !tabs.isHidden else { return }
 
         let labels = documents.map { ($0.isDirty ? "*" : "") + $0.name }

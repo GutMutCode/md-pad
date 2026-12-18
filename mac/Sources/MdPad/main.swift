@@ -10,11 +10,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
     let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
-        styleMask: [.titled, .closable, .miniaturizable, .resizable],
+        styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
         backing: .buffered,
         defer: false
     )
     let status = NSTextField(labelWithString: "")
+    // 제목 표시줄 자리. 제목 표시줄은 투명하고 이름이 없어서, 이 띠의 색이 창 맨 위까지 보인다.
+    let titleStrip = NSBox()
+    // 지금 문서의 이름. 제목 표시줄에 이름이 없으므로 상태 표시줄 오른쪽에 보여 준다.
+    let fileLabel = NSTextField(labelWithString: "")
     // Vim의 : / ? 명령 줄. 상태 표시줄 자리에 열린다.
     let commandLabel = NSTextField(labelWithString: ":")
     let commandField = NSTextField()
@@ -201,6 +205,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         status.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         status.textColor = .secondaryLabelColor
         status.translatesAutoresizingMaskIntoConstraints = false
+        status.lineBreakMode = .byTruncatingTail
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        fileLabel.font = .systemFont(ofSize: 11)
+        fileLabel.textColor = .secondaryLabelColor
+        fileLabel.lineBreakMode = .byTruncatingMiddle
+        fileLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        // 제목 표시줄을 글 쓰는 곳과 하나로 보이게 한다. 닫기·최소화·확대 단추만 남는다.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        titleStrip.boxType = .custom
+        titleStrip.borderWidth = 0
+        titleStrip.titlePosition = .noTitle
+        titleStrip.fillColor = .clear
+        titleStrip.translatesAutoresizingMaskIntoConstraints = false
 
         let split = mainSplit
         split.translatesAutoresizingMaskIntoConstraints = false
@@ -229,8 +248,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         dashboard.onDismiss = { [unowned self] in hideDashboard(focusEditor: true) }
 
         let content = NSView()
+        content.addSubview(titleStrip)
         content.addSubview(tabArea)
         content.addSubview(status)
+        content.addSubview(fileLabel)
         content.addSubview(commandRow)
         content.addSubview(dashboard)
         content.addSubview(findBar)
@@ -239,7 +260,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         keyHintTop = keyHint.topAnchor.constraint(equalTo: paneHost.topAnchor, constant: 8)
         keyHintBottom = keyHint.bottomAnchor.constraint(equalTo: paneHost.bottomAnchor, constant: -8)
         NSLayoutConstraint.activate([
-            tabArea.topAnchor.constraint(equalTo: content.topAnchor),
+            titleStrip.topAnchor.constraint(equalTo: content.topAnchor),
+            titleStrip.leadingAnchor.constraint(equalTo: paneHost.leadingAnchor),
+            titleStrip.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             split.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
@@ -261,8 +284,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             status.topAnchor.constraint(equalTo: tabArea.bottomAnchor, constant: 4),
             status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
+            fileLabel.centerYAnchor.constraint(equalTo: status.centerYAnchor),
+            fileLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            fileLabel.leadingAnchor.constraint(greaterThanOrEqualTo: status.trailingAnchor, constant: 12),
         ])
         window.contentView = content
+        // 글은 제목 표시줄 아래에서 시작한다. 전체 화면에서는 제목 표시줄이 없어 띠도 사라진다.
+        if let guide = window.contentLayoutGuide as? NSLayoutGuide {
+            NSLayoutConstraint.activate([
+                tabArea.topAnchor.constraint(equalTo: guide.topAnchor),
+                titleStrip.bottomAnchor.constraint(equalTo: guide.topAnchor),
+            ])
+        } else {
+            tabArea.topAnchor.constraint(equalTo: content.topAnchor).isActive = true
+        }
         window.delegate = self
         window.makeFirstResponder(view)
     }
@@ -449,6 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             window.title = "MdPad"
             window.representedURL = nil
             window.isDocumentEdited = false
+            fileLabel.stringValue = ""
             updateTabs()
             updatePaneLabels()
             return
@@ -458,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         window.title = current.name + (editor.isNarrowed ? " [구역만 보기]" : "") + failed
         window.representedURL = current.path
         window.isDocumentEdited = current.isDirty
+        fileLabel.stringValue = (current.isDirty ? "*" : "") + window.title
         updateTabs()
         updatePaneLabels()
     }
@@ -624,3 +661,12 @@ app.delegate = delegate
 app.setActivationPolicy(.regular)
 delegate.pendingOpen = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { URL(fileURLWithPath: $0) }
 app.run()
+
+extension AppDelegate {
+    // 제목 표시줄 자리의 색. 탭도 칸 이름도 없으면 글 쓰는 곳의 바탕색이라 글이 창 맨 위까지 이어져 보이고,
+    // 있으면 그 줄들과 같은 창 바탕색이다.
+    func updateTitleStrip() {
+        let joined = tabs.isHidden && panes.count < 2
+        titleStrip.fillColor = joined ? color("background", .textBackgroundColor) : .clear
+    }
+}

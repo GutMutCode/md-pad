@@ -174,6 +174,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
         commandField.stringValue = ""
         commandRow.isHidden = false
         status.isHidden = true
+        fileLabel.isHidden = true
         window.makeFirstResponder(commandField)
     }
 
@@ -196,6 +197,7 @@ extension AppDelegate: VimHost, DisplayLines, NSTextFieldDelegate {
     func closeCommandLine() {
         commandRow.isHidden = true
         status.isHidden = false
+        fileLabel.isHidden = false
         window.makeFirstResponder(view)
     }
 

@@ -191,6 +191,7 @@ extension AppDelegate {
     // 칸을 나누었을 때만 칸마다 문서 이름을 보여 준다. 지금 칸의 이름은 굵게 쓴다.
     func updatePaneLabels() {
         let split = panes.count > 1
+        updateTitleStrip()
         for pane in panes {
             pane.label.isHidden = !split
             pane.root.needsLayout = true
