@@ -90,7 +90,7 @@ sealed class McpServer(MdPadNotesService service)
                 ["name"] = "mdpad-mcp",
                 ["version"] = "0.1.0",
             },
-            ["instructions"] = "MdPad local notes, templates, and live editor MCP server. Always respect unsaved edits in MdPad and use insert_in_editor (mode: split_draft or cursor) when editing an open document interactively.",
+            ["instructions"] = "MdPad local notes, templates, and live editor MCP server. Always respect unsaved edits in MdPad and use insert_in_editor (mode: split_draft or cursor) when editing an open document interactively. After a split_draft is applied to the note or rejected, call close_draft so the draft pane does not linger.",
         };
     }
 
@@ -138,6 +138,8 @@ sealed class McpServer(MdPadNotesService service)
             "open_note_in_app" => service.OpenNoteInApp(
                 GetString(args, "path") ?? "",
                 GetBool(args, "split_pane", false)),
+            "close_draft" => service.CloseDraft(
+                GetBool(args, "discard_changes", false)),
             "sync_notes" => service.SyncNotes(),
             _ => (null, $"Unknown tool: {name}"),
         };
@@ -225,7 +227,7 @@ sealed class McpServer(MdPadNotesService service)
             "실행 중인 MdPad 창에 현재 열려 있는 문서, 커서 위치, 선택한 텍스트, 열린 탭 목록을 실시간으로 읽는다.",
             Schema()),
         Tool("insert_in_editor",
-            "실행 중인 MdPad 편집기에 텍스트나 렌더링된 템플릿을 실시간으로 넣는다. Ctrl+Z 1회로 복구 가능하며, split_draft 모드는 오른쪽 분할 칸에 초안을 띄운다.",
+            "실행 중인 MdPad 편집기에 텍스트나 렌더링된 템플릿을 실시간으로 넣는다. Ctrl+Z 1회로 복구 가능하며, split_draft 모드는 오른쪽 분할 칸에 초안을 띄운다. 띄운 초안을 문서에 적용했거나 쓰지 않게 되면 close_draft로 닫는다.",
             Schema(
                 Prop("text", "string", "삽입할 마크다운 텍스트 (선택)"),
                 Prop("template", "string", "렌더링해 삽입할 _templates/ 템플릿 이름 (선택)"),
@@ -235,6 +237,10 @@ sealed class McpServer(MdPadNotesService service)
             Schema(["path"],
                 Prop("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
                 Prop("split_pane", "boolean", "오른쪽 분할 칸으로 열지 여부 (기본 false)"))),
+        Tool("close_draft",
+            "insert_in_editor의 split_draft로 오른쪽 칸에 띄운 초안과 그 칸을 닫는다. 초안을 원래 문서에 적용한 직후에 부른다. 사용자가 초안을 고쳤으면 거절하므로, 고친 글을 반영했거나 버려도 될 때만 discard_changes를 켠다.",
+            Schema(
+                Prop("discard_changes", "boolean", "사용자가 고친 초안도 버리고 닫을지 여부 (기본 false)"))),
         Tool("sync_notes",
             "MdPad 글 폴더의 변경 사항을 Git으로 커밋하고 원격 저장소와 동기화(pull --rebase & push)한다. 사용자가 요청했을 때만 실행한다.",
             Schema())

@@ -113,12 +113,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SidebarList.ItemsSource = _sidebarItems;
         Activated += (_, _) =>
         {
-            // 다른 프로그램에서 파일을 바꿨을 수 있다. 그림도 바뀌었으면 다시 읽는다.
-            foreach (var pane in _editorPanes) pane.RefreshImages();
-            if (!IsSidebarOpen) return;
-
-            _sidebar.Tree.Refresh();
-            SyncSidebar();
+            // 다른 프로그램에서 글이나 그림을 바꿨을 수 있다. 바뀌었으면 다시 읽는다.
+            CheckExternalChanges();
         };
         SourceInitialized += (_, _) =>
         {
@@ -141,24 +137,48 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         InitTheme();
         Loaded += (_, _) =>
         {
-            Editor.Focus();
+            if (IsDashboardOpen)
+            {
+                UpdateDashboardLayout();
+                DashboardPanel.Focus();
+            }
+            else
+            {
+                Editor.Focus();
+            }
             _ = Dispatcher.BeginInvoke(CheckRecovery, DispatcherPriority.ApplicationIdle);
-            RestoreSessionLayout();
         };
 
-        // 지난번 상태를 연 다음, 파일을 두 번 눌러 켰으면 그 파일을 열어 앞에 둔다.
-        RestoreSession();
-        foreach (var file in Environment.GetCommandLineArgs().Skip(1)) OpenFile(file);
+        // 지난번 상태는 바로 열지 않고 대시보드에서 '지난 세션 이어하기'로 열 수 있게 보관한다.
+        // 파일을 직접 열며 켠 경우에는 대시보드 없이 그 파일로 바로 들어간다.
+        PrepareStartupSession();
+        var startupFiles = Environment.GetCommandLineArgs().Skip(1).ToList();
+        if (startupFiles.Count > 0)
+        {
+            foreach (var file in startupFiles) OpenFile(file);
+        }
+        else
+        {
+            ShowDashboard();
+        }
         UpdateTitle();
         if (LoadVimMode()) SetVimMode(true);
         InitSync();
         InitBridge();
+        InitFileWatch();
     }
 
     bool IsDirty => CurrentDocument.IsDirty;
 
     void UpdateTitle()
     {
+        if (IsDashboardOpen)
+        {
+            Title = AppName;
+            DocTabs.Visibility = Visibility.Collapsed;
+            UpdatePaneLabels();
+            return;
+        }
         var recoveryFailed = _documents.Items.Any(document => document.Recovery.LastError is not null);
         Title = $"{(IsDirty ? "*" : "")}{CurrentDocument.Name}{(Buffer.IsNarrowed ? " [구역만 보기]" : "")}{(recoveryFailed ? " [자동 복구 저장 실패]" : "")} - {AppName}";
         UpdateTabs();
@@ -308,6 +328,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     // 편집기에 문서를 올린다. 내린 문서의 커서, 접힘, 구역만 보기, 실행 취소 기록은 그대로 남는다.
     void ShowDocument(OpenDocument document)
     {
+        if (IsDashboardOpen) HideDashboard(focusEditor: true);
         if (document == CurrentDocument) return;
 
         // 찾기 창의 후보는 지금 문서의 것이므로 다른 문서로 가면 닫는다.
@@ -348,19 +369,27 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void SetDocument(string? path, string text)
     {
+        if (IsDashboardOpen) HideDashboard(focusEditor: true);
         CurrentDocument.Path = path;
         CurrentDocument.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
         Buffer.Load(text);
 
         CurrentDocument.SavedText = Editor.Text;
         CurrentDocument.BaseHash = path is null ? null : RecoveryStore.Hash(text);
+        _externalSkippedHashes.Remove(CurrentDocument);
         ScheduleRecoveryCopy();
         _vim?.Reset();
         AfterDocumentShown();
+        UpdateFileWatch();
     }
 
     void OpenNewDocument()
     {
+        if (IsDashboardOpen)
+        {
+            HideDashboard(focusEditor: true);
+            return;
+        }
         if (CurrentDocument.IsBlank) return;
 
         _vim?.RecordJump();
@@ -512,7 +541,8 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             return false;
         }
 
-        if (path != document.Path)
+        var pathChanged = path != document.Path;
+        if (pathChanged)
         {
             document.Path = path;
             _recentFiles.Add(path);
@@ -523,8 +553,10 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
         document.SavedText = text;
         document.BaseHash = RecoveryStore.Hash(text);
+        _externalSkippedHashes.Remove(document);
         document.Recovery.Clear();
         UpdateTitle();
+        if (pathChanged) UpdateFileWatch();
         PushLater(path);
         return true;
     }
@@ -595,7 +627,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         document.State.IsClosed = true;
         document.Recovery.Clear();
         document.Recovery.Dispose();
+        _externalSkippedHashes.Remove(document);
         _documents.Remove(document);
+        UpdateFileWatch();
         UpdateTabs();
         ScheduleSessionSave();
     }
@@ -1039,6 +1073,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         SidebarStatus.Text = _sidebar.Message;
         SidebarStatus.Visibility = _sidebar.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (tree.Root.Length > 0) SaveSetting(SidebarRootFile, tree.Root);
+        UpdateFileWatch();
     }
 
     void CloseSidebarPrompt()
@@ -1143,6 +1178,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         }
         _sidebar.Tree.Current = CurrentDocument.Path;
         foreach (var pane in _editorPanes) pane.RefreshImages();
+        UpdateFileWatch();
         UpdateTitle();
     }
 
@@ -1622,6 +1658,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     void EnterZen(bool fullscreen)
     {
+        if (IsDashboardOpen) HideDashboard(focusEditor: true);
         _isZen = true;
         _isZenFullscreen = fullscreen;
         _sidebarBeforeZen = IsSidebarOpen;
@@ -1695,6 +1732,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
 
     protected override void OnClosed(EventArgs e)
     {
+        StopFileWatch();
         StopBridge();
         SaveSession();
         foreach (var document in _documents.Items) RememberFolds(document);

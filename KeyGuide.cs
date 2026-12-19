@@ -233,6 +233,8 @@ static class KeyGuide
         new("글 폴더 열기", "Ctrl+Alt+N", "Space n o", "노트 기본 폴더 홈 사이드바 notes home", OutlineCommands.OpenNotesFolder),
         new("오늘 노트 열기", "Ctrl+Alt+D", "Space n d", "날짜 노트 하루 일기 데일리 저널 daily journal today", OutlineCommands.OpenTodayNote),
         new("제목으로 새 노트", "Ctrl+Alt+M", "Space n n", "새 파일 새 글 메모 씨앗 만들기 캡처 capture new note", OutlineCommands.NewNote),
+        new("시작 대시보드", Words: "홈 시작 화면 대시보드 dashboard home", Command: OutlineCommands.ShowDashboard),
+        new("지난 세션 이어하기", Words: "마지막 기록 세션 복원 restore session", Command: OutlineCommands.RestoreSavedSession),
         new("파일 사이드바", "Ctrl+Shift+E", "Space e|Space o p", "파일 탐색기 트리 폴더 explorer treemacs neotree", OutlineCommands.ToggleSidebar),
         new("전체 화면 집중 모드", "F11", "Space t Z", "젠 글쓰기 zen fullscreen", OutlineCommands.ToggleZen),
         new("집중 모드", Vim: "Space t z|Space u z", Words: "젠 글쓰기 zen"),

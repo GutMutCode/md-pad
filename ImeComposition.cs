@@ -29,6 +29,8 @@ sealed class ImeComposition : VisualLineElementGenerator
     string _text = "";
     int _offset;
 
+    public bool IsComposing => _text.Length > 0;
+
     public ImeComposition(TextArea area)
     {
         _area = area;

@@ -601,6 +601,20 @@ sealed partial class MdPadNotesService
         }, null);
     }
 
+    // 오른쪽 칸에 띄운 초안을 닫는다. 사용자가 초안을 고쳤으면 discardChanges 없이는 앱이 거절한다.
+    public (object? Result, string? Error) CloseDraft(bool discardChanges)
+    {
+        var resp = AppBridge.Send(new BridgeRequest("close_draft", Force: discardChanges), timeoutMs: 2000);
+        if (resp is null || !resp.Ok)
+            return (null, resp?.Error ?? "실행 중인 MdPad 창을 찾지 못했습니다.");
+
+        return (new
+        {
+            ok = true,
+            message = resp.Message,
+        }, null);
+    }
+
     public (object? Result, string? Error) SyncNotes()
     {
         var root = NotesRoot;
@@ -640,6 +654,9 @@ sealed partial class MdPadNotesService
             var push = RunGit(root, "push", "-q", "origin", "HEAD");
             if (!push.Ok) return (null, $"git push 실패: {FirstLine(push.Output)}");
         }
+
+        // 받아 온 글로 바뀐 파일을 앱이 다시 읽도록 알린다. 고치는 중인 문서는 앱이 그대로 둔다.
+        _ = AppBridge.Send(new BridgeRequest("reload_if_clean"));
 
         return (new
         {

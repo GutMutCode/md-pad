@@ -198,7 +198,7 @@ public partial class MainWindow
         CancelPickerWork();
         _pickerAccept = accept;
         _pickerSearch = search;
-        _pickerReturn = null;
+        _pickerReturn = IsDashboardOpen ? DashboardPanel : null;
         PickerList.ItemTemplate = (DataTemplate)FindResource("PickerRow");
         PickerTitle.Text = title;
         PickerInput.Text = "";
@@ -227,7 +227,11 @@ public partial class MainWindow
     {
         var back = _pickerReturn;
         HidePicker();
-        if (back?.Focus() != true) Editor.Focus();
+        if (back?.Focus() != true)
+        {
+            if (IsDashboardOpen) DashboardPanel.Focus();
+            else Editor.Focus();
+        }
     }
 
     void AcceptPicker(bool shift = false)

@@ -151,13 +151,18 @@ public partial class MainWindow
         _vim?.ShowMessage(skipped.Count == 0 ? message : $"{message} 고치는 중인 {string.Join(", ", skipped)}은 다시 읽지 않았습니다.");
     }
 
-    // 파일이 바뀐 문서를 다시 읽는다. 고치는 중인 문서는 글을 잃지 않도록 그대로 두고 이름을 돌려준다.
-    List<string> ReloadChangedDocuments()
+    // 글 폴더에서 파일이 바뀐 문서를 다시 읽는다. 고치는 중인 문서는 글을 잃지 않도록 그대로 두고 이름을 돌려준다.
+    List<string> ReloadChangedDocuments() =>
+        ReloadChanged(document => document.Path is { } path && _sync?.Contains(path) == true).Skipped;
+
+    // wanted가 고른 문서 가운데 파일이 바뀐 것을 다시 읽는다. 다시 읽은 문서와, 고치는 중이라 그대로 둔 문서의 이름을 돌려준다.
+    (List<OpenDocument> Reloaded, List<string> Skipped) ReloadChanged(Func<OpenDocument, bool> wanted)
     {
+        var reloaded = new List<OpenDocument>();
         var skipped = new List<string>();
         foreach (var document in _documents.Items.ToList())
         {
-            if (document.Path is not { } path || _sync?.Contains(path) != true || !File.Exists(path)) continue;
+            if (document.IsImage || !wanted(document) || document.Path is not { } path || !File.Exists(path)) continue;
 
             string? text;
             try
@@ -169,30 +174,54 @@ public partial class MainWindow
                 continue;
             }
             if (text is null || document.IsSavedAs(text)) continue;
-            if (document.IsDirty)
+            if (document.IsDirty || (document == CurrentDocument && _focused.Composition.IsComposing))
             {
                 skipped.Add(document.Name);
                 continue;
             }
 
-            if (document == CurrentDocument)
+            var showing = _editorPanes.Where(pane => pane.Document == document).ToList();
+            var savedViews = showing
+                .Select(pane => (Pane: pane, Caret: pane.Editor.CaretOffset, Scroll: pane.Editor.VerticalOffset))
+                .ToList();
+            foreach (var pane in showing) pane.Buffer.ShowEverything();
+            document.State.ClosedFolds.Clear();
+            document.State.NarrowRange = null;
+            document.State.Marks.Clear();
+
+            document.State.Document.Text = text;
+            document.State.Document.UndoStack.ClearAll();
+
+            var length = document.State.Document.TextLength;
+            if (savedViews.Count > 0)
             {
-                var caret = Editor.CaretOffset;
-                Buffer.Load(text);
-                Editor.CaretOffset = Math.Min(caret, Editor.Document.TextLength);
-                _vim?.Reset();
+                foreach (var item in savedViews)
+                {
+                    item.Pane.Editor.CaretOffset = Math.Min(item.Caret, length);
+                    item.Pane.Editor.ScrollToVerticalOffset(item.Scroll);
+                }
             }
             else
             {
-                document.State.Document.Text = text;
+                document.State.Caret = Math.Min(document.State.Caret, length);
             }
-            document.State.Document.UndoStack.ClearAll();
+
+            if (document == CurrentDocument) _vim?.AfterDocumentSwitch();
+
             document.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
             document.SavedText = document.State.Document.Text;
             document.BaseHash = RecoveryStore.Hash(text);
+            document.Recovery.Clear();
+            _externalSkippedHashes.Remove(document);
+            reloaded.Add(document);
         }
-        UpdateTitle();
-        return skipped;
+
+        if (reloaded.Count > 0)
+        {
+            UpdateTitle();
+            UpdateVimStatus();
+        }
+        return (reloaded, skipped);
     }
 
     // 합치지 못한 것은 직접 해결해야 하므로, 메뉴로 직접 부른 동기화의 실패와 함께 창으로 알린다.
@@ -414,6 +443,7 @@ public partial class MainWindow
         }
         UpdateSyncMenu();
         if (IsSidebarOpen) OpenNotesFolder();
+        UpdateFileWatch();
         _vim?.ShowMessage(message);
         return null;
     }

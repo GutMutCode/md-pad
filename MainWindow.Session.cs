@@ -10,11 +10,8 @@ public partial class MainWindow
 
     readonly System.Windows.Threading.DispatcherTimer _sessionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     string? _savedSession;
+    Session? _pendingSession;
     bool _restoringSession;
-
-    // 창이 뜬 뒤에 열 사이드바와 집중 모드, 열지 못한 파일 수.
-    Session? _sessionToRestore;
-    int _missingSessionFiles;
 
     Session CurrentSession()
     {
@@ -47,7 +44,10 @@ public partial class MainWindow
     void SaveSession()
     {
         _sessionTimer.Stop();
-        var json = CurrentSession().ToJson();
+        // 대시보드가 열려 있고 문서를 열지 않은 상태에서는 지난 세션 파일(session.json)을 빈 상태로 덮어쓰지 않는다.
+        if (IsDashboardOpen && _documents.Items.All(document => document.Path is null)) return;
+        var session = CurrentSession();
+        var json = session.ToJson();
         if (json == _savedSession) return;
 
         // 쓰지 못하면 다음에 다시 쓴다. 글은 자동 복구와 파일에 있으므로 알리지 않는다.
@@ -56,28 +56,32 @@ public partial class MainWindow
             Directory.CreateDirectory(DataFolder);
             File.WriteAllText(SessionFile, json);
             _savedSession = json;
+            if (session.Documents.Count > 0) _pendingSession = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }
 
-    // 창을 띄우기 전에 부른다. 창의 자리와 문서를 연다. 그 모니터를 뗐으면 기억한 자리를 버린다.
-    void RestoreSession()
+    // 창을 띄우기 전에 부른다. 기억해 둔 창의 자리는 바로 맞추고, 문서 세션은 대시보드에서 '지난 세션 이어하기'로 열 수 있게 보관한다.
+    void PrepareStartupSession()
     {
-        if (Session.Load(SessionFile) is not { } saved) return;
+        var saved = Session.Load(SessionFile);
+        _pendingSession = saved;
+        if (saved?.Window is not { } bounds) return;
 
-        if (saved.Window is { } bounds)
+        var screens = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        if (screens.IntersectsWith(new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height)))
         {
-            var screens = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-            if (screens.IntersectsWith(new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height)))
-            {
-                WindowStartupLocation = WindowStartupLocation.Manual;
-                (Left, Top, Width, Height) = (bounds.Left, bounds.Top, bounds.Width, bounds.Height);
-                if (bounds.Maximized) WindowState = WindowState.Maximized;
-            }
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            (Left, Top, Width, Height) = (bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            if (bounds.Maximized) WindowState = WindowState.Maximized;
         }
+    }
 
+    // 지난 세션의 문서, 커서, 사이드바, 집중 모드를 복원한다. 없어진 파일은 건너뛰고 알린다.
+    void RestoreSessionDocuments(Session saved)
+    {
         var (session, missing) = saved.Existing();
         _restoringSession = true;
         foreach (var document in session.Documents)
@@ -86,18 +90,6 @@ public partial class MainWindow
             else missing++;
         }
         if (session.Current is { } current && FindDocument(session.Documents[current].Path) is { } shown) ShowDocument(shown);
-        _restoringSession = false;
-
-        _sessionToRestore = session;
-        _missingSessionFiles = missing;
-    }
-
-    // 창이 뜬 뒤에(Loaded) 부른다. 없어진 파일은 건너뛰었다고 알린다.
-    void RestoreSessionLayout()
-    {
-        if (_sessionToRestore is not { } session) return;
-
-        _restoringSession = true;
         if (session.SidebarOpen)
         {
             OpenSidebar();
@@ -105,7 +97,10 @@ public partial class MainWindow
         }
         if (session.Zen) EnterZen(session.ZenFullscreen);
         _restoringSession = false;
+
+        Editor.Focus();
         Editor.TextArea.Caret.BringCaretToView();
-        if (_missingSessionFiles > 0) ShowNotice($"지난번에 열려 있던 파일 {_missingSessionFiles}개를 찾지 못해 열지 않았습니다.");
+        ScheduleSessionSave();
+        if (missing > 0) ShowNotice($"지난번에 열려 있던 파일 {missing}개를 찾지 못해 열지 않았습니다.");
     }
 }

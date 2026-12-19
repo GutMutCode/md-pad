@@ -58,6 +58,8 @@ static class OutlineCommands
     public static readonly RoutedCommand ToggleHideMarkup = new();
     public static readonly RoutedCommand ToggleImages = new();
     public static readonly RoutedCommand PickTheme = new();
+    public static readonly RoutedCommand ShowDashboard = new();
+    public static readonly RoutedCommand RestoreSavedSession = new();
 }
 
 enum HeadingJump { Next, Previous, NextSameLevel, PreviousSameLevel, Parent }

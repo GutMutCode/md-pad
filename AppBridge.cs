@@ -13,7 +13,8 @@ sealed record BridgeRequest(
     string? Path = null,
     string? Text = null,
     string? Mode = null,
-    bool SplitPane = false);
+    bool SplitPane = false,
+    bool Force = false);
 
 sealed record BridgeDocumentSummary(string? Path, string Name, bool IsDirty, bool IsCurrent);
 

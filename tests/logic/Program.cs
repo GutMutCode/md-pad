@@ -295,6 +295,7 @@ static class Program
         LineNumbersCountWhatJMoves();
         TemplateQuickInsert();
         McpServerAndBridge();
+        DashboardAndFileWatch();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -4147,7 +4148,7 @@ static class Program
             var notif = server.HandleMessage("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             Check("mcp: notification returns null", notif is null);
             var tools = server.HandleMessage("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
-            Check("mcp: tools/list has 13 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 13);
+            Check("mcp: tools/list has 14 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 14);
 
             // 2. 노트 생성 · 템플릿 · 초성 검색 · 본문 검색 · 구역 수정
             Templates.CreateSample(notes);
@@ -4187,9 +4188,11 @@ static class Program
             rec.Clear();
             rec.Dispose();
 
-            // 4. Phase 2 Named Pipe 브리지 왕복 검증 (실시간 편집기 조회·삽입·미저장 차단)
+            // 4. Phase 2 Named Pipe 브리지 왕복 검증 (실시간 편집기 조회·삽입·초안 닫기·미저장 차단)
             string? lastInserted = null;
             string? lastMode = null;
+            bool draftEdited = false;
+            bool? lastCloseForce = null;
             using var bridge = new AppBridgeServer(req => Task.FromResult(req.Action switch
             {
                 "get_active" => new BridgeResponse
@@ -4213,6 +4216,9 @@ static class Program
                     TextLength = req.Text?.Length ?? 0,
                     Message = "삽입됨",
                 },
+                "close_draft" => (!req.Force && draftEdited)
+                    ? new BridgeResponse { Ok = false, Error = "사용자가 초안을 고쳤습니다." }
+                    : new BridgeResponse { Ok = true, Message = (lastCloseForce = req.Force) == true ? "강제 닫음" : "초안 1개와 그 칸을 닫았습니다." },
                 "check_dirty" => new BridgeResponse { Ok = true, IsDirty = req.Path is not null && FileTree.SamePath(req.Path, secPath) },
                 _ => new BridgeResponse { Ok = false, Error = "unknown" },
             }), pipeName);
@@ -4223,6 +4229,15 @@ static class Program
             var liveInsert = service.InsertInEditor("다듬은 초안", null, "split_draft");
             Check("bridge: insert_in_editor split_draft succeeds", liveInsert.Error is null && lastMode == "split_draft" && lastInserted == "다듬은 초안");
 
+            var closed = service.CloseDraft(discardChanges: false);
+            Check("bridge: close_draft succeeds when untouched", closed.Error is null && lastCloseForce == false);
+
+            draftEdited = true;
+            var refused = service.CloseDraft(discardChanges: false);
+            Check("bridge: close_draft refuses when edited without force", refused.Error is not null);
+            var forced = service.CloseDraft(discardChanges: true);
+            Check("bridge: close_draft succeeds with discard_changes", forced.Error is null && lastCloseForce == true);
+
             // 실행 중인 앱이 dirty라고 답하면 디스크 덮어쓰기 차단
             Check("bridge: live dirty blocks disk append", service.AppendNote("guide.md", "충돌", null, true).Error is not null);
         }
@@ -4232,6 +4247,76 @@ static class Program
             Environment.SetEnvironmentVariable("MDPAD_DATA_DIR", prevData);
             Environment.SetEnvironmentVariable("MDPAD_BRIDGE_PIPE", prevPipe);
             if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    static void DashboardAndFileWatch()
+    {
+        // 1. 대시보드 표시 포맷
+        var home = @"C:\Users\tester";
+        Check("dashboard: shorten home exact", DashboardFormatting.ShortenHome(home, home), "~");
+        Check("dashboard: shorten home child", DashboardFormatting.ShortenHome(@"C:\Users\tester\Documents\MdPad", home), @"~\Documents\MdPad");
+        Check("dashboard: shorten home outside", DashboardFormatting.ShortenHome(@"D:\Notes", home), @"D:\Notes");
+
+        var single = new Session { Documents = [new SessionDocument(@"C:\Notes\alpha.md", 0)], Current = 0 };
+        var multi = new Session
+        {
+            Documents = [new SessionDocument(@"C:\Notes\alpha.md", 0), new SessionDocument(@"C:\Notes\beta.md", 3)],
+            Current = 1,
+        };
+        Check("dashboard: single session summary", DashboardFormatting.SessionSummary(single), "alpha.md");
+        Check("dashboard: multi session summary", DashboardFormatting.SessionSummary(multi), "beta.md 외 1개");
+        Check("dashboard: empty session summary", DashboardFormatting.SessionSummary(new Session()), "");
+        Check("dashboard: folder label inside notes root", DashboardFormatting.FolderLabel(@"C:\Users\tester\Documents\MdPad\note.md", @"C:\Users\tester\Documents\MdPad", home), "");
+        Check("dashboard: folder label in notes subfolder", DashboardFormatting.FolderLabel(@"C:\Users\tester\Documents\MdPad\스토리\장면.md", @"C:\Users\tester\Documents\MdPad", home), "스토리");
+        Check("dashboard: folder label outside notes", DashboardFormatting.FolderLabel(@"C:\Users\tester\Desktop\draft.md", @"C:\Users\tester\Documents\MdPad", home), @"~\Desktop");
+        Check("dashboard: today label includes year and day", DashboardFormatting.TodayLabel(new DateTime(2026, 12, 19)), "2026년 12월 19일 (토)");
+
+        // 2. FolderWatcher 상위 폴더 정리 · .git 필터 · 실제 이벤트 감지
+        var root = Path.Combine(Path.GetTempPath(), "mdpad-watch-test-" + Guid.NewGuid().ToString("N"));
+        var sub = Path.Combine(root, "sub");
+        var sibling = Path.Combine(Path.GetTempPath(), "mdpad-watch-sib-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(sub);
+        Directory.CreateDirectory(sibling);
+        try
+        {
+            var minimal = FolderWatcher.MinimalRoots([sub, root, sibling, Path.Combine(root, "missing")]);
+            var expected = new[] { FileTree.Normalize(root), FileTree.Normalize(sibling) };
+            Array.Sort(expected, StringComparer.OrdinalIgnoreCase);
+            Check("filewatch: minimal roots deduplicates subdirs", minimal.SequenceEqual(expected, StringComparer.OrdinalIgnoreCase));
+            Check("filewatch: ignores .git internal", FolderWatcher.IsGitInternal(Path.Combine(root, ".git", "index.lock")));
+            Check("filewatch: allows regular note", !FolderWatcher.IsGitInternal(Path.Combine(root, "글.md")));
+
+            var seen = new List<string>();
+            var gate = new ManualResetEventSlim(false);
+            using var watcher = new FolderWatcher([root], paths =>
+            {
+                lock (seen)
+                {
+                    seen.AddRange(paths);
+                    if (seen.Any(p => p.EndsWith("watched.md", StringComparison.OrdinalIgnoreCase))) gate.Set();
+                }
+            });
+
+            var gitDir = Path.Combine(root, ".git");
+            Directory.CreateDirectory(gitDir);
+            File.WriteAllText(Path.Combine(gitDir, "index.lock"), "lock");
+
+            var tmp = Path.Combine(sub, "watched.tmp");
+            var target = Path.Combine(sub, "watched.md");
+            File.WriteAllText(tmp, "# 변경\n");
+            File.Move(tmp, target, overwrite: true);
+
+            Check("filewatch: detects atomic rename", gate.Wait(TimeSpan.FromSeconds(3)));
+            lock (seen)
+            {
+                Check("filewatch: never emits .git events", seen.All(p => !FolderWatcher.IsGitInternal(p)));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (Directory.Exists(sibling)) Directory.Delete(sibling, true);
         }
     }
 }

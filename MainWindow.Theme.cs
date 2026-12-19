@@ -72,6 +72,8 @@ public partial class MainWindow
         Resources["HoverBrush"] = theme.Brush("border");
         Resources["PanelBrush"] = theme.Brush("panel");
         Resources["SelectionBrush"] = theme.Brush("selection");
+        Resources["DashboardSelectionBrush"] = theme.Brush("selection", 0x8C);
+        Resources["DashboardHeadingBrush"] = theme.Brush("heading1");
         Resources["AccentBrush"] = theme.Brush("link");
         Resources["CursorBrush"] = theme.Brush("cursor", 0x73);
         foreach (var name in theme.Palette.Keys) Resources["Theme." + name] = theme.Brush(name);
@@ -79,6 +81,7 @@ public partial class MainWindow
         foreach (var pane in _editorPanes) pane.ApplyTheme(theme);
 
         SetTitleBar(this, theme);
+        SyncDashboardSelection();
         foreach (var item in ThemeMenu.Items.OfType<MenuItem>()) item.IsChecked = item.Tag as string == _themeId;
     }
 

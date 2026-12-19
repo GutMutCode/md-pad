@@ -14,6 +14,8 @@
         <SolidColorBrush x:Key="HoverBrush" Color="#E1E4E8" />
         <SolidColorBrush x:Key="PanelBrush" Color="#F6F8FA" />
         <SolidColorBrush x:Key="SelectionBrush" Color="#DCEBFF" />
+        <SolidColorBrush x:Key="DashboardSelectionBrush" Color="#8CDCEBFF" />
+        <SolidColorBrush x:Key="DashboardHeadingBrush" Color="#0B5394" />
         <SolidColorBrush x:Key="AccentBrush" Color="#0B5394" />
         <SolidColorBrush x:Key="CursorBrush" Color="#66000000" />
         <Style TargetType="TextBox">
@@ -300,6 +302,8 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleHideMarkup}" Executed="ToggleHideMarkup_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleImages}" Executed="ToggleImages_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PickTheme}" Executed="PickTheme_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.ShowDashboard}" Executed="ShowDashboard_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.RestoreSavedSession}" Executed="RestoreSavedSession_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Documents}" Executed="Documents_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.NextDocument}" Executed="NextDocument_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Executed="PreviousDocument_Executed" />
@@ -380,6 +384,7 @@
                 <MenuItem Header="새로 만들기(_N)" Command="ApplicationCommands.New" />
                 <MenuItem Header="제목으로 새 노트(_M)..." Command="{x:Static local:OutlineCommands.NewNote}" InputGestureText="Ctrl+Alt+M" />
                 <MenuItem Header="열기(_O)..." Command="ApplicationCommands.Open" />
+                <MenuItem Header="지난 세션 이어하기(_L)" Command="{x:Static local:OutlineCommands.RestoreSavedSession}" />
                 <MenuItem Header="글 폴더 열기(_F)" Command="{x:Static local:OutlineCommands.OpenNotesFolder}" InputGestureText="Ctrl+Alt+N" />
                 <MenuItem Header="오늘 노트 열기(_T)" Command="{x:Static local:OutlineCommands.OpenTodayNote}" InputGestureText="Ctrl+Alt+D" />
                 <MenuItem Header="저장(_S)" Command="ApplicationCommands.Save" />
@@ -440,6 +445,8 @@
                 <MenuItem x:Name="ThemeMenu" Header="테마(_T)" />
                 <MenuItem Header="테마 고르기(_O)..." Command="{x:Static local:OutlineCommands.PickTheme}" />
                 <MenuItem Header="집중 모드(_Z)" Command="{x:Static local:OutlineCommands.ToggleZen}" InputGestureText="F11" />
+                <Separator />
+                <MenuItem Header="시작 대시보드(_H)" Command="{x:Static local:OutlineCommands.ShowDashboard}" />
             </MenuItem>
             <MenuItem Header="찾기(_S)">
                 <MenuItem Header="문서에서 찾기(_F)" Command="{x:Static local:OutlineCommands.Find}" InputGestureText="Ctrl+F" />
@@ -586,6 +593,36 @@
             <Grid Grid.Column="2">
             <!-- 편집 칸(EditorPane)이 들어가는 자리. 칸을 나누면 SplitGrid가 칸들을 늘어놓는다. -->
             <Border x:Name="PaneHost" Grid.Column="0" />
+            <!-- 앱을 처음 켰을 때 보여 주는 Doom 스타일 시작 대시보드(MainWindow.Dashboard.cs). -->
+            <ScrollViewer x:Name="DashboardPanel" Grid.Column="0" Visibility="Collapsed" Focusable="True" FocusVisualStyle="{x:Null}"
+                          Background="{DynamicResource BackgroundBrush}"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          SizeChanged="DashboardPanel_SizeChanged"
+                          PreviewKeyDown="DashboardPanel_PreviewKeyDown">
+                <StackPanel x:Name="DashboardColumn" HorizontalAlignment="Center" VerticalAlignment="Top" Width="480" Margin="28,36,28,32">
+                    <TextBlock x:Name="DashboardTitle" Text="MdPad"
+                               FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="26" FontWeight="Bold"
+                               Foreground="{DynamicResource DashboardHeadingBrush}" />
+                    <TextBlock x:Name="DashboardSubtitle" Margin="0,4,0,24"
+                               FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12"
+                               Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="빠른 실행" Margin="0,0,0,6"
+                               FontFamily="Segoe UI, Malgun Gothic" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <StackPanel x:Name="DashboardActionsPanel" />
+                    <Border Height="1" Margin="0,14,0,14" Background="{DynamicResource LineBrush}" />
+                    <TextBlock Text="최근 파일" Margin="0,0,0,6"
+                               FontFamily="Segoe UI, Malgun Gothic" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <StackPanel x:Name="DashboardRecentPanel" />
+                    <TextBlock x:Name="DashboardEmptyRecent" Text="최근에 연 파일이 없습니다." Visibility="Collapsed"
+                               FontFamily="{x:Static local:MainWindow.WritingFont}" FontSize="12"
+                               Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock Margin="0,18,0,0" Text="↑↓ · j k 이동   Enter 열기   1–8 최근 파일   Esc 닫기   q 종료"
+                               FontFamily="Segoe UI, Malgun Gothic" FontSize="11"
+                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
             <!-- 찾기 막대와 찾기 창, 다음 키 안내는 편집 칸 위에 겹쳐 띄운다. -->
             <Border x:Name="FindPanel" Grid.Column="0" Width="300" Margin="0,8,20,0" Padding="8,6"
                     HorizontalAlignment="Right" VerticalAlignment="Top"

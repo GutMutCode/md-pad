@@ -29,7 +29,9 @@ public partial class MainWindow
             : KeyPlace.Editor;
 
         // 닫으면 있던 곳으로 돌아간다. 메뉴와 지금 덮어쓸 찾기 창으로는 돌아가지 않는다.
-        var back = here == KeyPlace.Picker || MainMenu.IsKeyboardFocusWithin ? null : Keyboard.FocusedElement;
+        var back = here == KeyPlace.Picker || MainMenu.IsKeyboardFocusWithin
+            ? (IsDashboardOpen ? DashboardPanel : null)
+            : Keyboard.FocusedElement;
 
         // 눌러 가던 키는 그만둔다. 그대로 두면 고른 명령의 첫 키로 이어진다.
         if (_vim?.WaitingFor is not null) _vim.Process(VimMode.EscapeKey);
@@ -56,12 +58,19 @@ public partial class MainWindow
         if (entry.Place != KeyPlace.Editor) return;
 
         if (VimCommand.Visibility == Visibility.Visible) CancelCommandLine();
-        Editor.Focus();
         if (entry.Command is { } command)
         {
+            if (command == OutlineCommands.ShowDashboard)
+            {
+                command.Execute(null, this);
+                return;
+            }
+            Editor.Focus();
             command.Execute(null, Editor.TextArea);
             return;
         }
+        if (IsDashboardOpen) HideDashboard(focusEditor: true);
+        Editor.Focus();
         if (_vim is not { } vim || !entry.Runs) return;
 
         // 입력 모드에서 골랐어도 명령은 Normal에서 실행한다.

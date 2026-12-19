@@ -14,10 +14,12 @@
     <PackageReference Include="Markdig" Version="1.5.1" />
     <Compile Include="..\..\AppBridge.cs" Link="AppBridge.cs" />
     <Compile Include="..\..\AutoPairs.cs" Link="AutoPairs.cs" />
+    <Compile Include="..\..\DashboardModel.cs" Link="DashboardModel.cs" />
     <Compile Include="..\..\Documents.cs" Link="Documents.cs" />
     <Compile Include="..\..\EditorBuffer.cs" Link="EditorBuffer.cs" />
     <Compile Include="..\..\FileSidebar.cs" Link="FileSidebar.cs" />
     <Compile Include="..\..\FileIcons.cs" Link="FileIcons.cs" />
+    <Compile Include="..\..\FileWatch.cs" Link="FileWatch.cs" />
     <Compile Include="..\..\FoldMemory.cs" Link="FoldMemory.cs" />
     <Compile Include="..\..\GitSync.cs" Link="GitSync.cs" />
     <Compile Include="..\..\FileTree.cs" Link="FileTree.cs" />
