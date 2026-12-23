@@ -360,6 +360,7 @@ pwsh -File install.ps1
 - 이미 열린 창은 쓰던 버전 그대로입니다. 새 버전은 `versions\` 아래 새 폴더로 추가되어 열린 창과 부딪히지 않습니다.
 - 빌드가 실패하면 설치된 버전은 그대로입니다.
 - 최근 3개 버전만 남기되, 열린 창이 쓰는 버전은 지우지 않습니다.
+- Claude Code에 MdPad의 MCP 서버(`mcp-versions\...\MdPad.Mcp.exe`)를 등록해 두었으면 그 경로도 새 버전으로 바꿉니다. 새 세션부터 적용됩니다.
 - 설치 스크립트나 실행기를 고쳤다면 `pwsh -NoProfile -File tests\install-check.ps1`로 확인합니다.
 
 ## 구성

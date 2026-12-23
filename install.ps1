@@ -49,6 +49,29 @@ if (Test-Path $pluginSrc) {
     [System.IO.File]::WriteAllText((Join-Path $pluginDst 'mcp_config.json'), $mcpConfig + "`n", [System.Text.UTF8Encoding]::new($false))
 }
 
+# Claude Code에 이미 등록한 MCP 서버의 경로도 새 버전으로 바꾼다. 등록한 적이 없으면 두고, 설정의 다른 글은 건드리지 않는다.
+# 바꾸지 못해도 설치는 끝낸다. 이전 버전이 아직 남아 있어 연결은 끊기지 않는다.
+$claudeConfig = Join-Path $env:USERPROFILE '.claude.json'
+if (Test-Path $claudeConfig) {
+    $claudeNew = "$claudeConfig.mdpad-$stamp"
+    try {
+        $utf8 = [System.Text.UTF8Encoding]::new($false, $true)
+        $before = [System.IO.File]::ReadAllText($claudeConfig, $utf8)
+        $prefix = [regex]::Escape($mcpVersions.Replace('\', '\\') + '\\')
+        $pattern = '(?<="command"\s*:\s*"' + $prefix + ')[^"\\]+(?=\\\\MdPad\.Mcp\.exe")'
+        $after = [regex]::Replace($before, $pattern, $stamp, 'IgnoreCase')
+        if ($after -cne $before) {
+            [System.IO.File]::WriteAllText($claudeNew, $after, $utf8)
+            [System.IO.File]::Replace($claudeNew, $claudeConfig, [NullString]::Value)
+            Write-Host 'Claude Code의 MdPad MCP 경로를 새 버전으로 바꿨습니다. 새 세션부터 적용됩니다.'
+        }
+    }
+    catch {
+        Remove-Item $claudeNew -Force -ErrorAction SilentlyContinue
+        Write-Warning "Claude Code의 MdPad MCP 경로를 바꾸지 못했습니다: $($_.Exception.Message)"
+    }
+}
+
 # 4. 최근 3개 버전만 남긴다. 실행 중인 exe는 지울 수 없으므로,
 #    exe가 지워지는(= 그 버전으로 열린 프로세스가 없는) 폴더만 통째로 지운다.
 foreach ($pair in @(@($versions, 'MdPad.exe'), @($mcpVersions, 'MdPad.Mcp.exe'))) {
