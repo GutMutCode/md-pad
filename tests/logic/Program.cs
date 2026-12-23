@@ -294,6 +294,8 @@ static class Program
         NotesFolderAvoidsOneDrive();
         LineNumbersCountWhatJMoves();
         TemplateQuickInsert();
+        ExtractingNotes();
+        BacklinksAndCheckboxes();
         McpServerAndBridge();
         DashboardAndFileWatch();
 
@@ -3933,6 +3935,9 @@ static class Program
         Command(" nn", HostCommand.NewNote);
         Command(" nt", HostCommand.InsertTemplate);
         Command(" mnt", HostCommand.InsertTemplate);
+        Command(" ne", HostCommand.ExtractNote);
+        Command(" nb", HostCommand.Backlinks);
+        Command(" nq", HostCommand.OpenCheckboxes);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);
@@ -4006,6 +4011,85 @@ static class Program
         Check("a checkbox line is seen", Outline.IsCheckboxLine(checkbox, 0));
         Check("a plain item is not a checkbox", !Outline.IsCheckboxLine(checkbox, 1));
         Check("a checkbox in a code block is not one", !Outline.IsCheckboxLine("```\n- [ ] a\n```", 1));
+    }
+
+    static void ExtractingNotes()
+    {
+        // 글의 |가 있는 구역을 뺀다. 결과는 "남은 글 / 새 노트"다.
+        void X(string name, string input, string note, string left, string made, string? title = null)
+        {
+            var at = input.IndexOf('|');
+            var text = input.Remove(at, 1);
+            var section = NoteLinks.SectionAt(text, at)!;
+            var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+            var result = NoteLinks.Extract(text, section, @"C:\n\a\src.md", @"C:\n\" + note, title ?? section.Title, newline);
+            Check($"extract: {name}: what is left", text.Remove(result.Start, result.Length).Insert(result.Start, result.Replacement), left);
+            Check($"extract: {name}: the new note", result.NoteText, made);
+        }
+
+        X("a section with its subsections moves up to level 1",
+            "# A\n\n## B\n\nb|ody\n\n### C\nc\n\n## D\nd\n", "a\\B.md",
+            "# A\n\n[B](B.md)\n\n## D\nd\n",
+            "# B\n\n> 나온 곳: [src](src.md)\n\nbody\n\n## C\nc\n");
+        X("the link is kept apart from the text around it",
+            "intro\n## B|\nbody\n## C\n", "a\\B.md",
+            "intro\n\n[B](B.md)\n\n## C\n",
+            "# B\n\n> 나온 곳: [src](src.md)\n\nbody\n");
+        X("a heading alone, and the end of a file without a newline",
+            "x\n\n## B|", "a\\B.md", "x\n\n[B](B.md)", "# B\n\n> 나온 곳: [src](src.md)\n");
+        X("CRLF stays CRLF",
+            "# A\r\n\r\n## B|\r\nb\r\n", "a\\B.md",
+            "# A\r\n\r\n[B](B.md)\r\n",
+            "# B\r\n\r\n> 나온 곳: [src](src.md)\r\n\r\nb\r\n");
+        X("relative links still lead to the same files from another folder",
+            "## B|\n[x](x.md#t) ![i](../img/p%20q.png) [w](https://e.com/a) [m](mailto:a@b.c) [r](/r.md) `[c](c.md)`\n", "a\\q\\B.md",
+            "[B](q/B.md)\n",
+            "# B\n\n> 나온 곳: [src](../src.md)\n\n[x](../x.md#t) ![i](../../img/p%20q.png) [w](https://e.com/a) [m](mailto:a@b.c) [r](/r.md) `[c](c.md)`\n");
+        X("links in the same folder are left as written",
+            "## B|\n[x](./x.md)\n", "a\\B.md", "[B](B.md)\n", "# B\n\n> 나온 곳: [src](src.md)\n\n[x](./x.md)\n");
+        X("a #heading left behind is found in the old note, one that moved stays",
+            "# A\n\n## B|\n[a](#a) [c](#c)\n### C\n", "a\\B.md",
+            "# A\n\n[B](B.md)\n",
+            "# B\n\n> 나온 곳: [src](src.md)\n\n[a](src.md#a) [c](#c)\n## C\n");
+        X("code is not touched",
+            "## B|\n```\n### no\n[x](x.md)\n```\n", "a\\q\\B.md", "[B](q/B.md)\n",
+            "# B\n\n> 나온 곳: [src](../src.md)\n\n```\n### no\n[x](x.md)\n```\n");
+        X("a link in the heading gives its words", "## [B](b.md) [z]|\n", "a\\B.md", "[B z](B.md)\n", "# B z\n\n> 나온 곳: [src](src.md)\n");
+        X("a name with parentheses makes a whole link", "## B|\n", "a\\B(1).md", "[B(1)](B%281%29.md)\n", "# B(1)\n\n> 나온 곳: [src](src.md)\n", "B(1)");
+
+        Check("extract: nothing above the first heading", NoteLinks.SectionAt("text\n\n# A\n", 1) is null);
+        Check("extract: a # in code is not a heading", NoteLinks.SectionAt("```\n# a\n```\n", 5) is null);
+    }
+
+    static void BacklinksAndCheckboxes()
+    {
+        WithFolder(root =>
+        {
+            void Write(string name, string text)
+            {
+                var path = Path.Combine(root, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, text);
+            }
+            string Links(string target) => string.Join(" ", NoteLinks.Backlinks(root, Path.Combine(root, target), default)
+                .Select(hit => $"{Path.GetRelativePath(root, hit.Path).Replace('\\', '/')}:{hit.Line}"));
+
+            Write("질문/흔들리는 사람.md", "# 나\n[나](흔들리는%20사람.md)\n");
+            Write("질문/세상.md", "# 세상\n\n> 나온 곳: [x](흔들리는%20사람.md)\n[a](흔들리는%20사람.md#끝) [b](흔들리는%20사람)\n");
+            Write("root.md", "[a](질문/흔들리는%20사람.md)\n[b](/질문/흔들리는%20사람.md)\n[다른](질문/세상.md)\n");
+            Write("no.md", "```\n[a](질문/흔들리는%20사람.md)\n```\n`[a](질문/흔들리는%20사람.md)`\n[w](https://e.com/질문/흔들리는%20사람.md)\n[bad](a:b|c.md) []()\n");
+            Check("backlinks: found from other folders, once a line, not from itself or code",
+                Links("질문/흔들리는 사람.md"), "root.md:0 root.md:1 질문/세상.md:2 질문/세상.md:3");
+            Check("backlinks: another note", Links("질문/세상.md"), "root.md:2");
+            Check("backlinks: none", Links("root.md"), "");
+
+            Write("_templates/질문.md", "- [ ] 틀\n");
+            Write("할일.md", "- [ ] 위\n# 나눈 질문\n- [ ] 하나?\n- [x] 둘\n  1. [ ] 셋\n- [ ] \n```\n- [ ] 코드\n```\n글 [ ] 아님\n");
+            var open = NoteLinks.OpenCheckboxes(root, root, default);
+            Check("checkboxes: only empty ones with words, outside code and templates",
+                string.Join(" ", open.Select(found => $"{found.Hit.Text}/{found.Heading}/{found.Hit.Line}:{found.Hit.Column}")),
+                "위//0:0 하나?/나눈 질문/2:0 셋/나눈 질문/4:2");
+        });
     }
 
     static void TemplateQuickInsert()

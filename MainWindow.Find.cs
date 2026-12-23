@@ -358,18 +358,24 @@ public partial class MainWindow
     string SearchRoot() => CurrentDocument.Path is { } path ? ScopeFor(Path.GetDirectoryName(path)!) : WorkFolder();
 
     // 폴더를 읽는 동안에도 창을 먼저 띄운다. 그 사이 입력한 글은 목록이 오면 바로 적용된다.
-    async void OpenFilePicker(string title, string root, Action<PickerItem?, string> accept)
+    void OpenFilePicker(string title, string root, Action<PickerItem?, string> accept) =>
+        OpenLoadedPicker($"{title}: {root}",
+            token => ProjectFiles.List(root, token).Select(file => new PickerItem(Path.GetRelativePath(root, file), "", file)).ToList(),
+            accept);
+
+    // 후보를 뒤에서 모으는 찾기 창.
+    async void OpenLoadedPicker(string title, Func<CancellationToken, List<PickerItem>> load, Action<PickerItem?, string> accept)
     {
-        OpenPicker($"{title}: {root}", accept);
+        OpenPicker(title, accept);
         PickerCount.Text = "읽는 중…";
         var work = new CancellationTokenSource();
         _pickerWork = work;
         try
         {
-            var files = await Task.Run(() => ProjectFiles.List(root, work.Token), work.Token);
+            var items = await Task.Run(() => load(work.Token), work.Token);
             if (_pickerWork != work) return;
 
-            _picker.SetItems(files.Select(file => new PickerItem(Path.GetRelativePath(root, file), "", file)).ToList());
+            _picker.SetItems(items);
             ShowPickerResults();
         }
         catch (OperationCanceledException)
@@ -410,12 +416,7 @@ public partial class MainWindow
         var root = SearchRoot();
         OpenPicker($"폴더에서 찾기: {root}", (item, typed) =>
         {
-            if (item?.Value is not SearchHit hit || !GoToFile(hit.Path)) return;
-
-            Buffer.Widen();
-            var spans = Outline.LineSpans(Buffer.Text);
-            GoTo(spans[Math.Min(hit.Line, spans.Count - 1)].Start + hit.Column, record: false);
-            _vim?.UseSearch(typed, show: true);
+            if (GoToHit(item)) _vim?.UseSearch(typed, show: true);
         }, search: (query, token) => ProjectFiles.Search(root, query, MaxFolderSearchHits, token)
             .Select(hit => new PickerItem($"{Path.GetRelativePath(root, hit.Path)}:{hit.Line + 1}  {Shorten(hit.Text)}", "", hit))
             .ToList());

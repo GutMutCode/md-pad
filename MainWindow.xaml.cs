@@ -1254,6 +1254,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.NewDocument: OpenNewDocument(); break;
             case HostCommand.InsertLink: InsertLink(); break;
             case HostCommand.InsertTemplate: PickTemplate(); break;
+            case HostCommand.ExtractNote: ExtractNote(); break;
+            case HostCommand.Backlinks: PickBacklink(); break;
+            case HostCommand.OpenCheckboxes: PickOpenCheckbox(); break;
             case HostCommand.FindReplace: OpenFind(replace: true); break;
             case HostCommand.ToggleZen: ToggleZen(fullscreen: false); break;
             case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;

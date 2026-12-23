@@ -139,6 +139,7 @@ static class KeyGuide
         new("기울임", "Ctrl+I", Words: "이탤릭 강조 italic", Command: EditingCommands.ToggleItalic, KeysInVim: "입력·선택 모드의 Ctrl+I"),
         new("링크 넣기", "Ctrl+Shift+K", "Space l l", "하이퍼링크 주소 url link", OutlineCommands.InsertLink),
         new("템플릿 넣기", "Ctrl+Shift+T", "Space n t", "스니펫 블록 삽입 snippet template", OutlineCommands.InsertTemplate),
+        new("구역을 새 노트로 빼기", "Ctrl+Alt+E", "Space n e", "섹션 분리 떼어 내기 나누기 질문 extract refile split", OutlineCommands.ExtractNote),
 
         // 구조 편집
         new("아래에 같은 종류 추가", "Ctrl+Enter|Alt+Enter", Words: "헤딩 추가 제목 추가 목록 추가 항목 추가 표 행 추가 heading", Command: OutlineCommands.AddSibling),
@@ -186,6 +187,8 @@ static class KeyGuide
         new("찾아 바꾸기", "Ctrl+Alt+F", "Space s R", "치환 replace", OutlineCommands.FindReplace),
         new("제목으로 이동", "Ctrl+Shift+O", "Space m .|Space s i", "헤딩 목차 개요 heading outline", OutlineCommands.Headings),
         new("폴더에서 찾기", "Ctrl+Shift+F", "Space /|Space s p", "전체 검색 작업 폴더 프로젝트 grep search", OutlineCommands.SearchFolder),
+        new("이 노트를 가리키는 노트", "Ctrl+Alt+B", "Space n b", "백링크 역링크 거꾸로 링크 backlinks references", OutlineCommands.Backlinks),
+        new("빈 체크박스 모아 보기", "Ctrl+Alt+Q", "Space n q", "답하지 않은 질문 할 일 체크리스트 todo open questions agenda", OutlineCommands.OpenCheckboxes),
         new("줄 찾기", Vim: "Space s s|Space s b", Words: "검색 line search"),
         new("아래로 찾기", Vim: "/", Words: "검색 search"),
         new("위로 찾기", Vim: "?", Words: "검색 search"),

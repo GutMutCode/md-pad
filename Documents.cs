@@ -196,6 +196,24 @@ static partial class MarkdownLinks
     [GeneratedRegex(@"<(https?://[^>\s]+)>|(?:https?://|www\.)[^\s<>()\[\]]+")]
     private static partial Regex BareLink();
 
+    [GeneratedRegex(@"(`+)(?!`).*?(?<!`)\1(?!`)")]
+    private static partial Regex InlineCode();
+
+    // 줄에 있는 []() 링크와 이미지의 주소와 그 자리. 인라인 코드 안의 것은 링크가 아니므로 뺀다.
+    public static List<(int Start, string Target)> Addresses(string line)
+    {
+        if (!line.Contains("](")) return [];
+
+        var code = InlineCode().Matches(line);
+        return InlineLink().Matches(line)
+            .Where(link => !code.Any(span => link.Index >= span.Index && link.Index < span.Index + span.Length))
+            .Select(link => (link.Groups[2].Index, link.Groups[2].Value))
+            .ToList();
+    }
+
+    // []() 링크를 그 글로 바꾼다.
+    public static string WithoutAddresses(string text) => InlineLink().Replace(text, "$1");
+
     // 줄의 column 칸에 있는 링크 주소. 없으면 null.
     public static string? At(string line, int column)
     {

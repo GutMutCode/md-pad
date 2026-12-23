@@ -295,6 +295,9 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.Headings}" Executed="Headings_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.InsertLink}" Executed="InsertLink_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.InsertTemplate}" Executed="InsertTemplate_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.ExtractNote}" Executed="ExtractNote_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.Backlinks}" Executed="Backlinks_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.OpenCheckboxes}" Executed="OpenCheckboxes_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Executed="ToggleZen_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleLineNumbers}" Executed="ToggleLineNumbers_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" Executed="ToggleRelativeLineNumbers_Executed" />
@@ -371,6 +374,9 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.Headings}" Gesture="Ctrl+Shift+O" />
         <KeyBinding Command="{x:Static local:OutlineCommands.InsertLink}" Gesture="Ctrl+Shift+K" />
         <KeyBinding Command="{x:Static local:OutlineCommands.InsertTemplate}" Gesture="Ctrl+Shift+T" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.ExtractNote}" Gesture="Ctrl+Alt+E" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.Backlinks}" Gesture="Ctrl+Alt+B" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.OpenCheckboxes}" Gesture="Ctrl+Alt+Q" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Gesture="F11" />
         <KeyBinding Command="{x:Static local:OutlineCommands.NextDocument}" Gesture="Ctrl+Tab" />
         <KeyBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Gesture="Ctrl+Shift+Tab" />
@@ -424,6 +430,7 @@
                 <Separator />
                 <MenuItem Header="링크 넣기(_G)..." Command="{x:Static local:OutlineCommands.InsertLink}" InputGestureText="Ctrl+Shift+K" />
                 <MenuItem Header="템플릿 넣기(_V)..." Command="{x:Static local:OutlineCommands.InsertTemplate}" InputGestureText="Ctrl+Shift+T" />
+                <MenuItem Header="구역을 새 노트로 빼기(_R)..." Command="{x:Static local:OutlineCommands.ExtractNote}" InputGestureText="Ctrl+Alt+E" />
             </MenuItem>
             <MenuItem Header="보기(_V)">
                 <MenuItem Header="글자 크게(_I)" Command="NavigationCommands.IncreaseZoom" InputGestureText="Ctrl++" />
@@ -455,6 +462,9 @@
                 <Separator />
                 <MenuItem Header="파일 찾기(_P)..." Command="{x:Static local:OutlineCommands.FindFile}" InputGestureText="Ctrl+P" />
                 <MenuItem Header="폴더에서 찾기(_D)..." Command="{x:Static local:OutlineCommands.SearchFolder}" InputGestureText="Ctrl+Shift+F" />
+                <Separator />
+                <MenuItem Header="이 노트를 가리키는 노트(_B)..." Command="{x:Static local:OutlineCommands.Backlinks}" InputGestureText="Ctrl+Alt+B" />
+                <MenuItem Header="빈 체크박스 모아 보기(_Q)..." Command="{x:Static local:OutlineCommands.OpenCheckboxes}" InputGestureText="Ctrl+Alt+Q" />
             </MenuItem>
             <MenuItem Header="문서(_D)">
                 <MenuItem Header="문서 목록(_L)..." Command="{x:Static local:OutlineCommands.Documents}" />

@@ -34,6 +34,9 @@ static class OutlineCommands
     public static readonly RoutedCommand Headings = new();
     public static readonly RoutedCommand InsertLink = new();
     public static readonly RoutedCommand InsertTemplate = new();
+    public static readonly RoutedCommand ExtractNote = new();
+    public static readonly RoutedCommand Backlinks = new();
+    public static readonly RoutedCommand OpenCheckboxes = new();
     public static readonly RoutedCommand ToggleZen = new();
     public static readonly RoutedCommand Documents = new();
     public static readonly RoutedCommand NextDocument = new();
@@ -494,6 +497,10 @@ static class Outline
         return !CodeLines(lines)[line] && CheckboxPattern.IsMatch(lines[line]);
     }
 
+    // 빈 체크박스 항목의 글. 빈 체크박스가 아니면 null.
+    public static string? OpenCheckboxText(string line) =>
+        CheckboxPattern.Match(line) is { Success: true } match && match.Groups[2].Value == " " ? line[match.Length..].Trim() : null;
+
     // 접으면 숨길 마지막 줄. 제목은 구역 끝(뒤 빈 줄 포함), 목록은 하위 항목 끝, 코드 블록은 닫는 줄까지. 숨길 글이 없으면 null.
     public static int? FoldEnd(string text, int line) => new Map(text).FoldEnd(line);
 
@@ -578,7 +585,11 @@ static class Outline
             }
         }
 
-        int NearestHeading(int line)
+        // 코드 블록 안의 줄(울타리 포함)인가.
+        public bool IsCode(int line) => _code[line];
+
+        // 줄이 속한 구역의 제목 줄. 없으면 -1.
+        public int NearestHeading(int line)
         {
             for (var i = line; i >= 0; i--)
             {

@@ -1,4 +1,4 @@
-# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, closing pairs, zt zz zb and pictures.
+# MdPad UI test for find and replace, the pickers, links, jumps and marks, zen mode, several documents, finding keys, closing pairs, zt zz zb, pictures and linked notes.
 # It takes keyboard focus while it runs, so don't run it in the middle of writing.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tests\ui-features.ps1 [-Exe <path to MdPad.exe>] [-Only 3,9-11] [-Screen 2]
 #   -Only    runs just these sections. Sections that share a window run together, so 3 runs 2 to 5; the report ends with what ran.
@@ -1340,6 +1340,75 @@ try {
   Close-Saying $app '7'
   Check 'closing leaves the image file as it was' ([Convert]::ToBase64String([IO.File]::ReadAllBytes($picture)) -ceq $pictureBytes) ''
   }
+  # ---- 15. Notes that lead to each other: a section becomes its own note, what links here, and the open checkboxes. ----
+  if (Test-Section 15) {
+  $qsrc = Join-Path $proj 'qsrc.md'
+  $part = Join-Path $proj 'sub\Part_one.md'
+  $qtext = "# Q`n`nintro`n`n## Part one`nbody line`n- [ ] open item`n`n## Next`nend`n"
+  [IO.File]::WriteAllText($qsrc, $qtext)
+  $app = Open-Vim $qsrc
+  Type-Keys $app '/body'
+  Key $app @(0x0D)
+  Key $app @(0x1B)
+  Key $app @(0x11, 0x12, 0x45)
+  Check 'Ctrl+Alt+E asks for the title of the new note' ((Value-Of $app 'PickerInput') -ceq 'Part one') (Value-Of $app 'PickerInput')
+  Key $app @(0x1B)
+  Check 'Esc moves nothing' ((Get-NText $app) -ceq $qtext) (Get-NText $app)
+  Type-Keys $app ' ne'
+  Set-Input $app 'PickerInput' 'other'
+  Key $app @(0x0D)
+  Check 'a note that exists is not written over' (((Get-NText $app) -ceq $qtext) -and [IO.File]::ReadAllText($other).StartsWith('# Other file')) (Get-NText $app)
+  Type-Keys $app ' ne'
+  Set-Input $app 'PickerInput' 'sub/Part one'
+  Shot $app (Join-Path $shots '62-extract.png')
+  Key $app @(0x0D)
+  [void](Wait-Until { (Get-Title $app) -ceq 'Part_one.md - MdPad' } 5)
+  Check 'the new note opens, saved' ((Get-Title $app) -ceq 'Part_one.md - MdPad') (Get-Title $app)
+  $made = if (Test-Path $part) { [IO.File]::ReadAllText($part) } else { '' }
+  Check 'the section moved into it' ($made.StartsWith("# Part one`n`n> ") -and $made.EndsWith("[qsrc](../qsrc.md)`n`nbody line`n- [ ] open item`n")) $made
+  Check 'a link stays in its place, and the file is saved' ([IO.File]::ReadAllText($qsrc) -ceq "# Q`n`nintro`n`n[Part one](sub/Part_one.md)`n`n## Next`nend`n") ([IO.File]::ReadAllText($qsrc))
+
+  Type-Keys $app ' nb'
+  [void](Wait-Until { (Picker-Items $app).Count -ge 1 } 5)
+  $items = @(Picker-Items $app)
+  Check 'Space n b lists what links here' ($items.Count -eq 1 -and $items[0] -like 'qsrc.md:5*') ($items -join '|')
+  Shot $app (Join-Path $shots '63-backlinks.png')
+  Key $app @(0x0D)
+  [void](Wait-Until { (Get-Title $app) -ceq 'qsrc.md - MdPad' } 5)
+  Check 'Enter goes to the note that links here' ((Get-Title $app) -ceq 'qsrc.md - MdPad') (Get-Title $app)
+  Check-Caret $app 'and to the link' '[Part one]'
+
+  Key $app @(0x11, 0x12, 0x51)
+  [void](Wait-Until { (Picker-Items $app).Count -ge 1 } 5)
+  Type-Keys $app 'open item'
+  $items = @(Picker-Items $app)
+  Check 'Ctrl+Alt+Q finds the open checkbox' ($items.Count -eq 1 -and $items[0] -ceq 'open item') ($items -join '|')
+  Shot $app (Join-Path $shots '64-checkboxes.png')
+  Key $app @(0x0D)
+  [void](Wait-Until { (Get-Title $app) -ceq 'Part_one.md - MdPad' } 5)
+  Check-Caret $app 'Enter goes to the checkbox' '- [ ] open'
+  Close-Saying $app '7'
+
+  # A note with other unsaved changes is left for the writer to save, and one undo brings the section back.
+  Remove-Item $part
+  [IO.File]::WriteAllText($qsrc, $qtext)
+  $app = Open-Vim $qsrc
+  Type-Keys $app 'Gox'
+  Key $app @(0x1B)
+  $typed = Get-NText $app
+  Type-Keys $app '/body'
+  Key $app @(0x0D)
+  Key $app @(0x1B)
+  Type-Keys $app ' ne'
+  Key $app @(0x0D)
+  [void](Wait-Until { (Get-Title $app) -ceq 'Part_one.md - MdPad' } 5)
+  Check 'unsaved changes are not saved along' ([IO.File]::ReadAllText($qsrc) -ceq $qtext) ([IO.File]::ReadAllText($qsrc))
+  Type-Keys $app ' `'
+  Type-Keys $app 'u'
+  Check 'one undo brings the section back' ((Get-NText $app) -ceq $typed) (Get-NText $app)
+  Close-Saying $app '7'
+  }
+
   $finished = $true
 }
 catch {

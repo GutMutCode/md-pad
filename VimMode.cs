@@ -78,6 +78,9 @@ enum HostCommand
     NewDocument,
     InsertLink,
     InsertTemplate,
+    ExtractNote,
+    Backlinks,
+    OpenCheckboxes,
     FindReplace,
     ToggleZen,
     ToggleZenFullscreen,
@@ -1156,6 +1159,12 @@ sealed partial class VimMode
                 else if (c == 'n') _host.Run(HostCommand.NewNote);
                 // 노트 루트 _templates/에서 마크다운 템플릿을 골라 넣는다.
                 else if (c == 't') _host.Run(HostCommand.InsertTemplate);
+                // 커서가 있는 구역을 새 노트로 뺀다(extract).
+                else if (c == 'e') _host.Run(HostCommand.ExtractNote);
+                // 이 노트를 가리키는 노트(backlinks).
+                else if (c == 'b') _host.Run(HostCommand.Backlinks);
+                // 여러 노트의 빈 체크박스(questions).
+                else if (c == 'q') _host.Run(HostCommand.OpenCheckboxes);
                 else Message = $"없는 명령입니다: SPC n {c}";
                 break;
             case OpenPrefix:

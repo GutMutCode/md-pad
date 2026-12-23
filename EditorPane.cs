@@ -40,6 +40,7 @@ sealed class EditorPane
                     new MenuItem { Header = "모두 선택(_A)", Command = ApplicationCommands.SelectAll },
                     new Separator(),
                     new MenuItem { Header = "템플릿 넣기(_I)...", Command = OutlineCommands.InsertTemplate, InputGestureText = "Ctrl+Shift+T" },
+                    new MenuItem { Header = "구역을 새 노트로 빼기(_N)...", Command = OutlineCommands.ExtractNote, InputGestureText = "Ctrl+Alt+E" },
                 },
             },
         };
