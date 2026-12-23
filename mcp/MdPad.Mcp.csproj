@@ -3,6 +3,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- 노트를 잇는 논리(NoteLinks.cs)를 앱과 함께 쓴다. 그 파일들이 WPF와 AvalonEdit의 형식을 쓰지만 창은 띄우지 않는다. -->
+    <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MdPad.Mcp</AssemblyName>
@@ -11,6 +13,21 @@
   <ItemGroup>
     <Compile Include="..\AppBridge.cs" Link="AppBridge.cs" />
     <Compile Include="..\Session.cs" Link="Session.cs" />
+    <Compile Include="..\NoteLinks.cs" Link="NoteLinks.cs" />
+    <Compile Include="..\Outline.cs" Link="Outline.cs" />
+    <Compile Include="..\Documents.cs" Link="Documents.cs" />
+    <Compile Include="..\FileTree.cs" Link="FileTree.cs" />
+    <Compile Include="..\Finder.cs" Link="Finder.cs" />
+    <Compile Include="..\Templates.cs" Link="Templates.cs" />
+    <Compile Include="..\EditorBuffer.cs" Link="EditorBuffer.cs" />
+    <Compile Include="..\AutoPairs.cs" Link="AutoPairs.cs" />
+    <Compile Include="..\FileIcons.cs" Link="FileIcons.cs" />
+    <Compile Include="..\Folds.cs" Link="Folds.cs" />
+    <Compile Include="..\MarkdownHighlight.cs" Link="MarkdownHighlight.cs" />
+    <Compile Include="..\RangeSet.cs" Link="RangeSet.cs" />
+    <Compile Include="..\RecoveryStore.cs" Link="RecoveryStore.cs" />
+    <Compile Include="..\TextSearch.cs" Link="TextSearch.cs" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
   </ItemGroup>
 
 </Project>

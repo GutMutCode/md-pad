@@ -33,7 +33,7 @@ public partial class MainWindow
         },
         "get_active" => BridgeGetActive(),
         "insert" => BridgeInsert(request.Text ?? "", request.Mode ?? "cursor"),
-        "open" => BridgeOpen(request.Path, request.SplitPane),
+        "open" => BridgeOpen(request.Path, request.SplitPane, request.Heading),
         "check_dirty" => BridgeCheckDirty(request.Path),
         "reload_if_clean" => BridgeReloadIfClean(request.Path),
         "close_draft" => BridgeCloseDraft(request.Force),
@@ -122,7 +122,7 @@ public partial class MainWindow
         };
     }
 
-    BridgeResponse BridgeOpen(string? path, bool splitPane)
+    BridgeResponse BridgeOpen(string? path, bool splitPane, string? heading)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -148,13 +148,22 @@ public partial class MainWindow
             return new BridgeResponse { Ok = false, Error = problem };
         }
 
+        // 제목을 찾지 못해도 노트는 열렸으므로 그렇게 알린다.
+        var place = "";
+        if (!string.IsNullOrWhiteSpace(heading) && !CurrentDocument.IsImage)
+        {
+            Buffer.Widen();
+            if (NoteLinks.HeadingStart(Buffer.Text, heading) is { } start) GoTo(start, record: false);
+            else place = $" '{heading}' 제목은 찾지 못했습니다.";
+        }
+
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         return new BridgeResponse
         {
             Ok = true,
             Path = CurrentDocument.Path,
             Name = CurrentDocument.Name,
-            Message = splitPane ? $"오른쪽 분할 칸에 '{CurrentDocument.Name}'을 열었습니다." : $"'{CurrentDocument.Name}'을 열었습니다.",
+            Message = (splitPane ? $"오른쪽 분할 칸에 '{CurrentDocument.Name}'을 열었습니다." : $"'{CurrentDocument.Name}'을 열었습니다.") + place,
         };
     }
 

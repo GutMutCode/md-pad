@@ -205,6 +205,8 @@ Ctrl+Enter는 Doom Emacs의 `C-RET`과 같습니다. 항목 안의 들여쓴 글
 - **이 노트를 가리키는 노트**(`Ctrl+Alt+B`, `Space n b`): 지금 노트로 오는 링크가 있는 줄을 모아 보고, 골라서 그 자리로 갑니다.
 - **빈 체크박스 모아 보기**(`Ctrl+Alt+Q`, `Space n q`): `- [ ] 글`을 모아 봅니다. 노트 이름과 그 항목이 있는 제목으로도 찾습니다. 글이 없는 체크박스와 `_templates/`는 뺍니다.
 
+MCP 서버로 연결한 AI도 같은 일을 할 수 있습니다: `extract_section`, `get_backlinks`, `list_open_checkboxes`, 그리고 체크박스를 표시하는 `set_checkbox`. AI는 작업 폴더가 아니라 글 폴더 전체를 봅니다.
+
 뒤의 둘은 [작업 폴더](#작업-폴더)의 저장된 마크다운 파일을 보고, 코드 안의 글은 뺍니다.
 
 ## 여러 문서

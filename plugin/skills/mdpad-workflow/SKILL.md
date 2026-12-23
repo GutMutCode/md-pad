@@ -21,7 +21,7 @@ Use `insert_in_editor` so edits stay inside MdPad's Undo stack (`Ctrl+Z` restore
 | Rewrite / polish selected text for review | `get_active_editor` → `insert_in_editor(text=..., mode="split_draft")` so the user can compare side-by-side before replacing |
 | Insert text or a snippet right at the cursor | `insert_in_editor(text=..., template=..., mode="cursor")` |
 | Append a log entry at the bottom of the open doc | `insert_in_editor(text=..., template=..., mode="append")` |
-| Open a newly created or referenced note in MdPad | `open_note_in_app(path=..., split_pane=true/false)` |
+| Open a newly created or referenced note in MdPad | `open_note_in_app(path=..., split_pane=true/false)`, with `heading=...` to go to one section |
 
 If `get_active_editor` reports `app_running: false`, fall back cleanly to file-based tools (`read_note`, `append_note`, `create_note`, `update_section`).
 
@@ -36,9 +36,16 @@ If `get_active_editor` reports `app_running: false`, fall back cleanly to file-b
 - Use `list_notes(query=...)` for filename/path search (supports Korean initial consonants / 초성) and `search_notes(query=...)` for full-text search.
 - Use `read_note(path=..., include_outline=true)` to inspect headings (`headings`) and markdown links (`links`) before modifying structure.
 - Use `update_section(path=..., heading=..., content=...)` to replace only a single heading's body without touching surrounding sections or line endings.
-- If `append_note` or `update_section` refuses because of unsaved edits (`has_unsaved_edits`), do **not** bypass the guard: either use `insert_in_editor` or ask the user to save in MdPad first.
+- If `append_note`, `update_section`, `extract_section` or `set_checkbox` refuses because of unsaved edits (`has_unsaved_edits`), do **not** bypass the guard: either use `insert_in_editor` or ask the user to save in MdPad first.
 
-## 5. Git Sync
+## 5. Linked Notes & Open Questions
+
+- Use `extract_section(path=..., heading=..., title=...)` when a section has grown into its own topic. It moves the section to a new note, leaves a link behind, and fixes relative links. Do not rebuild this with `create_note` + `update_section`.
+- Use `get_backlinks(path=...)` to see which notes lead to a note.
+- Use `list_open_checkboxes(query=..., subfolder=...)` for unanswered questions and remaining to-dos across notes, and `set_checkbox(path=..., text=...)` to mark one as done. Mark an item only when the user says it is done or answered.
+- `get_backlinks` and `list_open_checkboxes` read saved files, so text still unsaved in MdPad is not included.
+
+## 6. Git Sync
 
 - Only call `sync_notes` when the user explicitly asks to commit, push, or sync their notes.
 - If a rebase conflict is reported, stop and tell the user to resolve it in the notes folder rather than forcing anything.

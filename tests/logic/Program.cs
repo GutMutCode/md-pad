@@ -4232,7 +4232,7 @@ static class Program
             var notif = server.HandleMessage("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             Check("mcp: notification returns null", notif is null);
             var tools = server.HandleMessage("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
-            Check("mcp: tools/list has 14 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 14);
+            Check("mcp: tools/list has 18 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 18);
 
             // 2. 노트 생성 · 템플릿 · 초성 검색 · 본문 검색 · 구역 수정
             Templates.CreateSample(notes);
@@ -4261,6 +4261,49 @@ static class Program
                 File.ReadAllText(secPath),
                 "# 소개\r\n원본 소개\r\n\r\n## 목표\r\n새 목표\r\n\r\n## 끝\r\n보존\r\n");
 
+            // 노트 잇기: 도구를 JSON으로 불러 답의 JSON을 본다.
+            System.Text.Json.Nodes.JsonNode? Call(string tool, object args, bool fails = false)
+            {
+                var request = System.Text.Json.JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 9, method = "tools/call", @params = new { name = tool, arguments = args } });
+                var result = server.HandleMessage(request)?["result"];
+                Check($"mcp: {tool} {(fails ? "refuses" : "succeeds")}", result?["isError"]?.GetValue<bool>() == fails, result?["content"]?[0]?["text"]?.GetValue<string>() ?? "");
+                return fails ? null : System.Text.Json.Nodes.JsonNode.Parse(result!["content"]![0]!["text"]!.GetValue<string>());
+            }
+
+            var asked = Path.Combine(notes, "질문.md");
+            File.WriteAllText(asked, "# 질문\n\n## 양심\n[안내](guide.md)\n- [ ] 왜?\n- [ ] 왜 지금?\n\n## 욕심\n- [ ] 왜?\n- [x] 답함\n");
+            var moved = Call("extract_section", new { path = "질문.md", heading = "양심", title = "나눔/양심이란" });
+            Check("mcp: extract_section tells the new note", moved?["path"]?.GetValue<string>() ?? "", "나눔/양심이란.md");
+            var askedPart = Path.Combine(notes, "나눔", "양심이란.md");
+            Check("mcp: extract_section moves the section", File.ReadAllText(askedPart), "# 양심이란\n\n> 나온 곳: [질문](../질문.md)\n\n[안내](../guide.md)\n- [ ] 왜?\n- [ ] 왜 지금?\n");
+            Check("mcp: extract_section leaves a link", File.ReadAllText(asked), "# 질문\n\n[양심이란](나눔/양심이란.md)\n\n## 욕심\n- [ ] 왜?\n- [x] 답함\n");
+
+            var askedText = File.ReadAllText(asked);
+            Call("extract_section", new { path = "질문.md", heading = "욕심", title = "나눔/양심이란" }, fails: true);
+            Call("extract_section", new { path = "질문.md", heading = "없는 제목" }, fails: true);
+            Check("mcp: a refused extract_section changes nothing", File.ReadAllText(asked), askedText);
+
+            var links = Call("get_backlinks", new { path = "나눔/양심이란" });
+            Check("mcp: get_backlinks", $"{links?["total"]} {links?["backlinks"]?[0]?["path"]}:{links?["backlinks"]?[0]?["line"]}", "1 질문.md:3");
+
+            string Open(object args) => string.Join(" ", Call("list_open_checkboxes", args)!["items"]!.AsArray().Select(item => $"{item!["path"]}:{item["line"]}/{item["heading"]}/{item["text"]}"));
+            Check("mcp: list_open_checkboxes in a folder", Open(new { subfolder = "나눔" }), "나눔/양심이란.md:6/양심이란/왜? 나눔/양심이란.md:7/양심이란/왜 지금?");
+            Check("mcp: list_open_checkboxes by words", Open(new { query = "욕심 왜" }), "질문.md:6/욕심/왜?");
+            Call("list_open_checkboxes", new { subfolder = "../밖" }, fails: true);
+
+            Call("set_checkbox", new { path = "나눔/양심이란", text = "지금" });
+            Check("mcp: set_checkbox marks one item", File.ReadAllText(askedPart).EndsWith("- [ ] 왜?\n- [x] 왜 지금?\n"));
+            Call("set_checkbox", new { path = "나눔/양심이란", text = "왜 지금?", @checked = false });
+            Check("mcp: set_checkbox clears it", File.ReadAllText(askedPart).EndsWith("- [ ] 왜?\n- [ ] 왜 지금?\n"));
+            File.WriteAllText(asked, "- [ ] 같음\r\n- [ ] 같음\r\n");
+            Call("set_checkbox", new { path = "질문.md", text = "같음" }, fails: true);
+            Call("set_checkbox", new { path = "질문.md", text = "같음", line = 2 });
+            Check("mcp: set_checkbox picks by line and keeps CRLF", File.ReadAllText(asked), "- [ ] 같음\r\n- [x] 같음\r\n");
+
+            Check("heading: the same title wins over one that has it", NoteLinks.HeadingStart("# 양심이란\n## 양심\n", "양심") ?? -1, 7);
+            Check("heading: part of a title, not in code", NoteLinks.HeadingStart("```\n# 양심\n```\n# 내 양심\n", "양심") ?? -1, 13);
+            Check("heading: none", NoteLinks.HeadingStart("# a\n", "b") is null);
+
             // 경로 탈출 차단
             Check("mcp: path traversal rejected", service.ReadNote("../outside.md", true).Error is not null);
 
@@ -4277,6 +4320,7 @@ static class Program
             string? lastMode = null;
             bool draftEdited = false;
             bool? lastCloseForce = null;
+            string? lastHeading = null;
             using var bridge = new AppBridgeServer(req => Task.FromResult(req.Action switch
             {
                 "get_active" => new BridgeResponse
@@ -4303,6 +4347,7 @@ static class Program
                 "close_draft" => (!req.Force && draftEdited)
                     ? new BridgeResponse { Ok = false, Error = "사용자가 초안을 고쳤습니다." }
                     : new BridgeResponse { Ok = true, Message = (lastCloseForce = req.Force) == true ? "강제 닫음" : "초안 1개와 그 칸을 닫았습니다." },
+                "open" => new BridgeResponse { Ok = true, Message = lastHeading = req.Heading },
                 "check_dirty" => new BridgeResponse { Ok = true, IsDirty = req.Path is not null && FileTree.SamePath(req.Path, secPath) },
                 _ => new BridgeResponse { Ok = false, Error = "unknown" },
             }), pipeName);
@@ -4322,8 +4367,11 @@ static class Program
             var forced = service.CloseDraft(discardChanges: true);
             Check("bridge: close_draft succeeds with discard_changes", forced.Error is null && lastCloseForce == true);
 
+            Check("bridge: open_note_in_app passes the heading", service.OpenNoteInApp("guide.md", false, "목표").Error is null && lastHeading == "목표");
+
             // 실행 중인 앱이 dirty라고 답하면 디스크 덮어쓰기 차단
             Check("bridge: live dirty blocks disk append", service.AppendNote("guide.md", "충돌", null, true).Error is not null);
+            Check("bridge: live dirty blocks extract_section", service.ExtractSection("guide.md", "목표", null).Error is not null && !File.Exists(Path.Combine(notes, "목표.md")));
         }
         finally
         {

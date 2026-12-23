@@ -133,6 +133,28 @@ static partial class NoteLinks
         MarkdownLinks.AddressFor(file.Replace("%", "%25"), folder.Replace("%", "%25"))
             .Replace("#", "%23").Replace("(", "%28").Replace(")", "%29");
 
+    // query와 같은 제목의 자리. 같은 제목이 없으면 query가 든 첫 제목, 그것도 없으면 null.
+    public static int? HeadingStart(string text, string query)
+    {
+        var wanted = query.Trim().TrimStart('#').Trim();
+        if (wanted.Length == 0) return null;
+
+        var map = new Outline.Map(text);
+        var headings = map.Headings
+            .Select(heading => map.Spans[heading.Line])
+            .Select(span => (span.Start, Title: Outline.HeadingText(text[span.Start..span.End])))
+            .ToList();
+        foreach (var (start, title) in headings)
+        {
+            if (title.Equals(wanted, StringComparison.OrdinalIgnoreCase)) return start;
+        }
+        foreach (var (start, title) in headings)
+        {
+            if (title.Contains(wanted, StringComparison.OrdinalIgnoreCase)) return start;
+        }
+        return null;
+    }
+
     // target을 가리키는 링크가 있는 곳. 저장된 파일의 글을 보고, target 자신은 뺀다. /로 시작하는 링크는 root 기준이다.
     public static List<SearchHit> Backlinks(string root, string target, CancellationToken token)
     {
@@ -188,7 +210,7 @@ static partial class NoteLinks
                 if (map.IsCode(line)) continue;
 
                 var content = text[map.Spans[line].Start..map.Spans[line].End];
-                if (Outline.OpenCheckboxText(content) is not { Length: > 0 } item) continue;
+                if (Outline.Checkbox(content) is not { Checked: false, Text: { Length: > 0 } item }) continue;
 
                 var owner = map.NearestHeading(line);
                 var heading = owner < 0 ? "" : Outline.HeadingText(text[map.Spans[owner].Start..map.Spans[owner].End]);

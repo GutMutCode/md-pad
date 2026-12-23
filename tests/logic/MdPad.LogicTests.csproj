@@ -39,6 +39,7 @@
     <Compile Include="..\..\MarkdownImages.cs" Link="MarkdownImages.cs" />
     <Compile Include="..\..\Templates.cs" Link="Templates.cs" />
     <Compile Include="..\..\mcp\MdPadNotesService.cs" Link="MdPadNotesService.cs" />
+    <Compile Include="..\..\mcp\MdPadNotesService.Links.cs" Link="MdPadNotesService.Links.cs" />
     <Compile Include="..\..\mcp\McpServer.cs" Link="McpServer.cs" />
     <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
     <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />

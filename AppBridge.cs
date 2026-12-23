@@ -14,7 +14,8 @@ sealed record BridgeRequest(
     string? Text = null,
     string? Mode = null,
     bool SplitPane = false,
-    bool Force = false);
+    bool Force = false,
+    string? Heading = null);
 
 sealed record BridgeDocumentSummary(string? Path, string Name, bool IsDirty, bool IsCurrent);
 

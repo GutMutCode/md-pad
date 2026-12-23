@@ -454,17 +454,9 @@ sealed partial class MdPadNotesService
         var newline = text.Contains("\r\n") ? "\r\n" : "\n";
         var lines = SplitLines(text);
         var headings = ExtractHeadings(lines);
-        var targetQuery = headingQuery.Trim().TrimStart('#').Trim();
-        var matches = headings.Where(h => h.Title.Equals(targetQuery, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (matches.Count == 0)
-            matches = headings.Where(h => h.Title.Contains(targetQuery, StringComparison.OrdinalIgnoreCase)).ToList();
+        var (target, problem) = FindHeading(headings, headingQuery);
+        if (target is null) return (null, problem);
 
-        if (matches.Count == 0)
-            return (null, $"'{headingQuery}' 제목을 찾지 못했습니다. 문서 제목: {string.Join(", ", headings.Select(h => h.Title))}");
-        if (matches.Count > 1)
-            return (null, $"'{headingQuery}'에 맞는 제목이 여러 개입니다: {string.Join(", ", matches.Select(h => $"L{h.Line} {h.Title}"))}. 정확한 제목을 지정하세요.");
-
-        var target = matches[0];
         var startLine = target.Line - 1; // 0-based
         var endLine = lines.Count;
         foreach (var h in headings)
@@ -583,12 +575,12 @@ sealed partial class MdPadNotesService
         }, null);
     }
 
-    public (object? Result, string? Error) OpenNoteInApp(string pathInput, bool splitPane)
+    public (object? Result, string? Error) OpenNoteInApp(string pathInput, bool splitPane, string? heading = null)
     {
         var (full, error) = ResolveNotePath(pathInput);
         if (error is not null || full is null) return (null, error);
 
-        var resp = AppBridge.Send(new BridgeRequest("open", Path: full, SplitPane: splitPane), timeoutMs: 2000);
+        var resp = AppBridge.Send(new BridgeRequest("open", Path: full, SplitPane: splitPane, Heading: heading), timeoutMs: 2000);
         if (resp is null || !resp.Ok)
             return (null, resp?.Error ?? "실행 중인 MdPad 창에서 열지 못했습니다. MdPad가 실행 중인지 확인하세요.");
 
