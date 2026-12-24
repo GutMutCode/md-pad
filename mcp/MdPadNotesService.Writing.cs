@@ -88,6 +88,73 @@ sealed partial class MdPadNotesService
         return (new { path = ToRelative(path), line, added = updated is not null, reloaded_in_app = reloaded }, null);
     }
 
+    // 장면을 고쳐 쓰기 전의 글을 남긴다. draft를 주면 아직 글에 넣지 않은 초안을 남긴다.
+    public (object? Result, string? Error) SaveVersion(string? pathInput, string? headingQuery, string? draft, string? title)
+    {
+        var (source, text, live, error) = SourceText(pathInput);
+        if (error is not null || source is null || text is null) return (null, error);
+        if (SceneVersions.IsVersion(source)) return (null, "남겨 둔 버전 파일입니다. 원래 글의 경로를 지정하세요.");
+
+        string body, name;
+        if (!string.IsNullOrWhiteSpace(draft))
+        {
+            if ((string.IsNullOrWhiteSpace(title) ? headingQuery : title) is not { } given || string.IsNullOrWhiteSpace(given)) return (null, "초안(text)을 남길 때는 장면의 제목(title)을 지정하세요.");
+            (body, name) = (draft, given);
+        }
+        else if (!string.IsNullOrWhiteSpace(headingQuery))
+        {
+            var (heading, problem) = FindHeading(ExtractHeadings(SplitLines(text)), headingQuery);
+            if (heading is null) return (null, problem);
+            var scene = SceneVersions.SceneAt(text, LineSpans(text)[heading.Line - 1].Start);
+            (body, name) = (text.Substring(scene.Start, scene.Length), scene.Title);
+        }
+        else
+        {
+            var scene = live is null ? (Start: 0, text.Length, Title: SceneVersions.Whole) : SceneVersions.SceneAt(text, Math.Clamp(live.CaretOffset, 0, text.Length));
+            (body, name) = (text.Substring(scene.Start, scene.Length), scene.Title);
+        }
+
+        var (version, added) = SceneVersions.Save(source, name, body, DateTime.Now);
+        if (added) NotifyChanged(version.Path);
+        return (new { path = ToRelative(version.Path), source = ToRelative(source), title = version.Title, added }, null);
+    }
+
+    public (object? Result, string? Error) ListVersions(string? pathInput)
+    {
+        var (source, _, _, error) = SourceText(pathInput);
+        if (error is not null || source is null) return (null, error);
+        source = SceneVersions.SourceOf(source) ?? source;
+        var versions = SceneVersions.List(source);
+        return (new
+        {
+            source = ToRelative(source),
+            total = versions.Count,
+            versions = versions.Take(50).Select(version => new { path = ToRelative(version.Path), time = version.Time.ToString("yyyy-MM-dd HH:mm:ss"), title = version.Title }),
+        }, null);
+    }
+
+    public (object? Result, string? Error) CompareVersion(string pathInput)
+    {
+        var (full, error) = ResolveNotePath(pathInput);
+        if (error is not null || full is null) return (null, error);
+        if (!SceneVersions.IsVersion(full) || !File.Exists(full)) return (null, "남겨 둔 버전 파일이 아닙니다. list_versions로 경로를 찾으세요.");
+        if (AppBridge.Send(new BridgeRequest("compare", Path: full), timeoutMs: 3000) is not { } response) return (null, "MdPad 앱이 실행 중이 아닙니다.");
+        return response.Ok ? (new { message = response.Message, source = ToRelative(SceneVersions.SourceOf(full)!) }, null) : (null, response.Error);
+    }
+
+    public (object? Result, string? Error) GetWritingRules(string? pathInput)
+    {
+        var (source, _, _, error) = SourceText(pathInput);
+        if (error is not null || source is null) return (null, error);
+        var files = WritingRules.FilesFor(source, NotesRoot, CancellationToken.None);
+        return (new
+        {
+            rules_files = files.Select(ToRelative),
+            rules = files.SelectMany(file => (ReadUtf8(file) is { } text ? WritingRules.Read(text) : [])
+                .Select(rule => new { title = rule.Title, details = rule.Details, path = ToRelative(file), line = rule.Line + 1 })),
+        }, null);
+    }
+
     // 경로를 주지 않으면 앱에서 지금 보는 글이다. 지금 보는 글이면 저장하지 않은 글자까지 본다.
     (string? Full, string? Text, BridgeResponse? Live, string? Error) SourceText(string? pathInput)
     {

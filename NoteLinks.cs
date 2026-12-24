@@ -228,6 +228,9 @@ static partial class NoteLinks
             token.ThrowIfCancellationRequested();
             if (Path.GetExtension(file).ToLowerInvariant() is not (".md" or ".markdown")) continue;
 
+            // 남겨 둔 버전에는 원래 글의 링크와 체크박스가 그대로 들어 있어 두 번 나온다.
+            if (SceneVersions.IsVersion(file)) continue;
+
             string? text;
             try
             {

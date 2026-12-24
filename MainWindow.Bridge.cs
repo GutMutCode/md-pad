@@ -34,6 +34,7 @@ public partial class MainWindow
         "get_active" => BridgeGetActive(),
         "insert" => BridgeInsert(request.Text ?? "", request.Mode ?? "cursor"),
         "open" => BridgeOpen(request.Path, request.SplitPane, request.Heading),
+        "compare" => BridgeCompare(request.Path),
         "check_dirty" => BridgeCheckDirty(request.Path),
         "reload_if_clean" => BridgeReloadIfClean(request.Path),
         "close_draft" => BridgeCloseDraft(request.Force),

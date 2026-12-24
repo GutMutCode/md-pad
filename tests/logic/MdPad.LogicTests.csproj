@@ -44,6 +44,11 @@
     <Compile Include="..\..\IdeaNotes.cs" Link="IdeaNotes.cs" />
     <Compile Include="..\..\ReadingMarks.cs" Link="ReadingMarks.cs" />
     <Compile Include="..\..\ReadingNotes.cs" Link="ReadingNotes.cs" />
+    <Compile Include="..\..\SceneVersions.cs" Link="SceneVersions.cs" />
+    <Compile Include="..\..\WritingRules.cs" Link="WritingRules.cs" />
+    <Compile Include="..\..\AiMarks.cs" Link="AiMarks.cs" />
+    <Compile Include="..\..\TextDiff.cs" Link="TextDiff.cs" />
+    <Compile Include="..\..\ChangeMarks.cs" Link="ChangeMarks.cs" />
     <Compile Include="..\..\SettingTerms.cs" Link="SettingTerms.cs" />
     <Compile Include="..\..\mcp\BackgroundSync.cs" Link="BackgroundSync.cs" />
     <Compile Include="..\..\mcp\MdPadNotesService.Writing.cs" Link="MdPadNotesService.Writing.cs" />

@@ -20,7 +20,10 @@ static class SettingTerms
 
     // 글과 가장 가까운 설정 노트. 글의 폴더와 그 아래에서 찾고, 없으면 글 폴더까지 한 단계씩 올라간다.
     // 다른 작품의 설정이 섞이지 않게, 찾은 단계에서 멈춘다.
-    public static List<string> FilesFor(string source, string notesRoot, CancellationToken token)
+    public static List<string> FilesFor(string source, string notesRoot, CancellationToken token) =>
+        Nearest(SceneVersions.SourceOf(source) ?? source, notesRoot, IsSettingsFile, token);
+
+    public static List<string> Nearest(string source, string notesRoot, Func<string, bool> wanted, CancellationToken token)
     {
         source = Path.GetFullPath(source);
         var folder = Path.GetDirectoryName(source)!;
@@ -29,7 +32,7 @@ static class SettingTerms
         while (true)
         {
             var files = ProjectFiles.List(folder, token)
-                .Where(file => IsSettingsFile(file) && !FileTree.SamePath(file, source) && !FileTree.IsInside(file, templates))
+                .Where(file => wanted(file) && !SceneVersions.IsVersion(file) && !FileTree.SamePath(file, source) && !FileTree.IsInside(file, templates))
                 .ToList();
             if (files.Count > 0 || FileTree.SamePath(folder, root) || !FileTree.IsInside(folder, root)) return files;
             if (Path.GetDirectoryName(folder) is not { } parent) return files;

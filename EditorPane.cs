@@ -44,6 +44,9 @@ sealed class EditorPane
                     new Separator(),
                     new MenuItem { Header = "읽기 메모 남기기(_R)...", Command = OutlineCommands.AddReadingNote, InputGestureText = "Ctrl+Alt+R" },
                     new MenuItem { Header = "설정에서 찾기(_S)...", Command = OutlineCommands.FindSetting, InputGestureText = "Ctrl+Alt+S" },
+                    new Separator(),
+                    new MenuItem { Header = "버전 남기기(_V)", Command = OutlineCommands.SaveVersion, InputGestureText = "Ctrl+Alt+V" },
+                    new MenuItem { Header = "버전과 견주기(_W)...", Command = OutlineCommands.CompareVersion, InputGestureText = "Ctrl+Alt+Shift+V" },
                 },
             },
         };
@@ -65,6 +68,7 @@ sealed class EditorPane
         Images = new InlineImages(area, MarkupHider);
         area.TextView.LineTransformers.Add(Colorizer);
         Marks = new ReadingMarks(area.TextView);
+        Changes = new ChangeMarks(area.TextView);
         Editor.DocumentChanged += (_, _) => Recolor();
         Editor.TextChanged += (_, _) => Recolor();
 
@@ -125,6 +129,9 @@ sealed class EditorPane
 
     // 읽기 메모가 붙은 자리의 밑줄.
     public ReadingMarks Marks { get; }
+
+    // 버전을 견줄 때 다른 곳의 바탕색.
+    public ChangeMarks Changes { get; }
 
     // 글 속의 이미지를 그린다.
     public InlineImages Images { get; }
@@ -205,6 +212,7 @@ sealed class EditorPane
         Editor.TextArea.SelectionBorder = null;
         Buffer.SetSearchColors(theme.Brush("search"), theme.Brush("searchCurrent"));
         Marks.Brush = theme.Brush("searchCurrent");
+        Changes.Brush = theme.Brush("search");
         Colorizer.SetTheme(theme);
         Recolor();
     }

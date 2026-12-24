@@ -131,6 +131,7 @@ public partial class MainWindow
     {
         var split = _editorPanes.Count > 1;
         foreach (var pane in _editorPanes) pane.ShowLabel(split, pane == _focused);
+        RefreshCompare();
     }
 
     // Doom Emacs처럼 새 칸은 오른쪽이나 아래에 생기고, 새 칸으로 간다. 새 칸은 지금 문서를 같은 자리에서 띄운다.

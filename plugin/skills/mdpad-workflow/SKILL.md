@@ -50,6 +50,8 @@ If `get_active_editor` reports `app_running: false`, fall back cleanly to file-b
 - When the user reads their draft and says a spot bothers them, call `add_reading_note(comment=..., quote=...)`. It never touches the draft: notes go to `<name>_읽기메모.md` and MdPad underlines the quoted text. If the user did not say where, use the selection or the visible lines from `get_active_editor`; ask if it is still unclear.
 - When the user asks about a word or a reason in the draft, call `find_setting(word=...)` before guessing.
 - While talking about the user's writing, call `record_idea(text=..., speaker=..., about=...)` for each decision, idea or open question as it comes up, without waiting to be asked. Keep the user's words, mark your own suggestions with `speaker: "ai"`, use `kind: "decision"` only for what the user clearly settled, and leave out work matters and other people's private lives. Say briefly what you recorded.
+- Before drafting or rewriting a scene, call `get_writing_rules(path=...)` and follow the user's own rules.
+- Keep every draft: call `save_version(path=..., heading=...)` before rewriting a scene in a note, and `save_version(path=..., text=..., title=...)` for each scene draft you write in chat, always with the same title for the same scene. `list_versions` finds them and `compare_version` shows one beside the current text with the differences highlighted.
 
 ## 7. Git Sync
 

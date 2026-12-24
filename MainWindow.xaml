@@ -301,6 +301,9 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.AddReadingNote}" Executed="AddReadingNote_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.PickReadingNote}" Executed="PickReadingNote_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.FindSetting}" Executed="FindSetting_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.SaveVersion}" Executed="SaveVersion_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.CompareVersion}" Executed="CompareVersion_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRules}" Executed="ToggleRules_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Executed="ToggleZen_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleLineNumbers}" Executed="ToggleLineNumbers_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" Executed="ToggleRelativeLineNumbers_Executed" />
@@ -383,6 +386,9 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.AddReadingNote}" Gesture="Ctrl+Alt+R" />
         <KeyBinding Command="{x:Static local:OutlineCommands.PickReadingNote}" Gesture="Ctrl+Alt+Shift+R" />
         <KeyBinding Command="{x:Static local:OutlineCommands.FindSetting}" Gesture="Ctrl+Alt+S" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.SaveVersion}" Gesture="Ctrl+Alt+V" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.CompareVersion}" Gesture="Ctrl+Alt+Shift+V" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.ToggleRules}" Gesture="Ctrl+Alt+G" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Gesture="F11" />
         <KeyBinding Command="{x:Static local:OutlineCommands.NextDocument}" Gesture="Ctrl+Tab" />
         <KeyBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Gesture="Ctrl+Shift+Tab" />
@@ -455,6 +461,7 @@
                 <MenuItem Header="구역만 보기·전체 보기(_N)" Command="{x:Static local:OutlineCommands.ToggleNarrow}" InputGestureText="Ctrl+Shift+N" />
                 <Separator />
                 <MenuItem Header="파일 사이드바(_E)" Command="{x:Static local:OutlineCommands.ToggleSidebar}" InputGestureText="Ctrl+Shift+E" />
+                <MenuItem x:Name="RulesMenuItem" Header="글쓰기 규칙(_W)" IsCheckable="True" Command="{x:Static local:OutlineCommands.ToggleRules}" InputGestureText="Ctrl+Alt+G" />
                 <MenuItem x:Name="ThemeMenu" Header="테마(_T)" />
                 <MenuItem Header="테마 고르기(_O)..." Command="{x:Static local:OutlineCommands.PickTheme}" />
                 <MenuItem Header="집중 모드(_Z)" Command="{x:Static local:OutlineCommands.ToggleZen}" InputGestureText="F11" />
@@ -475,6 +482,9 @@
                 <MenuItem Header="읽기 메모 남기기(_R)..." Command="{x:Static local:OutlineCommands.AddReadingNote}" InputGestureText="Ctrl+Alt+R" />
                 <MenuItem Header="읽기 메모 모아 보기(_M)..." Command="{x:Static local:OutlineCommands.PickReadingNote}" InputGestureText="Ctrl+Alt+Shift+R" />
                 <MenuItem Header="설정에서 찾기(_S)..." Command="{x:Static local:OutlineCommands.FindSetting}" InputGestureText="Ctrl+Alt+S" />
+                <Separator />
+                <MenuItem Header="장면의 버전 남기기(_V)" Command="{x:Static local:OutlineCommands.SaveVersion}" InputGestureText="Ctrl+Alt+V" />
+                <MenuItem Header="장면의 버전과 견주기(_W)..." Command="{x:Static local:OutlineCommands.CompareVersion}" InputGestureText="Ctrl+Alt+Shift+V" />
             </MenuItem>
             <MenuItem Header="문서(_D)">
                 <MenuItem Header="문서 목록(_L)..." Command="{x:Static local:OutlineCommands.Documents}" />
@@ -611,6 +621,28 @@
                 </GridSplitter.Template>
             </GridSplitter>
             <Grid Grid.Column="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- 글쓰기 규칙(MainWindow.Rules.cs). 편집 칸 오른쪽에 자리를 따로 차지한다. -->
+            <Border x:Name="RulesPanel" Grid.Column="1" Width="280" Visibility="Collapsed"
+                    Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+                    TextElement.FontFamily="Segoe UI, Malgun Gothic" TextElement.FontSize="13">
+                <DockPanel Margin="12,8,4,8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource TabButton}" Padding="8,2" Content="×" ToolTip="닫기 (Ctrl+Alt+G)" Click="RulesClose_Click" />
+                        <TextBlock x:Name="RulesTitle" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="-8,0,0,8">
+                        <Button Style="{StaticResource TabButton}" Padding="8,2" Content="체크 지우기" Click="RulesReset_Click" />
+                        <Button Style="{StaticResource TabButton}" Padding="8,2" Content="규칙 노트 열기" Click="RulesOpen_Click" />
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <StackPanel x:Name="RulesList" Margin="0,0,8,0" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
             <!-- 편집 칸(EditorPane)이 들어가는 자리. 칸을 나누면 SplitGrid가 칸들을 늘어놓는다. -->
             <Border x:Name="PaneHost" Grid.Column="0" />
             <!-- 앱을 처음 켰을 때 보여 주는 Doom 스타일 시작 대시보드(MainWindow.Dashboard.cs). -->
@@ -708,6 +740,11 @@
                 </DockPanel>
             </Border>
             <!-- Vim 키를 누르다 멈추면 이어서 누를 수 있는 키를 보여 준다. -->
+            <!-- 잘 끝난 일을 잠깐 알린다(MainWindow.Versions.cs의 ShowDone). 누르지 않아도 사라진다. -->
+            <Border x:Name="DonePanel" Grid.Column="0" Margin="20" Padding="12,6" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                    Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Visibility="Collapsed">
+                <TextBlock x:Name="DoneText" FontFamily="Segoe UI, Malgun Gothic" TextWrapping="Wrap" />
+            </Border>
             <Border x:Name="KeyHintPanel" Grid.Column="0" Margin="12,8" Padding="10,6" VerticalAlignment="Bottom"
                     Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
                     IsHitTestVisible="False" Visibility="Collapsed">

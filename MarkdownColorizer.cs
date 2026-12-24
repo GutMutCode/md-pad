@@ -13,8 +13,16 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
     Dictionary<int, List<MarkdownHighlight.Span>> _byLine = [];
     Dictionary<MarkdownHighlight.Kind, Brush> _brushes = [];
 
-    public void SetTheme(Theme theme) =>
+    // AI가 꺼낸 말(AiMarks). 줄의 시작 위치로 묶는다.
+    ILookup<int, (int Start, int End)> _aiByLine = Array.Empty<(int, int)>().ToLookup(_ => 0);
+    Brush? _aiBrush;
+
+    public void SetTheme(Theme theme)
+    {
+        // 모든 테마에서 본문 색과 뚜렷이 다르고 읽을 만큼 진한 색이다.
+        _aiBrush = theme.Brush("marker");
         _brushes = Enum.GetValues<MarkdownHighlight.Kind>().ToDictionary(kind => kind, kind => (Brush)theme.Brush(ThemeKey(kind)));
+    }
 
     static string ThemeKey(MarkdownHighlight.Kind kind) => kind switch
     {
@@ -48,6 +56,7 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
             spans.Add(span);
         }
         _byLine = byLine;
+        _aiByLine = AiMarks.Spans(text).ToLookup(span => span.Start == 0 ? 0 : text.LastIndexOf('\n', span.Start - 1) + 1);
         return all;
     }
 
@@ -63,6 +72,15 @@ sealed class MarkdownColorizer : DocumentColorizingTransformer
         var text = CurrentContext.Document.GetText(line);
         foreach (System.Text.RegularExpressions.Match match in Symbols.Matches(text))
             ChangeLinePart(line.Offset + match.Index, line.Offset + match.Index + match.Length, element => element.TextRunProperties.SetCultureInfo(Latin));
+
+        // AI의 말을 먼저 칠해, 그 안의 링크와 코드는 제 색을 지킨다.
+        if (_aiBrush is { } aiBrush)
+        {
+            foreach (var (from, to) in _aiByLine[line.Offset])
+            {
+                if (Math.Min(to, line.EndOffset) is var end && end > from) ChangeLinePart(from, end, element => element.TextRunProperties.SetForegroundBrush(aiBrush));
+            }
+        }
 
         if (!_byLine.TryGetValue(line.Offset, out var spans)) return;
 

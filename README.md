@@ -100,6 +100,9 @@
 | Ctrl+Alt+R | 읽기 메모 남기기 (Vim 모드는 `Space n r`) |
 | Ctrl+Alt+Shift+R | 읽기 메모 모아 보기 (Vim 모드는 `Space n R`) |
 | Ctrl+Alt+S | 커서의 단어를 설정에서 찾기 (Vim 모드는 `Space n s`) |
+| Ctrl+Alt+V | 장면의 버전 남기기 (Vim 모드는 `Space n v`) |
+| Ctrl+Alt+Shift+V | 장면의 버전과 견주기 (Vim 모드는 `Space n V`) |
+| Ctrl+Alt+G | 글쓰기 규칙 띄우기·닫기 (Vim 모드는 `Space n g`) |
 | F11 | 전체 화면 집중 모드 켜고 끄기. Vim 모드가 아니면 Esc로도 나감 |
 | Ctrl+Tab, Ctrl+Shift+Tab | 다음 문서, 이전 문서 |
 | Ctrl+W | 문서 닫기 (Vim 모드에서는 `:bd`나 `Space b d`) |
@@ -222,6 +225,17 @@ MCP 서버로 연결한 AI도 같은 일을 할 수 있습니다: `extract_secti
 - **설정에서 찾기**(`Ctrl+Alt+S`, `Space n s`): 고른 글이나 커서의 단어를 설정 노트에서 찾아 설명까지 보여 주고, 고르면 그 항목으로 갑니다. 이름에 `설정`·`세계관`·`용어`·`인물`이 든 노트의 제목, 표의 첫 칸, 굵은 글로 시작하는 목록을 봅니다. 글의 폴더부터 위로 올라가며 가장 가까운 설정 노트만 봅니다.
 
 MCP 서버로 연결한 AI는 `add_reading_note`로 말한 곳에 메모를 붙이고, `find_setting`으로 설정을 찾고, `record_idea`로 대화에서 정한 것·떠오른 생각·남은 질문을 `아이디어_모음.md`에 날짜별로 쌓습니다. AI가 꺼낸 말에는 `(AI)`가 붙습니다.
+
+## 고쳐 쓰기
+
+장면을 여러 번 고쳐 쓸 때 씁니다. 아직 Windows 앱에만 있습니다.
+
+- **버전 남기기**(`Ctrl+Alt+V`, `Space n v`): 커서가 있는 장면(제목 아래 구역)의 지금 글을 남깁니다. 제목이 없으면 글 전체를 남깁니다. 버전은 글 옆의 `_버전/글이름/` 폴더에 파일로 쌓여, 보통 노트처럼 열 수 있습니다. 마지막 버전과 같으면 새로 남기지 않습니다.
+- **버전과 견주기**(`Ctrl+Alt+Shift+V`, `Space n V`): 고른 버전을 오른쪽 칸에 띄우고, 지금 글과 다른 곳을 양쪽에 칠합니다. 왼쪽을 고치면 칠한 곳도 따라 바뀝니다. 다시 골라 다른 버전으로 바꾸고, 칸을 닫으면 칠한 것도 사라집니다. 버전 파일을 보면서 고르면 두 버전끼리 견줍니다.
+- **글쓰기 규칙**(`Ctrl+Alt+G`, `Space n g`): 이름에 `규칙`이 든 가장 가까운 노트의 규칙을 오른쪽에 띄웁니다. 글을 쓰면서 지킨 것을 누르면 체크됩니다. 체크는 글마다 따로이고 앱을 닫을 때까지만 남으며, 규칙 노트는 고치지 않습니다. 제목에 `규칙`·`기준`·`원칙`이 든 구역의 목록을 규칙으로 봅니다.
+- **AI가 꺼낸 말**: `(AI)`로 시작하는 줄은 다른 색으로 보입니다. 끝에 `(내가 맞다고 함)`처럼 `(내가 …)`를 적은 줄은 내 것으로 받아들인 말로 보고 표시만 색이 남습니다.
+
+MCP 서버로 연결한 AI는 `get_writing_rules`로 규칙을 먼저 읽고, `save_version`으로 초안마다 버전을 남기고, `list_versions`로 찾고, `compare_version`으로 앱에 나란히 띄웁니다.
 
 ## 여러 문서
 
@@ -397,6 +411,9 @@ pwsh -File install.ps1
 - `TextSearch.cs` — 글자 그대로 찾기, 찾은 글자 표시
 - `Finder.cs` — 찾기 창의 후보 거르기, 작업 폴더의 파일 목록과 내용 검색, 최근 파일
 - `ReadingNotes.cs`, `SettingTerms.cs`, `ReadingMarks.cs`, `MainWindow.Reading.cs` — 읽기 메모와 그 밑줄, 단어를 설정 노트에서 찾기
+- `SceneVersions.cs`, `TextDiff.cs`, `ChangeMarks.cs`, `MainWindow.Versions.cs` — 장면의 버전 남기기와 나란히 견주기
+- `WritingRules.cs`, `MainWindow.Rules.cs` — 글쓰기 규칙 띄우기
+- `AiMarks.cs` — AI가 꺼낸 말의 자리
 - `IdeaNotes.cs`, `mcp/MdPadNotesService.Writing.cs` — 대화에서 나온 생각 쌓기와 글쓰기를 돕는 MCP 도구
 - `mcp/BackgroundSync.cs` — 앱이 꺼져 있을 때 MCP 서버가 고친 글을 Git에 올리기
 - `NoteLinks.cs`, `MainWindow.Notes.cs` — 구역을 새 노트로 빼기, 이 노트를 가리키는 노트, 빈 체크박스 모으기와 그 명령

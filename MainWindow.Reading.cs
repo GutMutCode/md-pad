@@ -16,6 +16,8 @@ public partial class MainWindow
     void RefreshReadingMarks()
     {
         foreach (var pane in _editorPanes) pane.Marks.Load(pane.Document.Path);
+        RefreshCompare();
+        RefreshRules();
     }
 
     // 읽기 메모를 쓸 수 있는 문서의 경로. 쓸 수 없으면 까닭을 알리고 null.
@@ -72,7 +74,7 @@ public partial class MainWindow
         if (open is not null) ReloadChanged(document => document == open);
         RefreshReadingMarks();
         RefreshSidebarFiles();
-        _vim?.ShowMessage($"{Path.GetFileName(path)}에 메모를 남겼습니다.");
+        ShowDone($"{Path.GetFileName(path)}에 메모를 남겼습니다.");
     }
 
     // 남은 메모를 모아 보고, 고르면 메모가 붙은 자리로 간다. 자리가 없는 메모는 메모 노트를 연다.

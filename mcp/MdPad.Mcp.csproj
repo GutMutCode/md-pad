@@ -29,6 +29,8 @@
     <Compile Include="..\GitSync.cs" Link="GitSync.cs" />
     <Compile Include="..\IdeaNotes.cs" Link="IdeaNotes.cs" />
     <Compile Include="..\ReadingNotes.cs" Link="ReadingNotes.cs" />
+    <Compile Include="..\SceneVersions.cs" Link="SceneVersions.cs" />
+    <Compile Include="..\WritingRules.cs" Link="WritingRules.cs" />
     <Compile Include="..\SettingTerms.cs" Link="SettingTerms.cs" />
     <Compile Include="..\TextSearch.cs" Link="TextSearch.cs" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />

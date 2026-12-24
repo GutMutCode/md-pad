@@ -297,6 +297,7 @@ static class Program
         ExtractingNotes();
         BacklinksAndCheckboxes();
         ReadingBack();
+        Rewriting();
         McpServerAndBridge();
         BackgroundPushing();
         DashboardAndFileWatch();
@@ -3943,6 +3944,9 @@ static class Program
         Command(" nr", HostCommand.AddReadingNote);
         Command(" nR", HostCommand.PickReadingNote);
         Command(" ns", HostCommand.FindSetting);
+        Command(" nv", HostCommand.SaveVersion);
+        Command(" nV", HostCommand.CompareVersion);
+        Command(" ng", HostCommand.ToggleRules);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);
@@ -4299,6 +4303,67 @@ static class Program
         });
     }
 
+    static void Rewriting()
+    {
+        string Ai(string text) => string.Join("|", AiMarks.Spans(text).Select(span => text[span.Start..span.End]));
+        Check("ai: a line that starts with (AI)", Ai("- 내 말\n- (AI) 꺼낸 말\n  > - [ ] (AI) 물음?\r\n"), "(AI) 꺼낸 말|(AI) 물음?");
+        Check("ai: an accepted line keeps its own color", Ai("- (AI) 꺼낸 말. (내가 맞다고 함)"), "(AI)|(내가 맞다고 함)");
+        Check("ai: a decided line", Ai("- 정함: (AI가 꺼냄) 말"), "(AI가 꺼냄) 말");
+        Check("ai: an accepted note at the end", Ai("- 스승의 시선 (AI가 꺼냈고 내가 좋다고 함)"), "(AI가 꺼냈고 내가 좋다고 함)");
+        Check("ai: only a mention", Ai("(AI)라고 적힌 것은".Insert(0, "여기서 ") + "\n(AIDS) x\n```\n(AI) 코드\n```"), "");
+
+        string Changed(string a, string b)
+        {
+            var (first, second) = TextDiff.Changes(a, b);
+            return string.Join("|", first.Select(x => a.Substring(x.Start, x.Length))) + " => " + string.Join("|", second.Select(x => b.Substring(x.Start, x.Length)));
+        }
+        Check("diff: the same", Changed("가\n나", "가\r\n나 "), " => ");
+        Check("diff: one word", Changed("앞\n제자는 문을 벌컥 열고 들어왔다.\n뒤", "앞\n제자는 문을 살며시 열고 들어왔다.\n뒤"), "벌컥 => 살며시");
+        Check("diff: a new line", Changed("가나\n다라", "가나\n새 줄이다\n다라"), " => 새 줄이다");
+        Check("diff: words in a row join", Changed("그는 아주 천천히 걸어서 집으로 돌아갔다", "그는 집으로 돌아갔다"), "아주 천천히 걸어서 => ");
+        Check("diff: a rewritten line is marked whole", Changed("국은 식었다. 끝.", "비가 오는 밤이었고 그는 뛰었다."), "국은 식었다. 끝. => 비가 오는 밤이었고 그는 뛰었다.");
+        Check("diff: from nothing", Changed("", "가"), " => 가");
+        var random = new Random(7);
+        for (var round = 0; round < 200; round++)
+        {
+            string Make() => string.Concat(Enumerable.Range(0, random.Next(30)).Select(_ => new[] { "가", "나", " ", "\n", ".", "다" }[random.Next(6)]));
+            var (a, b) = (Make(), Make());
+            var (first, second) = TextDiff.Changes(a, b);
+            string Rest(string text, List<(int Start, int Length)> marks) => new(text.Where((c, i) => !char.IsWhiteSpace(c) && !marks.Any(mark => i >= mark.Start && i < mark.Start + mark.Length)).ToArray());
+            if (Rest(a, first) != Rest(b, second)) Check($"diff: what is left is the same ({round})", Rest(a, first), Rest(b, second));
+        }
+
+        const string draft = "# 1장\n\n## 장면 0 — 맨손?\n하나.\n\n### 뒤\n둘.\n\n## 장면 1\n셋.\n";
+        Check("versions: the scene at the caret", SceneVersions.SceneAt(draft, draft.IndexOf("하나")).Title, "장면 0 — 맨손?");
+        Check("versions: no heading is the whole note", SceneVersions.SceneAt("그냥 글", 2) == (0, 4, "전체"));
+        Check("versions: a file name", SceneVersions.SafeTitle(" 장면 0 — 맨손? a/b "), "장면_0_—_맨손_a_b");
+        var place = SceneVersions.Counterpart(draft, "장면_1");
+        Check("versions: finds the same scene", draft.Substring(place.Start, place.Length), "## 장면 1\n셋.");
+        Check("versions: a renamed scene compares the whole", SceneVersions.Counterpart(draft, "없음") == (0, draft.Length));
+        WithFolder(root =>
+        {
+            var source = Path.Combine(root, "작품", "1장.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            File.WriteAllText(source, draft);
+            var now = new DateTime(2026, 12, 24, 15, 0, 0);
+            var (one, added) = SceneVersions.Save(source, "장면 1", "## 장면 1\r\n셋.\r\n- [ ] 물음\r\n", now);
+            Check("versions: saved beside the note", added && Path.GetRelativePath(root, one.Path).Replace('\\', '/') == "작품/_버전/1장/2026-12-24_150000_장면_1.md", one.Path);
+            Check("versions: the same text is not saved again", SceneVersions.Save(source, "장면 1", "## 장면 1\n셋.\n- [ ] 물음", now.AddHours(1)).Added == false);
+            var two = SceneVersions.Save(source, "장면 1", "## 장면 1\n넷.", now).Version;
+            Check("versions: the same second keeps both", two.Path != one.Path && TextFile.Read(one.Path)!.Contains("셋"));
+            Check("versions: newest first", SceneVersions.List(source).Select(version => version.Path).SequenceEqual([two.Path, one.Path]));
+            Check("versions: knows its note", SceneVersions.SourceOf(one.Path) == source && SceneVersions.SourceOf(source) is null);
+            Check("versions: checkboxes are not listed twice", NoteLinks.OpenCheckboxes(root, root, default).Count, 0);
+
+            File.WriteAllText(Path.Combine(root, "작품", "문장_규칙.md"), "# x\n");
+            Check("rules: a version uses its note's rules", WritingRules.FilesFor(one.Path, root, default).Select(Path.GetFileName).SequenceEqual(["문장_규칙.md"]));
+        });
+
+        var rules = WritingRules.Read("# 규칙\n\n- 머리말\n\n## 핵심 규칙\n\n1. **쉬운 말** (날짜)\n   - 하나\n     - 둘\n2. 짧게\n\n## 기록\n- **좋은 문장** — 예\n");
+        Check("rules: only the rules section", string.Join("; ", rules.Select(rule => $"{rule.Title}[{string.Join("/", rule.Details)}]@{rule.Line}")), "쉬운 말 (날짜)[· 하나/  · 둘]@6; 짧게[]@9");
+        Check("rules: bold items when there is no such section", string.Join("; ", WritingRules.Read("# 규칙\n- 그냥\n- **굵게** 쓰기").Select(rule => rule.Title)), "굵게 쓰기");
+    }
+
     // 앱이 꺼져 있을 때 MCP 서버가 고친 글을 올린다.
     static void BackgroundPushing()
     {
@@ -4385,7 +4450,7 @@ static class Program
             var notif = server.HandleMessage("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             Check("mcp: notification returns null", notif is null);
             var tools = server.HandleMessage("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
-            Check("mcp: tools/list has 21 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 21);
+            Check("mcp: tools/list has 25 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 25);
 
             // 2. 노트 생성 · 템플릿 · 초성 검색 · 본문 검색 · 구역 수정
             Templates.CreateSample(notes);
@@ -4477,6 +4542,20 @@ static class Program
             Check("mcp: record_idea keeps ideas next to the work", File.ReadAllText(Path.Combine(notes, "작품", "장면", IdeaNotes.FileName)).EndsWith("\n- 정함: 양심을 이용하는 사람\n"));
             Call("record_idea", new { text = "누구 말인지 모름" }, fails: true);
             Call("record_idea", new { text = "x", speaker = "user", about = "../밖" }, fails: true);
+
+            // 버전과 규칙
+            var kept = Call("save_version", new { path = "작품/장면/1장.md", heading = "장면 0" });
+            Check("mcp: save_version keeps the scene", $"{kept?["title"]} {kept?["added"]}", "장면_0 true");
+            Check("mcp: save_version leaves the draft alone", File.ReadAllText(draft), draftText);
+            Check("mcp: the same version once", Call("save_version", new { path = "작품/장면/1장.md", heading = "장면 0" })?["added"]?.GetValue<bool>() == false);
+            Call("save_version", new { path = "작품/장면/1장.md", text = "초안" }, fails: true);
+            Call("save_version", new { path = "작품/장면/1장.md", text = "다시 쓴 글", title = "장면 0" });
+            Check("mcp: list_versions", Call("list_versions", new { path = "작품/장면/1장.md" })?["total"]?.GetValue<int>() ?? -1, 2);
+            Call("save_version", new { path = kept?["path"]?.GetValue<string>() }, fails: true);
+            Call("compare_version", new { path = "작품/장면/1장.md" }, fails: true);
+            File.WriteAllText(Path.Combine(notes, "작품", "문장_규칙.md"), "# 문장 규칙\n\n1. **쉬운 말로 쓰기**\n   - 보고서 말투를 피한다\n");
+            var ruled = Call("get_writing_rules", new { path = "작품/장면/1장.md" });
+            Check("mcp: get_writing_rules", $"{ruled?["rules"]?[0]?["title"]} {ruled?["rules"]?[0]?["path"]}", "쉬운 말로 쓰기 작품/문장_규칙.md");
 
             // 경로 탈출 차단
             Check("mcp: path traversal rejected", service.ReadNote("../outside.md", true).Error is not null);

@@ -40,6 +40,9 @@ static class OutlineCommands
     public static readonly RoutedCommand AddReadingNote = new();
     public static readonly RoutedCommand PickReadingNote = new();
     public static readonly RoutedCommand FindSetting = new();
+    public static readonly RoutedCommand SaveVersion = new();
+    public static readonly RoutedCommand CompareVersion = new();
+    public static readonly RoutedCommand ToggleRules = new();
     public static readonly RoutedCommand ToggleZen = new();
     public static readonly RoutedCommand Documents = new();
     public static readonly RoutedCommand NextDocument = new();

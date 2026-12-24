@@ -165,6 +165,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         if (LoadVimMode()) SetVimMode(true);
         InitSync();
         InitBridge();
+        InitRules();
         InitFileWatch();
     }
 
@@ -1262,6 +1263,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.AddReadingNote: AddReadingNote(); break;
             case HostCommand.PickReadingNote: PickReadingNote(); break;
             case HostCommand.FindSetting: PickSetting(); break;
+            case HostCommand.SaveVersion: SaveVersion(); break;
+            case HostCommand.CompareVersion: PickVersion(); break;
+            case HostCommand.ToggleRules: ToggleRules(); break;
             case HostCommand.FindReplace: OpenFind(replace: true); break;
             case HostCommand.ToggleZen: ToggleZen(fullscreen: false); break;
             case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;
@@ -1760,6 +1764,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     {
         UpdateTitle();
         ScheduleRecoveryCopy();
+        RefreshCompareSoon();
         if (IsFindOpen) UpdateFindResults(jumpFromOrigin: false);
     }
 

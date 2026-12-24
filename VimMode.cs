@@ -84,6 +84,9 @@ enum HostCommand
     AddReadingNote,
     PickReadingNote,
     FindSetting,
+    SaveVersion,
+    CompareVersion,
+    ToggleRules,
     FindReplace,
     ToggleZen,
     ToggleZenFullscreen,
@@ -1173,6 +1176,11 @@ sealed partial class VimMode
                 else if (c == 'R') _host.Run(HostCommand.PickReadingNote);
                 // 커서의 단어를 설정 노트에서 찾는다(setting).
                 else if (c == 's') _host.Run(HostCommand.FindSetting);
+                // 장면의 버전을 남기고(version), 남긴 버전과 견준다.
+                else if (c == 'v') _host.Run(HostCommand.SaveVersion);
+                else if (c == 'V') _host.Run(HostCommand.CompareVersion);
+                // 글쓰기 규칙을 옆에 띄운다(guide).
+                else if (c == 'g') _host.Run(HostCommand.ToggleRules);
                 else Message = $"없는 명령입니다: SPC n {c}";
                 break;
             case OpenPrefix:
