@@ -26,6 +26,10 @@
     <Compile Include="..\MarkdownHighlight.cs" Link="MarkdownHighlight.cs" />
     <Compile Include="..\RangeSet.cs" Link="RangeSet.cs" />
     <Compile Include="..\RecoveryStore.cs" Link="RecoveryStore.cs" />
+    <Compile Include="..\GitSync.cs" Link="GitSync.cs" />
+    <Compile Include="..\IdeaNotes.cs" Link="IdeaNotes.cs" />
+    <Compile Include="..\ReadingNotes.cs" Link="ReadingNotes.cs" />
+    <Compile Include="..\SettingTerms.cs" Link="SettingTerms.cs" />
     <Compile Include="..\TextSearch.cs" Link="TextSearch.cs" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
   </ItemGroup>

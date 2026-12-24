@@ -129,7 +129,7 @@ static partial class NoteLinks
     }
 
     // 괄호나 #이 든 파일 이름도 링크가 끊기지 않게 쓴다.
-    static string Address(string file, string folder) =>
+    public static string Address(string file, string folder) =>
         MarkdownLinks.AddressFor(file.Replace("%", "%25"), folder.Replace("%", "%25"))
             .Replace("#", "%23").Replace("(", "%28").Replace(")", "%29");
 

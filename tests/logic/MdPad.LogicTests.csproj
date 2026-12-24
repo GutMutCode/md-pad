@@ -41,6 +41,12 @@
     <Compile Include="..\..\mcp\MdPadNotesService.cs" Link="MdPadNotesService.cs" />
     <Compile Include="..\..\mcp\MdPadNotesService.Links.cs" Link="MdPadNotesService.Links.cs" />
     <Compile Include="..\..\mcp\McpServer.cs" Link="McpServer.cs" />
+    <Compile Include="..\..\IdeaNotes.cs" Link="IdeaNotes.cs" />
+    <Compile Include="..\..\ReadingMarks.cs" Link="ReadingMarks.cs" />
+    <Compile Include="..\..\ReadingNotes.cs" Link="ReadingNotes.cs" />
+    <Compile Include="..\..\SettingTerms.cs" Link="SettingTerms.cs" />
+    <Compile Include="..\..\mcp\BackgroundSync.cs" Link="BackgroundSync.cs" />
+    <Compile Include="..\..\mcp\MdPadNotesService.Writing.cs" Link="MdPadNotesService.Writing.cs" />
     <Compile Include="..\..\TextSearch.cs" Link="TextSearch.cs" />
     <Compile Include="..\..\VimMode.cs" Link="VimMode.cs" />
   </ItemGroup>

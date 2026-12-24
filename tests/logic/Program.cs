@@ -296,7 +296,9 @@ static class Program
         TemplateQuickInsert();
         ExtractingNotes();
         BacklinksAndCheckboxes();
+        ReadingBack();
         McpServerAndBridge();
+        BackgroundPushing();
         DashboardAndFileWatch();
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
@@ -3938,6 +3940,9 @@ static class Program
         Command(" ne", HostCommand.ExtractNote);
         Command(" nb", HostCommand.Backlinks);
         Command(" nq", HostCommand.OpenCheckboxes);
+        Command(" nr", HostCommand.AddReadingNote);
+        Command(" nR", HostCommand.PickReadingNote);
+        Command(" ns", HostCommand.FindSetting);
         Command(" bN", HostCommand.NewDocument);
         Command(" ll", HostCommand.InsertLink);
         Command(" mll", HostCommand.InsertLink);
@@ -4205,6 +4210,154 @@ static class Program
         }
     }
 
+    static void ReadingBack()
+    {
+        const string draft = "# 1장\n\n## 장면 0 — 맨손\n직원이 3.5를 봤다. “팔찌를 빼세요.” 도현은 뺐다\n\n끝.\n";
+        string Quote(string marked)
+        {
+            var at = marked.IndexOf('|');
+            return ReadingNotes.QuoteAt(marked.Remove(at, 1), at, 0);
+        }
+        Check("reading: the sentence at the caret, not cut at 3.5", Quote("직원이 |3.5를 봤다. 다음."), "직원이 3.5를 봤다.");
+        Check("reading: closing quotes stay with the sentence", Quote("앞. “팔찌를 |빼세요.” 뒤"), "“팔찌를 빼세요.”");
+        Check("reading: the last sentence without a period", Quote("앞.\n가. 도현은 뺐다|\n뒤"), "도현은 뺐다");
+        Check("reading: after the last period", Quote("가. 나.|"), "가. 나.");
+        Check("reading: a blank line has no quote", Quote("가\n|\n나"), "");
+        Check("reading: a selection gives its first line", ReadingNotes.QuoteAt("가나\n다라", 1, 3), "나");
+
+        var source = Path.Combine(Path.GetTempPath(), "1장_초고.md");
+        var first = ReadingNotes.Add("", source, draft, "도현은 뺐다", "왜\n빼지?");
+        Check("reading: a new notes file", first,
+            "# 1장 초고 읽기 메모\n\n> 읽은 글: [1장_초고](1장_초고.md)\n\n- [ ] 왜 빼지?\n  자리: [장면 0 — 맨손](1장_초고.md#" + MarkdownLinks.Slug("장면 0 — 맨손") + ")\n  > 도현은 뺐다\n");
+        var both = ReadingNotes.Add(first.Replace("\n", "\r\n"), source, draft, "", "전체가 느리다");
+        Check("reading: added below, keeping CRLF", both.EndsWith("\r\n\r\n- [ ] 전체가 느리다\r\n") && !both.Replace("\r\n", "").Contains('\n'));
+        var parsed = ReadingNotes.Parse(both.Replace("- [ ] 전체", "- [x] 전체"));
+        Check("reading: read back", string.Join("; ", parsed), "ReadingNote { Comment = 왜 빼지?, Quote = 도현은 뺐다, Done = False }; ReadingNote { Comment = 전체가 느리다, Quote = , Done = True }");
+        Check("reading: the place follows an edited draft", ReadingNotes.Locate(parsed, "새 줄\n" + draft)[0].Start, draft.IndexOf("도현은") + 4);
+        Check("reading: a rewritten sentence has no place", ReadingNotes.Locate(parsed, "다른 글")[0].Start, -1);
+
+        const string settings = "# 용어\n\n## 기운이란\n몸의 신호.\n\n- **빌린 출력**: 염주는 걸러 낸다.\n- 그냥 목록 염주\n1. **증폭기** — 신호를 키운다\n\n| 이름 | 뜻 |\n|---|---|\n| **성물 — 백옥 염주** | 기념품 |\n| **도현** | 옛 동문 |\n```\n- **코드**: 염주\n```\n";
+        var terms = SettingTerms.Read("s.md", settings);
+        Check("settings: headings, bold items and table rows", string.Join("; ", terms.Select(term => $"{term.Term}={term.Body}@{term.Hit.Line}")),
+            "용어=@0; 기운이란=몸의 신호.@2; 빌린 출력=염주는 걸러 낸다.@5; 증폭기=신호를 키운다@7; 성물 — 백옥 염주=기념품@11; 도현=옛 동문@12");
+        string Terms(string word) => string.Join("; ", SettingTerms.Match(terms, word).Select(term => term.Term));
+        Check("settings: a name first, then where it is told", Terms("염주를"), "성물 — 백옥 염주; 빌린 출력");
+        Check("settings: a name with an ending", Terms("도현에게는"), "도현");
+        Check("settings: nothing", Terms("커피"), "");
+        Check("settings: the word at the caret", SettingTerms.WordAt("그 염주를 찼다", 5), "염주를");
+        WithFolder(root =>
+        {
+            foreach (var name in new[] { "작품/설정.md", "작품/장면/1장.md", "다른/인물.md", "인물.md" })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, name))!);
+                File.WriteAllText(Path.Combine(root, name), "# x\n");
+            }
+            string Files(string name) => string.Join(" ", SettingTerms.FilesFor(Path.Combine(root, name), root, default).Select(file => Path.GetRelativePath(root, file).Replace('\\', '/')).Order());
+            Check("settings: only the nearest work's notes", Files("작품/장면/1장.md"), "작품/설정.md");
+            Check("settings: a note does not look in itself", Files("다른/인물.md"), "인물.md 작품/설정.md");
+        });
+
+        var day = new DateTime(2026, 12, 24);
+        var idea = IdeaNotes.Add("", IdeaNotes.Line("미래\n세계", "idea", fromAi: true), day)!;
+        Check("ideas: a new note", idea, "# 아이디어 모음\n\n## 2026-12-24\n\n- (AI) 미래 세계\n");
+        idea = IdeaNotes.Add(idea, IdeaNotes.Line("칼을 쓸까?", "question", fromAi: false), day)!;
+        Check("ideas: the same day continues", idea.EndsWith("- (AI) 미래 세계\n- [ ] 칼을 쓸까?\n"));
+        Check("ideas: an answered question is not asked again", IdeaNotes.Add(idea.Replace("[ ]", "[x]"), "- [ ] 칼을 쓸까?", day) is null);
+        Check("ideas: the next day gets a heading", IdeaNotes.Add(idea, "- 새 생각", day.AddDays(1))!.EndsWith("- [ ] 칼을 쓸까?\n\n## 2026-12-25\n\n- 새 생각\n"));
+
+        // 밑줄이 정말 그려지는지 화면 밖에서 그려 본다.
+        WithFolder(root =>
+        {
+            var file = Path.Combine(root, "a.md");
+            File.WriteAllText(file, draft);
+            // 편집기의 모양은 Application이 있어야 읽히고, 배경은 창에 붙어야 그려진다. 창은 보이지 않는다.
+            _ = System.Windows.Application.Current ?? new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+            var editor = new ICSharpCode.AvalonEdit.TextEditor { Document = new ICSharpCode.AvalonEdit.Document.TextDocument(draft), Background = System.Windows.Media.Brushes.White };
+            using var window = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("reading", 500, 300) { WindowStyle = 0 }) { RootVisual = editor };
+            var marks = new ReadingMarks(editor.TextArea.TextView) { Brush = System.Windows.Media.Brushes.Red };
+            int Red()
+            {
+                editor.Measure(new System.Windows.Size(500, 300));
+                editor.Arrange(new System.Windows.Rect(0, 0, 500, 300));
+                editor.UpdateLayout();
+
+                // 편집기는 다시 그리기를 뒤로 미루므로 밀린 일을 마친다.
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                editor.UpdateLayout();
+                var picture = new System.Windows.Media.Imaging.RenderTargetBitmap(500, 300, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                picture.Render(editor);
+                var pixels = new byte[500 * 300 * 4];
+                picture.CopyPixels(pixels, 500 * 4, 0);
+                return Enumerable.Range(0, 500 * 300).Count(i => pixels[i * 4 + 2] > 200 && pixels[i * 4 + 1] < 60 && pixels[i * 4] < 60);
+            }
+            marks.Load(file);
+            Check("reading: no notes, no line", Red(), 0);
+            File.WriteAllText(ReadingNotes.PathFor(file), ReadingNotes.Add("", file, draft, "도현은 뺐다", "왜?"));
+            marks.Load(file);
+            var red = Red();
+            Check("reading: a note draws a line", red > 60, red.ToString());
+        });
+    }
+
+    // 앱이 꺼져 있을 때 MCP 서버가 고친 글을 올린다.
+    static void BackgroundPushing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mdpad-background-" + Guid.NewGuid().ToString("N"));
+        var prevPipe = Environment.GetEnvironmentVariable("MDPAD_BRIDGE_PIPE");
+        var pipe = "MdPad.Test." + Guid.NewGuid().ToString("N");
+        Environment.SetEnvironmentVariable("MDPAD_BRIDGE_PIPE", pipe);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "data"));
+            string Git(string folder, params string[] args) => GitSync.Run(Path.Combine(root, folder), args).Output.Trim();
+            Git("", "init", "-q", "--bare", "-b", "main", "remote.git");
+            Git("", "init", "-q", "-b", "main", "notes");
+            var notes = Path.Combine(root, "notes");
+            Git("notes", "config", "user.name", "test");
+            Git("notes", "config", "user.email", "test@example.com");
+            Git("notes", "remote", "add", "origin", Path.Combine(root, "remote.git"));
+            File.WriteAllText(Path.Combine(notes, "a.md"), "a\n");
+            Git("notes", "add", "-A");
+            Git("notes", "commit", "-q", "-m", "first");
+            Git("notes", "push", "-q", "-u", "origin", "main");
+            int Pushed() => int.Parse(Git("remote.git", "rev-list", "--count", "main"));
+
+            // 저절로 돌지 않게 길게 잡고 직접 부른다.
+            var sync = new MdPad.Mcp.BackgroundSync(Path.Combine(root, "data"), TimeSpan.FromHours(1));
+            File.WriteAllText(Path.Combine(notes, "b.md"), "b\n");
+            sync.Flush();
+            Check("background: nothing asked, nothing pushed", Pushed(), 1);
+            sync.Later(notes);
+            Check("background: waits", sync.IsPending && Pushed() == 1);
+            sync.Flush();
+            Check("background: pushes a new note", Pushed() == 2 && sync is { IsPending: false, LastError: null }, sync.LastError ?? "");
+
+            File.WriteAllText(Path.Combine(notes, "c.md"), "c\n");
+            sync.Later(notes);
+            using (var app = new AppBridgeServer(_ => Task.FromResult(new BridgeResponse { Ok = true }), pipe))
+            {
+                sync.Flush();
+                Check("background: leaves it to a running app", Pushed(), 2);
+            }
+
+            File.WriteAllText(Path.Combine(root, "data", "git-sync.txt"), "off");
+            sync.Later(notes);
+            Check("background: follows the app's setting", !sync.IsPending);
+
+            File.WriteAllText(Path.Combine(root, "data", "git-sync.txt"), "on");
+            Git("notes", "remote", "set-url", "origin", Path.Combine(root, "gone.git"));
+            sync.Later(notes);
+            sync.Flush();
+            Check("background: a failure is told", sync.LastError is { Length: > 0 });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MDPAD_BRIDGE_PIPE", prevPipe);
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(root, true);
+        }
+    }
+
     static void McpServerAndBridge()
     {
         var root = Path.Combine(Path.GetTempPath(), "mdpad-mcp-test-" + Guid.NewGuid().ToString("N"));
@@ -4232,7 +4385,7 @@ static class Program
             var notif = server.HandleMessage("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
             Check("mcp: notification returns null", notif is null);
             var tools = server.HandleMessage("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
-            Check("mcp: tools/list has 18 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 18);
+            Check("mcp: tools/list has 21 tools", tools?["result"]?["tools"]?.AsArray().Count ?? 0, 21);
 
             // 2. 노트 생성 · 템플릿 · 초성 검색 · 본문 검색 · 구역 수정
             Templates.CreateSample(notes);
@@ -4303,6 +4456,27 @@ static class Program
             Check("heading: the same title wins over one that has it", NoteLinks.HeadingStart("# 양심이란\n## 양심\n", "양심") ?? -1, 7);
             Check("heading: part of a title, not in code", NoteLinks.HeadingStart("```\n# 양심\n```\n# 내 양심\n", "양심") ?? -1, 13);
             Check("heading: none", NoteLinks.HeadingStart("# a\n", "b") is null);
+
+            // 읽기 메모, 설정 찾기, 아이디어 쌓기
+            var draft = Path.Combine(notes, "작품", "장면", "1장.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(draft)!);
+            File.WriteAllText(draft, "# 1장\n\n## 장면 0\n팔찌를 풀었다. 염주는 없었다.\n같은 말.\n같은 말.\n");
+            var draftText = File.ReadAllText(draft);
+            var remark = Call("add_reading_note", new { path = "작품/장면/1장.md", quote = "팔찌를 풀었다.", comment = "왜 푸는지\n모르겠다" });
+            Check("mcp: add_reading_note tells the place", $"{remark?["path"]}:{remark?["line"]}", "작품/장면/1장_읽기메모.md:4");
+            Check("mcp: add_reading_note leaves the draft alone", File.ReadAllText(draft), draftText);
+            Call("add_reading_note", new { path = "작품/장면/1장.md", quote = "없는 글", comment = "x" }, fails: true);
+            Call("add_reading_note", new { path = "작품/장면/1장.md", quote = "같은 말.", comment = "x" }, fails: true);
+            Call("add_reading_note", new { quote = "팔찌", comment = "앱이 꺼져 있으면 경로가 있어야 한다" }, fails: true);
+            File.WriteAllText(Path.Combine(notes, "작품", "세계관.md"), "- **빌린 출력은 쳐 주지 않는다**: 염주로 올린 출력은 뺀다.\n");
+            var setting = Call("find_setting", new { path = "작품/장면/1장", word = "염주는" });
+            Check("mcp: find_setting", $"{setting?["total"]} {setting?["items"]?[0]?["path"]}:{setting?["items"]?[0]?["line"]} {setting?["items"]?[0]?["term"]}", "1 작품/세계관.md:1 빌린 출력은 쳐 주지 않는다");
+            Call("record_idea", new { text = "양심을 이용하는 사람", speaker = "user", kind = "decision", about = "작품/장면/1장.md" });
+            var again = Call("record_idea", new { text = "양심을 이용하는 사람", speaker = "user", kind = "decision", about = "작품/장면" });
+            Check("mcp: record_idea writes a line once", again?["added"]?.GetValue<bool>() == false);
+            Check("mcp: record_idea keeps ideas next to the work", File.ReadAllText(Path.Combine(notes, "작품", "장면", IdeaNotes.FileName)).EndsWith("\n- 정함: 양심을 이용하는 사람\n"));
+            Call("record_idea", new { text = "누구 말인지 모름" }, fails: true);
+            Call("record_idea", new { text = "x", speaker = "user", about = "../밖" }, fails: true);
 
             // 경로 탈출 차단
             Check("mcp: path traversal rejected", service.ReadNote("../outside.md", true).Error is not null);

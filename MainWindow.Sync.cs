@@ -6,7 +6,7 @@ using System.Windows.Threading;
 namespace MdPad;
 
 // 글 폴더의 Git 동기화(GitSync). 창이 앞으로 올 때 받아 오고, 글 폴더의 파일을 저장했으면 글쓰기를 멈췄을 때,
-// 다른 창으로 넘어갔을 때, 끝낼 때 커밋해서 올린다. 저장할 때마다 올리면 커밋이 1~2분마다 생겨 기록이 잘게
+// 다른 창으로 넘어갔을 때, 끝낼 때 커밋해서 올린다. 켤 때는 꺼져 있는 동안 바뀐 글을 올린다. 저장할 때마다 올리면 커밋이 1~2분마다 생겨 기록이 잘게
 // 쪼개지므로 저장과 올리기를 떼어 둔다. 파일 메뉴에서 끄고 켜며, 다음 실행에도 기억한다.
 public partial class MainWindow
 {
@@ -44,7 +44,11 @@ public partial class MainWindow
         {
             // 돌아왔으면 넘어갈 때 잡아 둔 올리기는 그만두고, 글쓰기를 멈췄을 때 올리기로 둔다.
             _leaveTimer.Stop();
-            if (DateTime.Now - _lastPull >= PullInterval) await PullNow();
+            if (DateTime.Now - _lastPull < PullInterval) return;
+
+            // 켜고 처음에는 앱이 꺼져 있는 동안 바뀐 글과 지난번에 못 올린 커밋도 올린다.
+            if (_lastPull == DateTime.MinValue) await PushNow();
+            else await PullNow();
         };
     }
 

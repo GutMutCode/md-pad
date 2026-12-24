@@ -37,6 +37,21 @@ sealed partial class MdPadNotesService
             ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MdPad");
 
+    // 앱이 꺼져 있을 때 고친 글을 이만큼 뒤에 올린다.
+    static readonly TimeSpan PushDelay = TimeSpan.FromMinutes(1);
+
+    BackgroundSync? _backgroundSync;
+
+    public BackgroundSync Sync => _backgroundSync ??= new BackgroundSync(DataFolder, PushDelay);
+
+    // 노트를 고친 뒤에 부른다. 앱이 켜져 있으면 다시 읽고 올리게 하고, 꺼져 있으면 여기서 올린다. 앱이 다시 읽었으면 true.
+    bool NotifyChanged(string path)
+    {
+        if (AppBridge.Send(new BridgeRequest("reload_if_clean", Path: path)) is { } response) return response.Reloaded;
+        Sync.Later(NotesRoot);
+        return false;
+    }
+
     public string RecoveryFolder => Path.Combine(DataFolder, "recovery");
 
     public string NotesRoot
@@ -151,6 +166,8 @@ sealed partial class MdPadNotesService
             templates_folder = ToRelative(TemplatesRoot),
             template_count = templates.Count,
             git_sync_available = gitAvailable,
+            background_push_pending = Sync.IsPending,
+            background_push_error = Sync.LastError,
             app_running = live?.Ok == true,
             active_document = live?.Ok == true
                 ? new
@@ -372,16 +389,15 @@ sealed partial class MdPadNotesService
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         File.WriteAllText(fullPath, body, Utf8NoBom);
 
-        var bridgeNotice = openInApp
-            ? AppBridge.Send(new BridgeRequest("open", Path: fullPath))
-            : AppBridge.Send(new BridgeRequest("reload_if_clean", Path: fullPath));
+        NotifyChanged(fullPath);
+        var opened = openInApp && AppBridge.Send(new BridgeRequest("open", Path: fullPath))?.Ok == true;
 
         return (new
         {
             path = ToRelative(fullPath),
             full_path = fullPath,
             title,
-            opened_in_app = openInApp && bridgeNotice?.Ok == true,
+            opened_in_app = opened,
         }, null);
     }
 
@@ -429,7 +445,7 @@ sealed partial class MdPadNotesService
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, updated, Utf8NoBom);
-        var reloaded = AppBridge.Send(new BridgeRequest("reload_if_clean", Path: full))?.Reloaded ?? false;
+        var reloaded = NotifyChanged(full);
 
         return (new
         {
@@ -489,7 +505,7 @@ sealed partial class MdPadNotesService
 
         var updatedText = string.Join(newline, updatedLines);
         File.WriteAllText(full, updatedText, Utf8NoBom);
-        var reloaded = AppBridge.Send(new BridgeRequest("reload_if_clean", Path: full))?.Reloaded ?? false;
+        var reloaded = NotifyChanged(full);
 
         return (new
         {
@@ -526,6 +542,8 @@ sealed partial class MdPadNotesService
             selection_start = resp.SelectionStart,
             selection_length = resp.SelectionLength,
             selected_text = resp.SelectedText,
+            visible_first_line = resp.VisibleFirstLine,
+            visible_last_line = resp.VisibleLastLine,
             text_length = resp.TextLength,
             content = resp.Content,
             open_documents = resp.OpenDocuments?.Select(d => new

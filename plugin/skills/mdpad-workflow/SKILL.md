@@ -45,7 +45,15 @@ If `get_active_editor` reports `app_running: false`, fall back cleanly to file-b
 - Use `list_open_checkboxes(query=..., subfolder=...)` for unanswered questions and remaining to-dos across notes, and `set_checkbox(path=..., text=...)` to mark one as done. Mark an item only when the user says it is done or answered.
 - `get_backlinks` and `list_open_checkboxes` read saved files, so text still unsaved in MdPad is not included.
 
-## 6. Git Sync
+## 6. Reading Back & Talking About Writing
+
+- When the user reads their draft and says a spot bothers them, call `add_reading_note(comment=..., quote=...)`. It never touches the draft: notes go to `<name>_읽기메모.md` and MdPad underlines the quoted text. If the user did not say where, use the selection or the visible lines from `get_active_editor`; ask if it is still unclear.
+- When the user asks about a word or a reason in the draft, call `find_setting(word=...)` before guessing.
+- While talking about the user's writing, call `record_idea(text=..., speaker=..., about=...)` for each decision, idea or open question as it comes up, without waiting to be asked. Keep the user's words, mark your own suggestions with `speaker: "ai"`, use `kind: "decision"` only for what the user clearly settled, and leave out work matters and other people's private lives. Say briefly what you recorded.
+
+## 7. Git Sync
+
+- Notes changed through these tools are pushed automatically: by MdPad when it is running, otherwise by the MCP server about a minute after the last change (when Git sync is on). `get_workspace_status` shows `background_push_error` if that failed.
 
 - Only call `sync_notes` when the user explicitly asks to commit, push, or sync their notes.
 - If a rebase conflict is reported, stop and tell the user to resolve it in the notes folder rather than forcing anything.

@@ -36,6 +36,8 @@ sealed record BridgeResponse
     public string? SelectedText { get; init; }
     public string? Content { get; init; }
     public int TextLength { get; init; }
+    public int VisibleFirstLine { get; init; }
+    public int VisibleLastLine { get; init; }
     public string? Mode { get; init; }
     public bool Reloaded { get; init; }
     public List<BridgeDocumentSummary>? OpenDocuments { get; init; }

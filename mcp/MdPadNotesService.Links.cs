@@ -95,8 +95,8 @@ sealed partial class MdPadNotesService
             return (null, $"원래 노트를 고칠 수 없어 옮기지 않았습니다: {ex.Message}");
         }
 
-        AppBridge.Send(new BridgeRequest("reload_if_clean", Path: note.Path));
-        var reloaded = AppBridge.Send(new BridgeRequest("reload_if_clean", Path: full))?.Reloaded ?? false;
+        NotifyChanged(note.Path);
+        var reloaded = NotifyChanged(full);
         return (new
         {
             path = ToRelative(note.Path),
@@ -138,7 +138,7 @@ sealed partial class MdPadNotesService
         if (changed)
         {
             File.WriteAllText(full, text.Remove(target.Mark, 1).Insert(target.Mark, isChecked ? "x" : " "), Utf8NoBom);
-            reloaded = AppBridge.Send(new BridgeRequest("reload_if_clean", Path: full))?.Reloaded ?? false;
+            reloaded = NotifyChanged(full);
         }
         return (new
         {

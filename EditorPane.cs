@@ -41,6 +41,9 @@ sealed class EditorPane
                     new Separator(),
                     new MenuItem { Header = "템플릿 넣기(_I)...", Command = OutlineCommands.InsertTemplate, InputGestureText = "Ctrl+Shift+T" },
                     new MenuItem { Header = "구역을 새 노트로 빼기(_N)...", Command = OutlineCommands.ExtractNote, InputGestureText = "Ctrl+Alt+E" },
+                    new Separator(),
+                    new MenuItem { Header = "읽기 메모 남기기(_R)...", Command = OutlineCommands.AddReadingNote, InputGestureText = "Ctrl+Alt+R" },
+                    new MenuItem { Header = "설정에서 찾기(_S)...", Command = OutlineCommands.FindSetting, InputGestureText = "Ctrl+Alt+S" },
                 },
             },
         };
@@ -61,6 +64,7 @@ sealed class EditorPane
         MarkupHider = new MarkupHider(area);
         Images = new InlineImages(area, MarkupHider);
         area.TextView.LineTransformers.Add(Colorizer);
+        Marks = new ReadingMarks(area.TextView);
         Editor.DocumentChanged += (_, _) => Recolor();
         Editor.TextChanged += (_, _) => Recolor();
 
@@ -119,6 +123,9 @@ sealed class EditorPane
 
     public MarkupHider MarkupHider { get; }
 
+    // 읽기 메모가 붙은 자리의 밑줄.
+    public ReadingMarks Marks { get; }
+
     // 글 속의 이미지를 그린다.
     public InlineImages Images { get; }
 
@@ -138,6 +145,7 @@ sealed class EditorPane
         {
             _document = value;
             ShowImage();
+            Marks.Load(value.Path);
         }
     }
 
@@ -196,6 +204,7 @@ sealed class EditorPane
         Editor.TextArea.SelectionForeground = null;
         Editor.TextArea.SelectionBorder = null;
         Buffer.SetSearchColors(theme.Brush("search"), theme.Brush("searchCurrent"));
+        Marks.Brush = theme.Brush("searchCurrent");
         Colorizer.SetTheme(theme);
         Recolor();
     }

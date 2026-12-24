@@ -37,6 +37,9 @@ static class OutlineCommands
     public static readonly RoutedCommand ExtractNote = new();
     public static readonly RoutedCommand Backlinks = new();
     public static readonly RoutedCommand OpenCheckboxes = new();
+    public static readonly RoutedCommand AddReadingNote = new();
+    public static readonly RoutedCommand PickReadingNote = new();
+    public static readonly RoutedCommand FindSetting = new();
     public static readonly RoutedCommand ToggleZen = new();
     public static readonly RoutedCommand Documents = new();
     public static readonly RoutedCommand NextDocument = new();

@@ -60,9 +60,19 @@ public partial class MainWindow
             SelectionLength = Buffer.SelectionLength,
             SelectedText = Buffer.SelectedText,
             Content = CurrentDocument.State.Document.Text,
+            VisibleFirstLine = VisibleLines().First,
+            VisibleLastLine = VisibleLines().Last,
             TextLength = CurrentDocument.State.Document.TextLength,
             OpenDocuments = openDocs,
         };
+    }
+
+    // 화면에 보이는 첫 줄과 마지막 줄(문서 전체 기준, 1부터). 스크롤만 하며 읽을 때 사용자가 보는 곳이다.
+    (int First, int Last) VisibleLines()
+    {
+        var view = Editor.TextArea.TextView;
+        if (CurrentDocument.IsImage || !view.VisualLinesValid || view.VisualLines.Count == 0) return (0, 0);
+        return (view.VisualLines[0].FirstDocumentLine.LineNumber, view.VisualLines[^1].LastDocumentLine.LineNumber);
     }
 
     BridgeResponse BridgeInsert(string text, string mode)
@@ -215,6 +225,7 @@ public partial class MainWindow
 
         // 글 폴더의 파일이 바뀌었으니 앱에서 저장한 것처럼 조금 뒤에 Git으로 올린다.
         PushLater(full);
+        RefreshReadingMarks();
         var open = FindDocument(full);
         if (open is null)
         {

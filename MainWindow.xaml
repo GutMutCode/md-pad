@@ -298,6 +298,9 @@
         <CommandBinding Command="{x:Static local:OutlineCommands.ExtractNote}" Executed="ExtractNote_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.Backlinks}" Executed="Backlinks_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.OpenCheckboxes}" Executed="OpenCheckboxes_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.AddReadingNote}" Executed="AddReadingNote_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.PickReadingNote}" Executed="PickReadingNote_Executed" />
+        <CommandBinding Command="{x:Static local:OutlineCommands.FindSetting}" Executed="FindSetting_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Executed="ToggleZen_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleLineNumbers}" Executed="ToggleLineNumbers_Executed" />
         <CommandBinding Command="{x:Static local:OutlineCommands.ToggleRelativeLineNumbers}" Executed="ToggleRelativeLineNumbers_Executed" />
@@ -377,6 +380,9 @@
         <KeyBinding Command="{x:Static local:OutlineCommands.ExtractNote}" Gesture="Ctrl+Alt+E" />
         <KeyBinding Command="{x:Static local:OutlineCommands.Backlinks}" Gesture="Ctrl+Alt+B" />
         <KeyBinding Command="{x:Static local:OutlineCommands.OpenCheckboxes}" Gesture="Ctrl+Alt+Q" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.AddReadingNote}" Gesture="Ctrl+Alt+R" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.PickReadingNote}" Gesture="Ctrl+Alt+Shift+R" />
+        <KeyBinding Command="{x:Static local:OutlineCommands.FindSetting}" Gesture="Ctrl+Alt+S" />
         <KeyBinding Command="{x:Static local:OutlineCommands.ToggleZen}" Gesture="F11" />
         <KeyBinding Command="{x:Static local:OutlineCommands.NextDocument}" Gesture="Ctrl+Tab" />
         <KeyBinding Command="{x:Static local:OutlineCommands.PreviousDocument}" Gesture="Ctrl+Shift+Tab" />
@@ -465,6 +471,10 @@
                 <Separator />
                 <MenuItem Header="이 노트를 가리키는 노트(_B)..." Command="{x:Static local:OutlineCommands.Backlinks}" InputGestureText="Ctrl+Alt+B" />
                 <MenuItem Header="빈 체크박스 모아 보기(_Q)..." Command="{x:Static local:OutlineCommands.OpenCheckboxes}" InputGestureText="Ctrl+Alt+Q" />
+                <Separator />
+                <MenuItem Header="읽기 메모 남기기(_R)..." Command="{x:Static local:OutlineCommands.AddReadingNote}" InputGestureText="Ctrl+Alt+R" />
+                <MenuItem Header="읽기 메모 모아 보기(_M)..." Command="{x:Static local:OutlineCommands.PickReadingNote}" InputGestureText="Ctrl+Alt+Shift+R" />
+                <MenuItem Header="설정에서 찾기(_S)..." Command="{x:Static local:OutlineCommands.FindSetting}" InputGestureText="Ctrl+Alt+S" />
             </MenuItem>
             <MenuItem Header="문서(_D)">
                 <MenuItem Header="문서 목록(_L)..." Command="{x:Static local:OutlineCommands.Documents}" />

@@ -358,6 +358,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
     {
         // 문서가 이미지 파일이면 그 문서를 띄운 칸마다 그림을 덮는다.
         foreach (var pane in _editorPanes) pane.ShowImage();
+        RefreshReadingMarks();
         ScheduleSessionSave();
         UpdateTitle();
         RefreshSidebarDocument();
@@ -558,6 +559,7 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
         UpdateTitle();
         if (pathChanged) UpdateFileWatch();
         PushLater(path);
+        RefreshReadingMarks();
         return true;
     }
 
@@ -1257,6 +1259,9 @@ public partial class MainWindow : Window, IVimHost, IFileSidebarHost
             case HostCommand.ExtractNote: ExtractNote(); break;
             case HostCommand.Backlinks: PickBacklink(); break;
             case HostCommand.OpenCheckboxes: PickOpenCheckbox(); break;
+            case HostCommand.AddReadingNote: AddReadingNote(); break;
+            case HostCommand.PickReadingNote: PickReadingNote(); break;
+            case HostCommand.FindSetting: PickSetting(); break;
             case HostCommand.FindReplace: OpenFind(replace: true); break;
             case HostCommand.ToggleZen: ToggleZen(fullscreen: false); break;
             case HostCommand.ToggleZenFullscreen: ToggleZen(fullscreen: true); break;

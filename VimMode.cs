@@ -81,6 +81,9 @@ enum HostCommand
     ExtractNote,
     Backlinks,
     OpenCheckboxes,
+    AddReadingNote,
+    PickReadingNote,
+    FindSetting,
     FindReplace,
     ToggleZen,
     ToggleZenFullscreen,
@@ -1165,6 +1168,11 @@ sealed partial class VimMode
                 else if (c == 'b') _host.Run(HostCommand.Backlinks);
                 // 여러 노트의 빈 체크박스(questions).
                 else if (c == 'q') _host.Run(HostCommand.OpenCheckboxes);
+                // 읽다가 걸린 곳에 메모를 붙이고(remark), 붙인 메모를 모아 본다.
+                else if (c == 'r') _host.Run(HostCommand.AddReadingNote);
+                else if (c == 'R') _host.Run(HostCommand.PickReadingNote);
+                // 커서의 단어를 설정 노트에서 찾는다(setting).
+                else if (c == 's') _host.Run(HostCommand.FindSetting);
                 else Message = $"없는 명령입니다: SPC n {c}";
                 break;
             case OpenPrefix:

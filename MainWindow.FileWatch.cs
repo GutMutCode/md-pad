@@ -76,6 +76,10 @@ public partial class MainWindow
     {
         if (_syncBusy) return;
 
+        // 다른 프로그램이나 AI가 앱을 거치지 않고 만들거나 고친 글도 올린다.
+        if (paths?.FirstOrDefault(path => _sync?.Contains(path) == true) is { } outside) PushLater(outside);
+
+        RefreshReadingMarks();
         var (reloaded, _) = ReloadChanged(_ => true);
         foreach (var document in reloaded)
         {
