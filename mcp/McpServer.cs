@@ -311,7 +311,7 @@ sealed class McpServer(MdPadNotesService service)
             Schema(["path"],
                 Prop("path", "string", "list_versions나 save_version이 준 버전의 경로"))),
         Tool("get_writing_rules",
-            "글과 가장 가까운 글쓰기 규칙 노트(이름에 '규칙'이 든 노트)에서 규칙과 설명을 읽는다. 사용자의 글이나 장면을 쓰거나 고치기 전에 읽고 따른다.",
+            "글과 가장 가까운 글쓰기 규칙 노트(이름에 '규칙'이 든 노트)에서 규칙과 설명을 구역(section)과 규칙이 나온 노트의 링크(sources)까지 읽는다. 장면을 쓸 때는 문장 규칙, 줄거리를 짤 때는 이야기 규칙처럼 하는 일에 맞는 구역을 따른다. 사용자의 글이나 장면을 쓰거나 고치기 전에 읽고 따른다.",
             Schema([],
                 Prop("path", "string", "쓰려는 글의 경로 (기본: 앱에서 지금 보는 글)"))),
         Tool("record_idea",

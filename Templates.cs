@@ -10,7 +10,13 @@ sealed record TemplateEntry(string Name, string RelativePath, string FullPath, s
 static class Templates
 {
     public const string FolderName = "_templates";
-    public const string SampleFileName = "게임_메모.md";
+    public const string SampleName = "게임_메모";
+    public const string AnalysisName = "작품_분석";
+    public const string SampleFileName = SampleName + ".md";
+
+    // 앱이 처음부터 갖고 있는 템플릿.
+    public static readonly string[] BuiltIn = [SampleName, AnalysisName];
+
     const int MaxPreviewLength = 80;
 
     public const string SampleContent = """
@@ -19,6 +25,23 @@ static class Templates
         - 상황: 
         - 메모: 
         - 다음 할 일: 
+        """;
+
+    // 마음에 남은 장면에서 출발해, 내 글에 쓸 규칙까지 뽑는 순서다.
+    public const string AnalysisContent = """
+        ### {{date}} {{time}} | 작품 분석 — 장면 이름
+        - **기억에 남는 장면**: 
+        - **내 느낌**: 
+        - **인물들의 이유 (각자 무엇을 위해 움직였나)**:
+          - 
+        - **앞에서 깔아 둔 것 (이 장면을 위해 미리 보여 준 것)**:
+          - 
+        - **왜 먹혔나 (느낌을 원리로)**:
+          - 
+        - **이 장면이 하고 싶은 말**: 
+        - **뽑아낸 규칙 ("무엇을 위해 무엇을 한다")**:
+          - 
+        - **규칙을 넣은 곳**: 
         """;
 
     public static string Folder(string notesRoot) => Path.Combine(notesRoot, FolderName);
@@ -78,13 +101,13 @@ static class Templates
         }
     }
 
-    // _templates/ 폴더와 기본 샘플 템플릿(게임_메모.md)을 만든다. 이미 파일이 있으면 덮어쓰지 않는다.
-    public static string CreateSample(string notesRoot)
+    // _templates/ 폴더와 기본 템플릿을 만든다. 이미 파일이 있으면 덮어쓰지 않는다.
+    public static string CreateSample(string notesRoot, string name = SampleName)
     {
         var folder = Folder(notesRoot);
         Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, SampleFileName);
-        if (!File.Exists(path)) File.WriteAllText(path, SampleContent.Replace("\r\n", "\n"));
+        var path = Path.Combine(folder, name + ".md");
+        if (!File.Exists(path)) File.WriteAllText(path, (name == AnalysisName ? AnalysisContent : SampleContent).Replace("\r\n", "\n"));
         return path;
     }
 

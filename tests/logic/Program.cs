@@ -4361,6 +4361,17 @@ static class Program
 
         var rules = WritingRules.Read("# 규칙\n\n- 머리말\n\n## 핵심 규칙\n\n1. **쉬운 말** (날짜)\n   - 하나\n     - 둘\n2. 짧게\n\n## 기록\n- **좋은 문장** — 예\n");
         Check("rules: only the rules section", string.Join("; ", rules.Select(rule => $"{rule.Title}[{string.Join("/", rule.Details)}]@{rule.Line}")), "쉬운 말 (날짜)[· 하나/  · 둘]@6; 짧게[]@9");
+        var sections = WritingRules.ReadSections("# 규칙\n\n## 문장 규칙\n1. 하나\n   - 예: [장면](장면.md)\n\n## 이야기 규칙\n\n[림버스 7장](../분석.md#7장)에서 나왔다. ![그림](a.png) `[x](y.md)`\n\n1. 둘\n\n[뒤](뒤.md)\n\n### 싸움\n- 셋\n\n## 기록\n- 넷");
+        Check("rules: sections and where they came from", string.Join("; ", sections.Select(section => $"{section.Title}<{string.Join(",", section.Sources.Select(source => $"{source.Text}>{source.Target}"))}>{string.Join(",", section.Rules.Select(rule => rule.Title + string.Concat(rule.Links.Select(link => "@" + link.Target))))}")),
+            "문장 규칙<>하나@장면.md; 이야기 규칙<림버스 7장>../분석.md#7장>둘; 싸움<>셋");
+        WithFolder(root =>
+        {
+            var made = Templates.CreateSample(root, Templates.AnalysisName);
+            Check("templates: the analysis form", Path.GetFileName(made) == "작품_분석.md" && Templates.List(root).Single().Name == "작품_분석" && File.ReadAllText(made).Contains("뽑아낸 규칙"));
+            File.WriteAllText(made, "내 틀");
+            Templates.CreateSample(root, Templates.AnalysisName);
+            Check("templates: a changed form is kept", File.ReadAllText(made), "내 틀");
+        });
         Check("rules: bold items when there is no such section", string.Join("; ", WritingRules.Read("# 규칙\n- 그냥\n- **굵게** 쓰기").Select(rule => rule.Title)), "굵게 쓰기");
     }
 

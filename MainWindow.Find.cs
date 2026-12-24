@@ -520,11 +520,12 @@ public partial class MainWindow
             [
                 new("샘플 템플릿 만들고 바로 넣기 (게임_메모.md)", "_templates/게임_메모.md 생성 후 현재 문서에 삽입", "create-insert", "샘플 생성 게임 메모"),
                 new("샘플 템플릿 만들고 편집하기 (게임_메모.md)", "_templates/게임_메모.md 생성 후 편집기로 열기", "create-open", "샘플 생성 편집 게임 메모"),
+                new("작품 분석 틀 만들고 바로 넣기 (작품_분석.md)", "_templates/작품_분석.md 생성 후 현재 문서에 삽입", "create-analysis", "작품 분석 생성"),
             ];
             OpenPicker($"템플릿 없음 ({folder}에 .md 파일을 두세요)", (item, _, shift) =>
             {
                 if (item?.Value is not string action) return;
-                if (CreateSampleTemplate() is not { } samplePath) return;
+                if (CreateSampleTemplate(action == "create-analysis" ? Templates.AnalysisName : Templates.SampleName) is not { } samplePath) return;
 
                 if (action == "create-open")
                 {
@@ -544,23 +545,29 @@ public partial class MainWindow
         var items = templates
             .Select(template => new PickerItem(template.Name, template.Preview, template, template.RelativePath))
             .ToList();
+
+        // 아직 없는 기본 템플릿은 고르면 _templates/에 만들고 넣는다. 만든 뒤에는 마음대로 고쳐 쓴다.
+        items.AddRange(Templates.BuiltIn
+            .Where(name => !templates.Any(template => template.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            .Select(name => new PickerItem(name, "기본 템플릿 · 고르면 만들어 넣습니다", name)));
         OpenPicker("템플릿 넣기 · Enter 커서 위치 · Shift+Enter 문서 아래 추가", (item, _, shift) =>
         {
-            if (item?.Value is not TemplateEntry entry) return;
-            if (Templates.Read(entry.FullPath) is not { } raw)
+            var path = item?.Value is string name ? CreateSampleTemplate(name) : (item?.Value as TemplateEntry)?.FullPath;
+            if (path is null) return;
+            if (Templates.Read(path) is not { } raw)
             {
-                ShowNotice($"템플릿을 읽을 수 없습니다: {entry.RelativePath}");
+                ShowNotice($"템플릿을 읽을 수 없습니다: {Path.GetFileName(path)}");
                 return;
             }
             InsertRenderedTemplate(Templates.Render(raw, DateTime.Now, Buffer.Newline), appendAtBottom: shift);
         }, items);
     }
 
-    string? CreateSampleTemplate()
+    string? CreateSampleTemplate(string name = Templates.SampleName)
     {
         try
         {
-            var path = Templates.CreateSample(NotesFolder.Ensure());
+            var path = Templates.CreateSample(NotesFolder.Ensure(), name);
             PushLater(path);
             if (IsSidebarOpen)
             {
@@ -588,7 +595,8 @@ public partial class MainWindow
     }
 
     // 링크를 따라간다. 웹 주소는 브라우저로, 파일은 이 창의 문서로, #제목은 그 제목으로 간다. 따라가지 못한 이유가 있으면 돌려준다.
-    string? FollowLink(string target)
+    // from은 링크가 적힌 파일이고, 주지 않으면 지금 문서다.
+    string? FollowLink(string target, string? from = null)
     {
         if (MarkdownLinks.IsWebAddress(target))
         {
@@ -599,7 +607,7 @@ public partial class MainWindow
         var (path, anchor) = MarkdownLinks.SplitTarget(target);
         if (path.Length > 0)
         {
-            if (CurrentDocument.Path is not { } current) return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다.";
+            if ((from ?? CurrentDocument.Path) is not { } current) return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다.";
 
             var folder = Path.GetDirectoryName(current)!;
             string? file;
@@ -614,6 +622,7 @@ public partial class MainWindow
             if (file is null) return $"파일을 찾을 수 없습니다: {path}";
             if (OpenPath(file) is { } problem) return problem;
         }
+        else if (from is not null && OpenPath(from) is { } unopened) return unopened;
         return string.IsNullOrEmpty(anchor) ? null : GoToAnchor(anchor);
     }
 

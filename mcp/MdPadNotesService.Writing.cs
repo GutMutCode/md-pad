@@ -150,8 +150,17 @@ sealed partial class MdPadNotesService
         return (new
         {
             rules_files = files.Select(ToRelative),
-            rules = files.SelectMany(file => (ReadUtf8(file) is { } text ? WritingRules.Read(text) : [])
-                .Select(rule => new { title = rule.Title, details = rule.Details, path = ToRelative(file), line = rule.Line + 1 })),
+            rules = files.SelectMany(file => (ReadUtf8(file) is { } text ? WritingRules.ReadSections(text) : [])
+                .SelectMany(section => section.Rules.Select(rule => new
+                {
+                    title = rule.Title,
+                    details = rule.Details,
+                    section = section.Title,
+                    // 이 규칙이 나온 노트. 주소는 규칙 노트 기준이다.
+                    sources = section.Sources.Concat(rule.Links).Select(link => new { text = link.Text, target = link.Target }),
+                    path = ToRelative(file),
+                    line = rule.Line + 1,
+                }))),
         }, null);
     }
 

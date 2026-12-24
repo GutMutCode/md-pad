@@ -211,6 +211,18 @@ static partial class MarkdownLinks
             .ToList();
     }
 
+    // 줄에 있는 []() 링크의 글과 주소. 이미지와 인라인 코드 안의 것은 뺀다.
+    public static List<(string Text, string Target)> Links(string line)
+    {
+        if (!line.Contains("](")) return [];
+
+        var code = InlineCode().Matches(line);
+        return InlineLink().Matches(line)
+            .Where(link => link.Value[0] != '!' && link.Groups[2].Length > 0 && !code.Any(span => link.Index >= span.Index && link.Index < span.Index + span.Length))
+            .Select(link => (link.Groups[1].Value, link.Groups[2].Value))
+            .ToList();
+    }
+
     // []() 링크를 그 글로 바꾼다.
     public static string WithoutAddresses(string text) => InlineLink().Replace(text, "$1");
 
