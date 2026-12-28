@@ -142,6 +142,7 @@ final class SelfTest {
         panes()
         quickNotes()
         templatesAndBridge()
+        writingFeatures()
         fileWatch()
         gitSync()
         sidebar()
@@ -893,7 +894,7 @@ final class SelfTest {
         // 템플릿이 없으면 샘플을 만들어 바로 넣게 한다.
         reset("첫 줄\n")
         pressTemplateKeys()
-        check("Space n t는 템플릿이 없으면 샘플을 권함", app.picker.isOpen && app.picker.model.results.count == 2, "\(app.picker.model.results.count)")
+        check("Space n t는 템플릿이 없으면 샘플을 권함", app.picker.isOpen && app.picker.model.results.count == 3, "\(app.picker.model.results.count)")
         app.picker.acceptSelected(shift: false)
         let sample = notes.appendingPathComponent("\(Templates.folderName)/\(Templates.sampleFileName)").path
         check("샘플 템플릿을 만들어 커서 자리에 넣고 이어 씀", FileManager.default.fileExists(atPath: sample) && (editor.text as String).hasPrefix("## 게임 메모 (20") && (editor.text as String).hasSuffix("첫 줄\n") && view.vim?.state == .insert, editor.text as String)
@@ -906,7 +907,7 @@ final class SelfTest {
         try? "## 회의 {{date}}".write(toFile: (Templates.folder(notes.path) as NSString).appendingPathComponent("회의.md"), atomically: true, encoding: .utf8)
         reset("첫 줄\n\n")
         pressTemplateKeys()
-        check("있는 템플릿을 이름순으로 보여 줌", app.picker.model.results.map(\.label) == ["게임_메모", "회의"], app.picker.model.results.map(\.label).joined(separator: ","))
+        check("있는 템플릿을 이름순으로 보여 줌", app.picker.model.results.map(\.label) == ["게임_메모", "회의", "작품_분석"], app.picker.model.results.map(\.label).joined(separator: ","))
         app.picker.model.setQuery("ㅎㅇ")
         app.picker.showResults()
         app.picker.acceptSelected(shift: true)
@@ -1976,5 +1977,94 @@ final class SelfTest {
         check("구역이 그대로", editor.isNarrowed && editor.text as String == "# B\nb", editor.text as String)
         // 거부한 이유를 알리는 것은 spec/cases/narrow.json이 본다. 이 검사는 한 이벤트 안에서 돌아 x와 u가 한 실행 취소 묶음이 된다.
         editor.widen()
+    }
+
+    // 노트 잇기, 읽기 메모, 장면 버전 비교, 글쓰기 규칙 패널, (AI) 색 구분, 브리지 확장을 실제 창에서 확인한다.
+    func writingFeatures() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mdpad-writing-ui-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let prevNotes = NotesFolder.chosen
+        NotesFolder.chosen = folder.path
+        defer {
+            if app.isRulesOpen { app.showRules(false) }
+            while app.panes.count > 1 { _ = app.closePane() }
+            NotesFolder.chosen = prevNotes
+            try? FileManager.default.removeItem(at: folder)
+        }
+
+        // 1. (AI) 색 구분: AI 줄은 marker 색, 그 안의 링크는 link 색을 지킨다.
+        app.load("- 내 말\n- (AI) 꺼낸 [링크](a.md) 말\n")
+        app.applySyntax()
+        let storage = view.textStorage!
+        let aiTextAt = (storage.string as NSString).range(of: "꺼낸").location
+        let linkAt = (storage.string as NSString).range(of: "[링크]").location
+        let aiColor = app.layout.temporaryAttribute(.foregroundColor, atCharacterIndex: aiTextAt, effectiveRange: nil) as? NSColor
+        let linkColor = app.layout.temporaryAttribute(.foregroundColor, atCharacterIndex: linkAt, effectiveRange: nil) as? NSColor
+        let expectedMarker = app.theme.flatMap { NSColor($0, "marker") }
+        let expectedLink = app.theme.flatMap { NSColor($0, "link") }
+        check("writing: AI 말에 marker 색을 입힘", aiColor == expectedMarker, "\(String(describing: aiColor))")
+        check("writing: AI 말 안의 링크는 link 색을 지킴", linkColor == expectedLink, "\(String(describing: linkColor))")
+
+        // 2. 구역을 새 노트로 빼기
+        let srcURL = folder.appendingPathComponent("원고.md")
+        try? "# 원고\n\n## 장면 1\n도현은 문을 열었다.\n\n## 장면 2\n끝.\n".write(to: srcURL, atomically: true, encoding: .utf8)
+        _ = app.openFile(srcURL)
+        let secAt = (editor.text as NSString).range(of: "도현은").location
+        let section = NoteLinks.sectionAt(editor.text, secAt)!
+        let movedURL = folder.appendingPathComponent("장면_1.md")
+        app.moveSection(document: app.current, source: srcURL.path, section: section, notePath: movedURL.path, title: "장면 1")
+        check("writing: 새 노트 파일이 생기고 열림", FileManager.default.fileExists(atPath: movedURL.path) && app.current.path?.standardizedFileURL == movedURL.standardizedFileURL)
+        let leftText = (try? String(contentsOf: srcURL, encoding: .utf8)) ?? ""
+        check("writing: 원래 글에 링크가 남고 자동 저장됨", leftText.contains("[장면 1](장면_1.md)") && !leftText.contains("도현은 문을 열었다."))
+
+        // 3. 읽기 메모 남기기와 밑줄 로드 + get_active visible lines
+        _ = app.openFile(movedURL)
+        app.saveReadingNote(source: movedURL.path, sourceText: app.current.text, quote: "도현은 문을 열었다.", comment: "조금 급하다")
+        check("writing: 읽기 메모 파일이 생기고 밑줄 대상이 올라옴", app.layout.readingNotes.count == 1 && app.layout.readingNotes[0].comment == "조금 급하다")
+        let activeResp = app.handleBridge(BridgeRequest("get_active"))
+        check("writing: get_active가 화면 줄 범위를 알려 줌", (activeResp.visibleFirstLine ?? 0) >= 1 && (activeResp.visibleLastLine ?? 0) >= (activeResp.visibleFirstLine ?? 0))
+
+        // 4. 장면 버전 남기기와 나란히 비교(diff) + 브리지 open(heading) & compare
+        app.saveVersion()
+        let versions = SceneVersions.list(movedURL.path)
+        check("writing: 장면 버전이 남음", versions.count == 1)
+        let editRange = (app.current.text as NSString).range(of: "열었다")
+        app.externalEdit { editor.replace(editRange.location, editRange.length, "닫았다") }
+        let compProblem = app.compareWith(versions[0].path)
+        check("writing: 버전 비교가 오른쪽 칸을 열고 양쪽에 다른 곳을 칠함",
+              compProblem == nil && app.panes.count == 2 && app.panes.allSatisfy { !$0.changeMarks.isEmpty })
+        while app.panes.count > 1 { _ = app.closePane() }
+        check("writing: 칸을 닫으면 비교 표시가 사라짐", app.panes[0].changeMarks.isEmpty)
+
+        let bridgeComp = app.handleBridge(BridgeRequest("compare", path: versions[0].path))
+        check("writing: 브리지 compare가 나란히 띄움", bridgeComp.ok && app.panes.count == 2)
+        while app.panes.count > 1 { _ = app.closePane() }
+
+        let openHeading = app.handleBridge(BridgeRequest("open", path: srcURL.path, heading: "장면 2"))
+        let expectedHeadingAt = NoteLinks.headingStart(editor.text, query: "장면 2")
+        check("writing: 브리지 open이 heading으로 이동", openHeading.ok && editor.selectionStart == expectedHeadingAt)
+
+        // 5. 글쓰기 규칙 사이드 패널: 구역 표시, 접기, 체크, 링크 이동
+        let rulesURL = folder.appendingPathComponent("문장_규칙.md")
+        try? "# 규칙\n\n## 문장 규칙\n[원고](원고.md#장면-2)에서 뽑음\n\n1. 짧게 쓰기\n   - 한 문장에 하나만\n\n## 이야기 규칙\n1. 이유 먼저\n".write(to: rulesURL, atomically: true, encoding: .utf8)
+        _ = app.openFile(movedURL)
+        app.showRules(true)
+        // 비동기 로드 대기
+        for _ in 0..<40 {
+            if !app.rulesData.isEmpty { break }
+            settle()
+        }
+        check("writing: 규칙 패널이 열리고 2개 구역을 읽음", app.isRulesOpen && app.rulesData.count == 2, "\(app.rulesData.count)")
+        app.setRuleChecked("짧게 쓰기", true)
+        app.countRules()
+        check("writing: 규칙 체크 수가 제목에 반영됨", app.rulesPanel.titleLabel.stringValue == "글쓰기 규칙 1/2", app.rulesPanel.titleLabel.stringValue)
+        let firstKey = AppDelegate.ruleKey(app.rulesData[1].file, app.rulesData[1].section)
+        app.foldedRules.insert(firstKey)
+        app.buildRules()
+        check("writing: 접은 구역은 총 개수에서 빠짐", app.rulesPanel.titleLabel.stringValue == "글쓰기 규칙 1/1", app.rulesPanel.titleLabel.stringValue)
+        let linkErr = app.linkProblem("원고.md#장면-2", from: rulesURL)
+        check("writing: 규칙 패널 링크가 대상 노트와 제목으로 이동", linkErr == nil && app.current.path?.standardizedFileURL == srcURL.standardizedFileURL)
+        app.foldedRules.remove(firstKey)
+        app.showRules(false)
     }
 }

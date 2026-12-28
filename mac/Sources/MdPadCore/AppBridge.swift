@@ -10,9 +10,10 @@ public struct BridgeRequest: Codable, Equatable {
     public var splitPane: Bool?
     // 사용자가 고친 것이 있어도 하는가(초안 닫기).
     public var force: Bool?
+    public var heading: String?
 
-    public init(_ action: String, path: String? = nil, text: String? = nil, mode: String? = nil, splitPane: Bool? = nil, force: Bool? = nil) {
-        (self.action, self.path, self.text, self.mode, self.splitPane, self.force) = (action, path, text, mode, splitPane, force)
+    public init(_ action: String, path: String? = nil, text: String? = nil, mode: String? = nil, splitPane: Bool? = nil, force: Bool? = nil, heading: String? = nil) {
+        (self.action, self.path, self.text, self.mode, self.splitPane, self.force, self.heading) = (action, path, text, mode, splitPane, force, heading)
     }
 }
 
@@ -44,6 +45,8 @@ public struct BridgeResponse: Codable, Equatable {
     public var selectedText: String?
     public var content: String?
     public var textLength: Int?
+    public var visibleFirstLine: Int?
+    public var visibleLastLine: Int?
     public var mode: String?
     public var reloaded: Bool?
     public var openDocuments: [BridgeDocumentSummary]?

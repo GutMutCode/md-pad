@@ -4,6 +4,36 @@ import Foundation
 public enum Links {
     static let inlineLink = try! NSRegularExpression(pattern: #"!?\[([^\]\n]*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"\n]*")?\s*\)"#)
     static let bareLink = try! NSRegularExpression(pattern: #"<(https?://[^>\s]+)>|(?:https?://|www\.)[^\s<>()\[\]]+"#)
+    static let inlineCode = try! NSRegularExpression(pattern: #"(`+)(?!`).*?(?<!`)\1(?!`)"#)
+
+    // 줄에 있는 []() 링크와 이미지의 주소와 그 자리(UTF-16). 인라인 코드 안의 것은 링크가 아니므로 뺀다.
+    public static func addresses(_ line: String) -> [(start: Int, target: String)] {
+        guard line.contains("](") else { return [] }
+        let text = line as NSString
+        let all = NSRange(location: 0, length: text.length)
+        let code = inlineCode.matches(in: line, range: all).map(\.range)
+        return inlineLink.matches(in: line, range: all)
+            .filter { link in !code.contains { NSLocationInRange(link.range.location, $0) } }
+            .map { (start: $0.range(at: 2).location, target: text.substring(with: $0.range(at: 2))) }
+    }
+
+    // 줄에 있는 []() 링크의 글과 주소. 이미지와 인라인 코드 안의 것은 뺀다.
+    public static func links(_ line: String) -> [(text: String, target: String)] {
+        guard line.contains("](") else { return [] }
+        let text = line as NSString
+        let all = NSRange(location: 0, length: text.length)
+        let code = inlineCode.matches(in: line, range: all).map(\.range)
+        return inlineLink.matches(in: line, range: all).compactMap { link in
+            guard text.character(at: link.range.location) != 33, link.range(at: 2).length > 0,
+                  !code.contains(where: { NSLocationInRange(link.range.location, $0) }) else { return nil }
+            return (text.substring(with: link.range(at: 1)), text.substring(with: link.range(at: 2)))
+        }
+    }
+
+    // []() 링크를 그 글로 바꾼다.
+    public static func withoutAddresses(_ text: String) -> String {
+        inlineLink.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "$1")
+    }
 
     // 줄의 column 칸에 있는 링크 주소. 없으면 nil.
     public static func at(_ line: String, _ column: Int) -> String? {

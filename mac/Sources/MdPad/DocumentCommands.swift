@@ -69,6 +69,7 @@ extension AppDelegate {
     func afterDocumentShown() {
         // 문서가 이미지 파일이면 그 문서를 띄운 칸마다 그림을 덮는다.
         for pane in panes { pane.showImage() }
+        refreshReadingMarks()
         scheduleSessionSave()
         refreshSidebarDocument()
         updateTitle()
@@ -257,6 +258,7 @@ extension AppDelegate {
         updateTitle()
         if pathChanged { updateFileWatch() }
         pushLater(url.path)
+        refreshReadingMarks()
         return true
     }
 

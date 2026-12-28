@@ -159,11 +159,15 @@ public final class Cancellation: @unchecked Sendable {
     }
 }
 
-public struct SearchHit {
+public struct SearchHit: Equatable {
     public let path: URL
     public let line: Int
     public let column: Int
     public let text: String
+
+    public init(path: URL, line: Int, column: Int, text: String) {
+        (self.path, self.line, self.column, self.text) = (path, line, column, text)
+    }
 }
 
 // 프로젝트의 파일 목록과 내용 검색. 사이드바와 같은 것을 숨긴다.

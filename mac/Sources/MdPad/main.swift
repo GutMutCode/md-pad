@@ -37,6 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var keyHintBottom: NSLayoutConstraint!
     lazy var sidebarPane = SidebarPane(self)
     lazy var mainSplit = SidebarSplitView(sidebar: sidebarPane, content: paneHost)
+    // 글쓰기 규칙 사이드 패널(RulesPanel).
+    let rulesPanel = RulesPanelView(frame: .zero)
+    let rulesDivider = NSBox()
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     // 편집 칸(EditorPane). 편집 명령은 모두 지금 칸(focused)의 편집기와 문서를 쓴다.
     var panes: [EditorPane] = []
@@ -128,6 +131,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     var pendingWatchPaths: Set<String> = []
     var externalSkippedHashes: [ObjectIdentifier: String] = [:]
     var fileWatchEnabled = false
+    // 장면 버전 비교(VersionCommands).
+    var comparePair: (left: OpenDocument, right: OpenDocument, title: String)?
+    var compareTimer: Timer?
+    // 글쓰기 규칙 패널 상태(RulesPanel).
+    lazy var rulesMenuItem: NSMenuItem = {
+        let item = NSMenuItem(title: "글쓰기 규칙", action: #selector(toggleRules), keyEquivalent: "g")
+        item.keyEquivalentModifierMask = [.command, .option]
+        return item
+    }()
+    var checkedRules: [ObjectIdentifier: Set<String>] = [:]
+    var rulesData: [(file: String, section: RuleSection)] = []
+    var foldedRules: Set<String> = []
+    weak var rulesDocument: OpenDocument?
+    var rulesRequest = 0
+    var rulesSectionHeaders: [(button: NSButton, name: String, item: (file: String, section: RuleSection))] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.loadNotesFolder()
@@ -159,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         updateTitle()
 
         if CommandLine.arguments.contains("--self-test") {
+            initRules()
             for url in pendingOpen { open(url) }
             // 메인 큐의 블록 안에서는 미리보기의 응답(메인 큐로 온다)을 기다릴 수 없으므로 타이머로 시작한다.
             Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in exit(SelfTest(self).run() ? 0 : 1) }
@@ -177,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             for url in pendingOpen { open(url) }
         }
         initBridge()
+        initRules()
         initFileWatch()
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.async { [self] in checkRecovery() }
@@ -224,6 +244,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let split = mainSplit
         split.translatesAutoresizingMaskIntoConstraints = false
         sidebarPane.isHidden = true
+        rulesDivider.boxType = .custom
+        rulesDivider.borderWidth = 0
+        rulesDivider.translatesAutoresizingMaskIntoConstraints = false
+        rulesDivider.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        rulesDivider.isHidden = true
+        rulesPanel.isHidden = true
+        let bodyArea = NSStackView(views: [split, rulesDivider, rulesPanel])
+        bodyArea.orientation = .horizontal
+        bodyArea.alignment = .top
+        bodyArea.spacing = 0
+        bodyArea.distribution = .fill
+        bodyArea.translatesAutoresizingMaskIntoConstraints = false
+        split.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        split.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         for label in [commandLabel] { label.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
         commandField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -239,7 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         tabs.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
         tabs.translatesAutoresizingMaskIntoConstraints = false
         tabs.isHidden = true
-        let tabArea = NSStackView(views: [tabs, split])
+        let tabArea = NSStackView(views: [tabs, bodyArea])
         tabArea.orientation = .vertical
         tabArea.alignment = .leading
         tabArea.spacing = 0
@@ -265,7 +299,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             titleStrip.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            split.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
+            bodyArea.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
+            split.heightAnchor.constraint(equalTo: bodyArea.heightAnchor),
+            rulesDivider.heightAnchor.constraint(equalTo: bodyArea.heightAnchor),
+            rulesPanel.heightAnchor.constraint(equalTo: bodyArea.heightAnchor),
             dashboard.topAnchor.constraint(equalTo: paneHost.topAnchor),
             dashboard.bottomAnchor.constraint(equalTo: paneHost.bottomAnchor),
             dashboard.leadingAnchor.constraint(equalTo: paneHost.leadingAnchor),
@@ -382,20 +419,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
             item("붙여넣기", #selector(NSText.paste(_:)), "v"),
             item("전체 선택", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add("서식", formatMenuItems(item) + [.separator(), item("링크 넣기…", #selector(insertLink), "k"), item("템플릿 넣기…", #selector(insertTemplate), "t", [.command, .shift])])
+        add("서식", formatMenuItems(item) + [
+            .separator(),
+            item("링크 넣기…", #selector(insertLink), "k"),
+            item("템플릿 넣기…", #selector(insertTemplate), "t", [.command, .shift]),
+            item("구역을 새 노트로 빼기…", #selector(extractNote), "e", [.command, .option]),
+        ])
         add("찾기", [
             item("문서에서 찾기", #selector(find), "f"),
             item("찾아 바꾸기", #selector(findReplace), "f", [.command, .option]),
             item("다음 찾기", #selector(findNext), "g"),
             item("이전 찾기", #selector(findPrevious), "g", [.command, .shift]),
             .separator(),
-        ] + finderMenuItems(item))
+        ] + finderMenuItems(item) + [
+            .separator(),
+            item("이 노트를 가리키는 노트…", #selector(pickBacklink), "b", [.command, .option]),
+            item("빈 체크박스 모아 보기…", #selector(pickOpenCheckbox), "q", [.command, .option]),
+            .separator(),
+            item("읽기 메모 남기기…", #selector(addReadingNote), "r", [.command, .option]),
+            item("읽기 메모 모아 보기…", #selector(pickReadingNote), "r", [.command, .option, .shift]),
+            item("설정에서 찾기…", #selector(pickSetting), "s", [.command, .option]),
+            .separator(),
+            item("장면의 버전 남기기", #selector(saveVersion), "v", [.command, .option]),
+            item("장면의 버전과 견주기…", #selector(compareVersion), "v", [.command, .option, .shift]),
+        ])
         lineNumbersMenuItem = item("줄 번호", #selector(toggleLineNumbers), "")
         relativeLineNumbersMenuItem = item("상대 줄 번호", #selector(toggleRelativeLineNumbers), "")
         showLineNumbers(number: lineNumbers.number, relative: lineNumbers.relative)
         add("보기", [
             item("시작 대시보드", #selector(showDashboard), ""),
             item("파일 사이드바", #selector(toggleSidebarPane), "e", [.command, .shift]),
+            rulesMenuItem,
             item("구역만 보기", #selector(toggleNarrow), "n", [.command, .shift]),
             submenu("테마", themeMenu),
             item("테마 고르기…", #selector(pickTheme), ""),
@@ -507,6 +561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     func textDidChange(_ notification: Notification) {
         updateTitle()
         scheduleRecoveryCopy()
+        refreshCompareSoon()
         if findBar.isOpen { findBar.update(jumpFromOrigin: false) } else if editor.highlight != nil { applyHighlights() }
         applySyntax()
         // 같은 문서를 띄운 다른 칸도 다시 칠한다.
@@ -526,14 +581,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         if findBar.isOpen || !findBar.query.isEmpty { findBar.isHidden = false; findBar.step(forward: false) }
     }
 
-    // 찾은 곳을 편집기 배경에 표시한다. 글에는 넣지 않는다.
+    // 찾은 곳과 버전 비교의 다른 곳을 편집기 배경에 표시한다. 글에는 넣지 않는다.
     func applyHighlights(_ pane: EditorPane? = nil) {
         let pane = pane ?? focused!
         guard let storage = pane.view.textStorage, let editor = pane.editor else { return }
         let all = NSRange(location: 0, length: storage.length)
         pane.layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        let changeColor = self.color("search", NSColor.systemYellow.withAlphaComponent(0.45))
+        for range in pane.changeMarks where NSMaxRange(range) <= storage.length {
+            pane.layout.addTemporaryAttribute(.backgroundColor, value: changeColor, forCharacterRange: range)
+        }
         for (range, isCurrent) in editor.highlightRanges() where NSMaxRange(range) <= storage.length {
-            let color = isCurrent ? self.color("searchCurrent", NSColor.systemOrange.withAlphaComponent(0.7)) : self.color("search", NSColor.systemYellow.withAlphaComponent(0.45))
+            let color = isCurrent ? self.color("searchCurrent", NSColor.systemOrange.withAlphaComponent(0.7)) : changeColor
             pane.layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: range)
         }
     }
@@ -555,7 +614,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     }
 
     // 링크를 따라간다. 웹 주소는 기본 브라우저로, 파일은 이 창에서, #제목은 그 제목으로 간다. 따라가지 못한 이유를 돌려준다.
-    func linkProblem(_ target: String) -> String? {
+    // from은 링크가 적힌 파일이고, 주지 않으면 지금 문서다.
+    func linkProblem(_ target: String, from: URL? = nil) -> String? {
         if Links.isWebAddress(target) {
             if let url = URL(string: target) { NSWorkspace.shared.open(url) }
             return nil
@@ -563,12 +623,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
 
         let (file, anchor) = Links.splitTarget(target)
         if !file.isEmpty {
-            guard let path else { return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다." }
-            let folder = path.deletingLastPathComponent()
+            guard let base = from ?? path else { return "문서를 저장해야 상대 경로 링크를 따라갈 수 있습니다." }
+            let folder = base.deletingLastPathComponent()
             guard let found = Links.resolveFile(file, documentFolder: folder, projectRoot: URL(fileURLWithPath: scopeFor(folder.path))) else {
                 return "파일을 찾을 수 없습니다: \(file)"
             }
             if let problem = openPath(found.path) { return problem }
+        } else if let from, let problem = openPath(from.path) {
+            return problem
         }
         if let anchor, !anchor.isEmpty {
             let text = editor.text

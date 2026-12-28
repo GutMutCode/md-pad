@@ -23,7 +23,8 @@ extension AppDelegate {
         case "ping": return BridgeResponse(ok: true, path: current.path?.path, name: current.name)
         case "get_active": return bridgeActive()
         case "insert": return bridgeInsert(request.text ?? "", request.mode ?? "cursor")
-        case "open": return bridgeOpen(request.path, splitPane: request.splitPane ?? false)
+        case "open": return bridgeOpen(request.path, splitPane: request.splitPane ?? false, heading: request.heading)
+        case "compare": return bridgeCompare(request.path)
         case "check_dirty": return bridgeCheckDirty(request.path)
         case "reload_if_clean": return bridgeReloadIfClean(request.path)
         case "close_draft": return bridgeCloseDraft(force: request.force ?? false)
@@ -42,10 +43,29 @@ extension AppDelegate {
         response.selectionLength = editor.selectionLength
         response.selectedText = editor.selectedText
         response.content = current.text
+        let lines = visibleLines()
+        response.visibleFirstLine = lines.first
+        response.visibleLastLine = lines.last
         response.openDocuments = documents.items.map {
             BridgeDocumentSummary(path: $0.path?.path, name: $0.name, isDirty: $0.isDirty, isCurrent: $0 === current)
         }
         return response
+    }
+
+    // 화면에 보이는 첫 줄과 마지막 줄(문서 전체 기준, 1부터). 스크롤만 하며 읽을 때 사용자가 보는 곳이다.
+    func visibleLines() -> (first: Int, last: Int) {
+        guard !current.isImage, let container = view.textContainer, let scroll = view.enclosingScrollView else { return (0, 0) }
+        let text = current.text as NSString
+        guard text.length > 0 else { return (1, 1) }
+        layout.ensureLayout(for: container)
+        let visible = scroll.documentVisibleRect.offsetBy(dx: -view.textContainerOrigin.x, dy: -view.textContainerOrigin.y)
+        let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
+        guard glyphs.length > 0 else { return (0, 0) }
+        let chars = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let map = OutlineMap(text)
+        let first = map.locate(min(chars.location, text.length)) + 1
+        let last = map.locate(min(max(chars.location, NSMaxRange(chars) - 1), text.length)) + 1
+        return (first, last)
     }
 
     func bridgePlace() -> BridgeResponse {
@@ -59,6 +79,7 @@ extension AppDelegate {
         let mode = mode.trimmingCharacters(in: .whitespaces).lowercased()
         let unified = Templates.unifyNewlines(text)
         if picker.isOpen { picker.close() }
+        if isDashboardOpen { hideDashboard(focusEditor: true) }
         if view.hasMarkedText() { view.unmarkText() }
 
         // 초안은 지금 글을 건드리지 않고 오른쪽 칸의 새 문서로 띄워서, 나란히 놓고 견주게 한다.
@@ -92,9 +113,10 @@ extension AppDelegate {
         return response
     }
 
-    func bridgeOpen(_ path: String?, splitPane split: Bool) -> BridgeResponse {
+    func bridgeOpen(_ path: String?, splitPane split: Bool, heading: String? = nil) -> BridgeResponse {
         guard let url = bridgeURL(path) else { return .failure("열 파일 경로가 비어 있습니다.") }
         if picker.isOpen { picker.close() }
+        if isDashboardOpen { hideDashboard(focusEditor: true) }
 
         let problem: String?
         if split {
@@ -105,9 +127,20 @@ extension AppDelegate {
         }
         if let problem { return .failure(problem) }
 
+        // 제목을 찾지 못해도 노트는 열렸으므로 그렇게 알린다.
+        var place = ""
+        if let heading, !heading.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !current.isImage {
+            editor.widen()
+            if let start = NoteLinks.headingStart(editor.text, query: heading) {
+                goTo(start, record: false)
+            } else {
+                place = " '\(heading)' 제목은 찾지 못했습니다."
+            }
+        }
+
         if window.isMiniaturized { window.deminiaturize(nil) }
         var response = BridgeResponse(ok: true, path: current.path?.path, name: current.name)
-        response.message = split ? "오른쪽 분할 칸에 '\(current.name)'을 열었습니다." : "'\(current.name)'을 열었습니다."
+        response.message = (split ? "오른쪽 분할 칸에 '\(current.name)'을 열었습니다." : "'\(current.name)'을 열었습니다.") + place
         return response
     }
 
@@ -130,6 +163,7 @@ extension AppDelegate {
 
         // 글 폴더의 파일이 바뀌었으니 앱에서 저장한 것처럼 조금 뒤에 Git으로 올린다.
         pushLater(url.path)
+        refreshReadingMarks()
         guard let open = findDocument(url) else {
             response.reloaded = false
             return response
@@ -156,6 +190,7 @@ extension AppDelegate {
         }
 
         if picker.isOpen { picker.close() }
+        if isDashboardOpen { hideDashboard(focusEditor: true) }
         if view.hasMarkedText() { view.unmarkText() }
         let count = bridgeDrafts.count
         for draft in bridgeDrafts {

@@ -149,6 +149,10 @@ extension AppDelegate {
     func checkExternalChanges(paths: Set<String>? = nil) {
         guard !syncBusy else { return }
 
+        // 다른 프로그램이나 AI가 앱을 거치지 않고 만들거나 고친 글도 올린다.
+        if let outside = paths?.first(where: { sync?.contains($0) == true }) { pushLater(outside) }
+
+        refreshReadingMarks()
         let result = reloadChanged { _ in true }
         for document in result.reloaded {
             externalSkippedHashes.removeValue(forKey: ObjectIdentifier(document))

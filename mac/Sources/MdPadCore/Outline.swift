@@ -149,6 +149,16 @@ public enum Outline {
     // 바로 아래 단계의 하위 제목. 단계를 건너뛴 제목(# 아래 ###)도 직계로 친다.
     public static func childHeadings(_ text: NSString, _ line: Int) -> [Int] { OutlineMap(text).childHeadings(line) }
 
+    // 줄의 체크박스: 표시했는가, 표시 글자의 자리(UTF-16), 뒤의 글. 체크박스가 아니면 nil.
+    public static func checkbox(_ line: String) -> (checked: Bool, mark: Int, text: String)? {
+        let ns = line as NSString
+        guard let match = checkboxPattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let markRange = match.range(at: 2)
+        let mark = ns.substring(with: markRange)
+        let rest = ns.substring(from: NSMaxRange(match.range)).trimmingCharacters(in: .whitespaces)
+        return (mark != " ", markRange.location, rest)
+    }
+
     // 제목이 감싸는 구역의 줄 범위. 제목 앞이면 nil.
     public static func sectionLines(_ text: NSString, _ line: Int, includeTrailingBlanks: Bool) -> (first: Int, last: Int)? {
         OutlineMap(text).sectionLines(line, includeTrailingBlanks: includeTrailingBlanks)
@@ -212,7 +222,11 @@ public struct OutlineMap {
         return (c == 96 || c == 126) && units[i + 1] == c && units[i + 2] == c
     }
 
-    func line(_ i: Int) -> String {
+    public func isCode(_ line: Int) -> Bool {
+        code[line]
+    }
+
+    public func line(_ i: Int) -> String {
         String(utf16CodeUnits: Array(units[spans[i].start..<spans[i].end]), count: spans[i].end - spans[i].start)
     }
 
@@ -252,7 +266,7 @@ public struct OutlineMap {
         levels.indices.compactMap { levels[$0] > 0 ? ($0, levels[$0]) : nil }
     }
 
-    func nearestHeading(_ line: Int) -> Int {
+    public func nearestHeading(_ line: Int) -> Int {
         for i in stride(from: line, through: 0, by: -1) where levels[i] > 0 { return i }
         return -1
     }

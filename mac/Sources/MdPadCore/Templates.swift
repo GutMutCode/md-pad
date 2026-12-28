@@ -11,15 +11,35 @@ public struct TemplateEntry: Equatable {
 // 글 폴더의 _templates/ 폴더에서 마크다운 템플릿을 읽고, 날짜·시간 변수를 채워 편집기에 넣는다. Windows의 Templates.cs와 같다.
 public enum Templates {
     public static let folderName = "_templates"
-    public static let sampleFileName = "게임_메모.md"
+    public static let sampleName = "게임_메모"
+    public static let analysisName = "작품_분석"
+    public static let sampleFileName = sampleName + ".md"
+    public static let builtIn = [sampleName, analysisName]
     static let maxPreviewLength = 80
 
     public static let sampleContent = """
         ## 게임 메모 ({{date}} {{time}})
 
-        - 상황:
-        - 메모:
-        - 다음 할 일:
+        - 상황: 
+        - 메모: 
+        - 다음 할 일: 
+        """
+
+    // 마음에 남은 장면에서 출발해, 내 글에 쓸 규칙까지 뽑는 순서다.
+    public static let analysisContent = """
+        ### {{date}} {{time}} | 작품 분석 — 장면 이름
+        - **기억에 남는 장면**: 
+        - **내 느낌**: 
+        - **인물들의 이유 (각자 무엇을 위해 움직였나)**:
+          - 
+        - **앞에서 깔아 둔 것 (이 장면을 위해 미리 보여 준 것)**:
+          - 
+        - **왜 먹혔나 (느낌을 원리로)**:
+          - 
+        - **이 장면이 하고 싶은 말**: 
+        - **뽑아낸 규칙 ("무엇을 위해 무엇을 한다")**:
+          - 
+        - **규칙을 넣은 곳**: 
         """
 
     public static func folder(_ notesRoot: String) -> String {
@@ -46,13 +66,14 @@ public enum Templates {
         TextFile.read(URL(fileURLWithPath: path))
     }
 
-    // _templates/ 폴더와 기본 샘플 템플릿(게임_메모.md)을 만든다. 이미 파일이 있으면 덮어쓰지 않는다.
-    public static func createSample(_ notesRoot: String) throws -> String {
+    // _templates/ 폴더와 기본 템플릿을 만든다. 이미 파일이 있으면 덮어쓰지 않는다.
+    public static func createSample(_ notesRoot: String, name: String = sampleName) throws -> String {
         let folder = folder(notesRoot)
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let path = (folder as NSString).appendingPathComponent(sampleFileName)
+        let path = (folder as NSString).appendingPathComponent(name + ".md")
         if !FileManager.default.fileExists(atPath: path) {
-            try sampleContent.write(toFile: path, atomically: true, encoding: .utf8)
+            let content = name == analysisName ? analysisContent : sampleContent
+            try content.write(toFile: path, atomically: true, encoding: .utf8)
         }
         return path
     }

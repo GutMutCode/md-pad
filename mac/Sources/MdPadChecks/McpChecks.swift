@@ -251,8 +251,8 @@ func mcpChecks() {
     check("rpc: initialize answers with the client's version", ((hello?["result"] as? [String: Any])?["protocolVersion"] as? String) ?? "", "2025-06-18")
     check("rpc: a notification gets no answer", server.handle(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
     let tools = (answer(#"{"jsonrpc":"2.0","id":"t","method":"tools/list"}"#)?["result"] as? [String: Any])?["tools"] as? [[String: Any]]
-    check("rpc: the tools of Windows and close_draft", (tools ?? []).compactMap { $0["name"] as? String }.joined(separator: " "),
-          "get_workspace_status list_notes search_notes read_note list_templates render_template create_note append_note update_section get_active_editor insert_in_editor open_note_in_app close_draft sync_notes")
+    check("rpc: all 25 tools match Windows", (tools ?? []).compactMap { $0["name"] as? String }.joined(separator: " "),
+          "get_workspace_status list_notes search_notes read_note list_templates render_template create_note append_note update_section get_backlinks list_open_checkboxes extract_section set_checkbox add_reading_note find_setting save_version list_versions compare_version get_writing_rules record_idea get_active_editor insert_in_editor open_note_in_app close_draft sync_notes")
     check("rpc: required arguments are named", (((tools?[2]["inputSchema"] as? [String: Any])?["required"]) as? [String]) == ["query"])
     check("rpc: a string id comes back as a string", answer(#"{"jsonrpc":"2.0","id":"t","method":"ping"}"#)?["id"] as? String == "t")
 

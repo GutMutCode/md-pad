@@ -57,7 +57,9 @@ extension AppDelegate {
         checkExternalChanges()
         // 돌아왔으면 넘어갈 때 잡아 둔 올리기는 그만두고, 글쓰기를 멈췄을 때 올리기로 둔다.
         leaveTimer?.invalidate()
-        if Date().timeIntervalSince(lastPull) >= AppDelegate.pullInterval { pullNow() }
+        guard Date().timeIntervalSince(lastPull) >= AppDelegate.pullInterval else { return }
+        // 켜고 처음에는 앱이 꺼져 있는 동안 바뀐 글과 지난번에 못 올린 커밋도 올린다.
+        if lastPull == .distantPast { pushNow() } else { pullNow() }
     }
 
     func applicationDidResignActive(_ notification: Notification) {

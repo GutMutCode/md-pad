@@ -37,6 +37,16 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     static let heightShare: CGFloat = 0.8
     static let leastMaxHeight: CGFloat = 120
 
+    // 읽기 메모가 붙은 자리의 밑줄(ReadingNotes).
+    private(set) var readingNotes: [ReadingNote] = []
+    var readingMarkColor = NSColor.systemOrange
+
+    func setReadingNotes(_ notes: [ReadingNote]) {
+        guard notes != readingNotes else { return }
+        readingNotes = notes
+        for view in textContainers.compactMap(\.textView) { view.needsDisplay = true }
+    }
+
     override init() {
         super.init()
         delegate = self
@@ -414,6 +424,29 @@ final class HidingLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         }
         drawSymbols(chars, at: origin)
         drawPictures(chars, at: origin)
+        drawReadingMarks(chars, at: origin)
+    }
+
+    // 읽기 메모가 붙은 글자에 밑줄을 긋는다. 화면에만 그리므로 글은 그대로다.
+    private func drawReadingMarks(_ chars: NSRange, at origin: NSPoint) {
+        guard !readingNotes.isEmpty, let storage = textStorage, let container = textContainers.first, chars.location < storage.length else { return }
+        let text = storage.string as NSString
+        let visibleEnd = NSMaxRange(chars)
+        readingMarkColor.setStroke()
+        for (note, start) in ReadingNotes.locate(readingNotes, in: text) {
+            let length = (note.quote as NSString).length
+            guard start >= 0, length > 0, start < visibleEnd, start + length > chars.location, start + length <= storage.length else { continue }
+            let glyphs = glyphRange(forCharacterRange: NSRange(location: start, length: length), actualCharacterRange: nil)
+            guard glyphs.length > 0 else { continue }
+            enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
+                let path = NSBezierPath()
+                path.lineWidth = 2
+                let y = origin.y + rect.maxY - 1
+                path.move(to: NSPoint(x: origin.x + rect.minX, y: y))
+                path.line(to: NSPoint(x: origin.x + rect.maxX, y: y))
+                path.stroke()
+            }
+        }
     }
 
     // 글 속 이미지를 그린다. 글 대신 그리는 그림은 빈칸 자리에, 글을 보여 주는 줄의 그림은 그 줄의 첫 조각 위에 그린다.
@@ -697,6 +730,66 @@ final class EditorView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         onMouseUp?()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        updateReadingToolTip(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if toolTip != nil { toolTip = nil }
+    }
+
+    // 마우스가 읽기 메모 밑줄 위에 있으면 메모를 툴팁으로 보여 준다.
+    func updateReadingToolTip(at point: NSPoint) {
+        guard let hiding = layoutManager as? HidingLayoutManager, !hiding.readingNotes.isEmpty,
+              let storage = textStorage, let container = textContainer else {
+            if toolTip != nil { toolTip = nil }
+            return
+        }
+        let containerPoint = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        var fraction: CGFloat = 0
+        let glyph = hiding.glyphIndex(for: containerPoint, in: container, fractionOfDistanceThroughGlyph: &fraction)
+        let rect = hiding.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+        guard rect.insetBy(dx: -2, dy: -2).contains(containerPoint) else {
+            if toolTip != nil { toolTip = nil }
+            return
+        }
+        let offset = hiding.characterIndexForGlyph(at: glyph)
+        let comments = ReadingNotes.locate(hiding.readingNotes, in: storage.string as NSString)
+            .filter { found in
+                let len = (found.note.quote as NSString).length
+                return found.start >= 0 && offset >= found.start && offset <= found.start + len
+            }
+            .map(\.note.comment)
+        let nextTip = comments.isEmpty ? nil : comments.joined(separator: "\n")
+        if toolTip != nextTip { toolTip = nextTip }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        func addItem(_ title: String, _ selector: Selector) {
+            let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        addItem("템플릿 넣기…", #selector(AppDelegate.insertTemplate))
+        addItem("구역을 새 노트로 빼기…", #selector(AppDelegate.extractNote))
+        menu.addItem(.separator())
+        addItem("읽기 메모 남기기…", #selector(AppDelegate.addReadingNote))
+        addItem("설정에서 찾기…", #selector(AppDelegate.pickSetting))
+        menu.addItem(.separator())
+        addItem("장면의 버전 남기기", #selector(AppDelegate.saveVersion))
+        addItem("장면의 버전과 견주기…", #selector(AppDelegate.compareVersion))
+        return menu
     }
 
     override func keyDown(with event: NSEvent) {

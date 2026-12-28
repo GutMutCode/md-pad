@@ -45,6 +45,7 @@ extension AppDelegate {
         sidebarPane.scroll.backgroundColor = panel
         sidebarPane.table.backgroundColor = panel
         applyDashboardTheme()
+        applyRulesTheme()
         sidebarPane.iconColor = { [unowned self] name in color(theme?.colorKey(name) ?? name, .secondaryLabelColor) }
         sidebarPane.table.reloadData()
         applyFontSize()
@@ -65,6 +66,7 @@ extension AppDelegate {
         pane.view.insertionPointColor = color("cursor", .textColor)
         pane.view.selectedTextAttributes = [.backgroundColor: color("selection", .selectedTextBackgroundColor)]
         pane.layout.placeholderColor = color("muted", .secondaryLabelColor)
+        pane.layout.readingMarkColor = color("searchCurrent", .systemOrange)
         pane.lineNumbers.lineColor = color("muted", .secondaryLabelColor)
         pane.lineNumbers.caretLineColor = color("foreground", .textColor)
         pane.lineNumbers.needsDisplay = true
@@ -121,6 +123,11 @@ extension AppDelegate {
         guard let storage = pane.view.textStorage, let theme else { return }
         let all = NSRange(location: 0, length: storage.length)
         pane.layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        // AI의 말을 먼저 칠해, 그 안의 링크와 코드는 제 색을 지킨다.
+        let aiColor = NSColor(theme, "marker") ?? .secondaryLabelColor
+        for span in AiMarks.spans(storage.string as NSString) where NSMaxRange(span) <= storage.length {
+            pane.layout.addTemporaryAttribute(.foregroundColor, value: aiColor, forCharacterRange: span)
+        }
         var colors: [MarkdownHighlight.Kind: NSColor] = [:]
         let spans = MarkdownHighlight.spans(storage.string as NSString)
         applyLook(spans, pane)

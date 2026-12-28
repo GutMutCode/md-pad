@@ -17,6 +17,8 @@ final class EditorPane {
     var rawLine: NSRange?
     // 이미지 파일을 연 문서는 편집기 위에 그림을 덮어 보여 준다.
     let cover = ImageCover()
+    // 버전을 견줄 때 다른 곳의 자리(ChangeMarks).
+    private(set) var changeMarks: [NSRange] = []
     private var imageObserver: NSObjectProtocol?
 
     init() {
@@ -75,6 +77,18 @@ final class EditorPane {
         if let editor { editor.switchTo(next.state) } else { editor = EditorBuffer(document: next.state) }
         attachStorage()
         showImage()
+        loadReadingMarks()
+    }
+
+    func loadReadingMarks() {
+        let notes = ReadingNotes.read(for: document?.path?.path).filter { !$0.done && !$0.quote.isEmpty }
+        layout.setReadingNotes(notes)
+    }
+
+    func setChangeMarks(_ marks: [NSRange]) -> Bool {
+        guard marks != changeMarks else { return false }
+        changeMarks = marks
+        return true
     }
 
     // 그림 파일이 바뀌었을 수 있을 때(다른 프로그램에서 돌아왔을 때). 다시 그리면서 파일을 한 번 더 본다.
@@ -192,6 +206,7 @@ extension AppDelegate {
     func updatePaneLabels() {
         let split = panes.count > 1
         updateTitleStrip()
+        refreshCompare()
         for pane in panes {
             pane.label.isHidden = !split
             pane.root.needsLayout = true

@@ -851,6 +851,22 @@ public final class VimMode {
             else if c == "n" { host.run(.newNote) }
             // 글 폴더의 _templates/에서 템플릿을 골라 넣는다.
             else if c == "t" { host.run(.insertTemplate) }
+            // 커서가 있는 구역을 새 노트로 뺀다(extract).
+            else if c == "e" { host.run(.extractNote) }
+            // 이 노트를 가리키는 노트(backlinks).
+            else if c == "b" { host.run(.backlinks) }
+            // 여러 노트의 빈 체크박스(questions).
+            else if c == "q" { host.run(.openCheckboxes) }
+            // 읽다가 걸린 곳에 메모를 붙이고(remark), 붙인 메모를 모아 본다.
+            else if c == "r" { host.run(.addReadingNote) }
+            else if c == "R" { host.run(.pickReadingNote) }
+            // 커서의 단어를 설정 노트에서 찾는다(setting).
+            else if c == "s" { host.run(.findSetting) }
+            // 장면의 버전을 남기고(version), 남긴 버전과 견준다.
+            else if c == "v" { host.run(.saveVersion) }
+            else if c == "V" { host.run(.compareVersion) }
+            // 글쓰기 규칙을 옆에 띄운다(guide).
+            else if c == "g" { host.run(.toggleRules) }
             else { message = "없는 명령입니다: SPC n \(c)" }
         case VimMode.openPrefix:
             if c == "p" { host.toggleSidebar() } else { message = "없는 명령입니다: SPC o \(c)" }

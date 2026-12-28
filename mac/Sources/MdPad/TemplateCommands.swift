@@ -13,24 +13,35 @@ extension AppDelegate {
         let notes = NotesFolder.current.path
         let templates = Templates.list(notes)
         if templates.isEmpty {
-            // 템플릿이 없으면 샘플을 만들어 바로 써 보거나 고쳐 쓰게 한다.
+            // 템플릿이 없으면 샘플이나 작품 분석 틀을 만들어 바로 써 보거나 고쳐 쓰게 한다.
             let items = [
                 PickerItem("샘플 템플릿 만들고 바로 넣기 (\(Templates.sampleFileName))", "\(Templates.folderName)/\(Templates.sampleFileName)을 만들어 지금 문서에 넣음", "insert", words: "샘플 생성 게임 메모"),
                 PickerItem("샘플 템플릿 만들고 편집하기 (\(Templates.sampleFileName))", "\(Templates.folderName)/\(Templates.sampleFileName)을 만들어 편집기로 엶", "open", words: "샘플 생성 편집 게임 메모"),
+                PickerItem("작품 분석 틀 만들고 바로 넣기 (\(Templates.analysisName).md)", "\(Templates.folderName)/\(Templates.analysisName).md를 만들어 지금 문서에 넣음", "analysis", words: "작품 분석 생성"),
             ]
             picker.open("템플릿 없음 (\(Templates.folder(notes))에 .md 파일을 두세요)", items: items) { [unowned self] item, _ in
-                guard let action = item?.value as? String, let sample = createSampleTemplate() else { return }
+                guard let action = item?.value as? String else { return }
+                let name = action == "analysis" ? Templates.analysisName : Templates.sampleName
+                guard let sample = createSampleTemplate(name) else { return }
                 if action == "open" {
                     _ = goToFile(URL(fileURLWithPath: sample))
                     return
                 }
-                insertTemplateFile(sample, Templates.sampleFileName, appendAtBottom: picker.acceptedWithShift)
+                insertTemplateFile(sample, name + ".md", appendAtBottom: picker.acceptedWithShift)
             }
             return
         }
 
-        let items = templates.map { PickerItem($0.name, $0.preview, $0, words: $0.relativePath) }
+        var items = templates.map { PickerItem($0.name, $0.preview, $0, words: $0.relativePath) }
+        // 아직 없는 기본 템플릿은 고르면 _templates/에 만들고 넣는다. 만든 뒤에는 마음대로 고쳐 쓴다.
+        for name in Templates.builtIn where !templates.contains(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) {
+            items.append(PickerItem(name, "기본 템플릿 · 고르면 만들어 넣습니다", name))
+        }
         picker.open("템플릿 넣기 · Return 커서 자리 · Shift+Return 문서 아래에 추가", items: items) { [unowned self] item, _ in
+            if let name = item?.value as? String, let created = createSampleTemplate(name) {
+                insertTemplateFile(created, name + ".md", appendAtBottom: picker.acceptedWithShift)
+                return
+            }
             guard let entry = item?.value as? TemplateEntry else { return }
             insertTemplateFile(entry.fullPath, entry.relativePath, appendAtBottom: picker.acceptedWithShift)
         }
@@ -56,9 +67,9 @@ extension AppDelegate {
         return true
     }
 
-    func createSampleTemplate() -> String? {
+    func createSampleTemplate(_ name: String = Templates.sampleName) -> String? {
         do {
-            let path = try Templates.createSample(NotesFolder.ensure().path)
+            let path = try Templates.createSample(NotesFolder.ensure().path, name: name)
             pushLater(path)
             refreshSidebarFiles()
             return path

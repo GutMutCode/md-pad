@@ -50,7 +50,7 @@ public final class McpServer {
             "protocolVersion": .string(params["protocolVersion"] as? String ?? "2024-11-05"),
             "capabilities": ["tools": [:]],
             "serverInfo": ["name": "mdpad-mcp", "version": "0.1.0"],
-            "instructions": "MdPad local notes, templates, and live editor MCP server. Always respect unsaved edits in MdPad and use insert_in_editor (mode: split_draft or cursor) when editing an open document interactively. After a split_draft is applied to the note or rejected, call close_draft so the draft pane does not linger.",
+            "instructions": "MdPad local notes, templates, and live editor MCP server. Always respect unsaved edits in MdPad and use insert_in_editor (mode: split_draft or cursor) when editing an open document interactively. After a split_draft is applied to the note or rejected, call close_draft so the draft pane does not linger. While talking with the user about their writing, record decisions, ideas and open questions with record_idea as they come up, without waiting to be asked. Before drafting or rewriting a scene, read get_writing_rules, and keep every draft with save_version so no earlier version is lost.",
         ]
     }
 
@@ -74,9 +74,31 @@ public final class McpServer {
                 data = try service.appendNote(path: string("path") ?? "", content: string("content"), template: string("template"), withDivider: bool("with_divider", true))
             case "update_section":
                 data = try service.updateSection(path: string("path") ?? "", heading: string("heading") ?? "", content: string("content") ?? "", replaceHeading: bool("replace_heading", false))
+            case "get_backlinks":
+                data = try service.getBacklinks(path: string("path") ?? "", limit: int("limit", 100))
+            case "list_open_checkboxes":
+                data = try service.listOpenCheckboxes(subfolder: string("subfolder"), query: string("query"), limit: int("limit", 100))
+            case "extract_section":
+                data = try service.extractSection(path: string("path") ?? "", heading: string("heading") ?? "", title: string("title"))
+            case "set_checkbox":
+                data = try service.setCheckbox(path: string("path") ?? "", text: string("text") ?? "", checked: bool("checked", true), line: int("line", 0))
+            case "add_reading_note":
+                data = try service.addReadingNote(path: string("path"), comment: string("comment") ?? "", quote: string("quote"))
+            case "find_setting":
+                data = try service.findSetting(path: string("path"), word: string("word") ?? "")
+            case "save_version":
+                data = try service.saveVersion(path: string("path"), heading: string("heading"), text: string("text"), title: string("title"))
+            case "list_versions":
+                data = try service.listVersions(path: string("path"))
+            case "compare_version":
+                data = try service.compareVersion(path: string("path") ?? "")
+            case "get_writing_rules":
+                data = try service.getWritingRules(path: string("path"))
+            case "record_idea":
+                data = try service.recordIdea(text: string("text") ?? "", kind: string("kind"), speaker: string("speaker"), about: string("about"))
             case "get_active_editor": data = service.activeEditor()
             case "insert_in_editor": data = try service.insertInEditor(text: string("text"), template: string("template"), mode: string("mode") ?? "cursor")
-            case "open_note_in_app": data = try service.openNoteInApp(path: string("path") ?? "", splitPane: bool("split_pane", false))
+            case "open_note_in_app": data = try service.openNoteInApp(path: string("path") ?? "", splitPane: bool("split_pane", false), heading: string("heading"))
             case "close_draft": data = try service.closeDraft(discardChanges: bool("discard_changes", false))
             case "sync_notes": data = try service.syncNotes()
             default: throw ToolError("Unknown tool: \(name)")
@@ -145,18 +167,76 @@ public final class McpServer {
              ("heading", "string", "수정할 헤딩 제목 텍스트"),
              ("content", "string", "헤딩 아래에 들어갈 새 본문 내용"),
              ("replace_heading", "boolean", "헤딩 줄 자체도 content로 교체할지 여부 (기본 false)")),
+        tool("get_backlinks",
+             "이 노트를 가리키는 링크가 있는 노트와 줄을 찾는다. 노트를 옮기거나 고치기 전에 어디에서 이어지는지 볼 때 쓴다. 저장된 파일을 보고, 코드 안의 링크와 자기 자신의 링크는 뺀다.",
+             required: ["path"],
+             ("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+             ("limit", "integer", "최대 반환 개수 (기본 100)")),
+        tool("list_open_checkboxes",
+             "여러 노트의 빈 체크박스(- [ ] 글)를 모아 노트·줄·속한 제목과 함께 반환한다. 답하지 않은 질문이나 남은 할 일을 볼 때 쓴다. 저장된 파일을 보고, 글이 없는 체크박스·코드·_templates/는 뺀다.",
+             ("subfolder", "string", "찾을 하위 폴더 (선택)"),
+             ("query", "string", "글·노트 경로·제목에 모두 들어 있어야 할 낱말들 (띄어쓰기로 나눔, 선택)"),
+             ("limit", "integer", "최대 반환 개수 (기본 100)")),
+        tool("extract_section",
+             "제목 하나의 구역을 하위 제목까지 새 노트로 옮기고 원래 자리에 링크를 남긴다. 새 노트에는 '나온 곳' 링크가 붙고, 옮긴 글의 상대 링크는 같은 파일을 가리키게 고친다. 같은 이름의 노트가 있거나 미저장 편집 중이면 옮기지 않는다.",
+             required: ["path", "heading"],
+             ("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+             ("heading", "string", "옮길 구역의 제목 텍스트"),
+             ("title", "string", "새 노트 제목. 원래 노트의 폴더에 만들고 '폴더/제목'으로 그 하위 폴더를 지정할 수 있다 (기본: 구역의 제목)")),
+        tool("set_checkbox",
+             "노트에서 글이 맞는 체크박스 하나를 표시하거나 표시를 지운다. 맞는 것이 여럿이면 고치지 않고 줄 번호를 알려 준다. 미저장 편집 중이면 차단한다.",
+             required: ["path", "text"],
+             ("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
+             ("text", "string", "체크박스 뒤의 글 (전체 또는 일부)"),
+             ("checked", "boolean", "true면 표시, false면 지움 (기본 true)"),
+             ("line", "integer", "같은 글이 여럿일 때 고를 줄 번호 (선택)")),
+        tool("add_reading_note",
+             "사용자가 글을 읽다가 '여기 걸려', '이 문장 지루해'처럼 말하면 원고를 고치지 않고 그 자리에 메모를 붙인다. 메모는 글 옆의 '이름_읽기메모.md'에 체크박스로 쌓이고, 앱은 인용한 글자에 밑줄을 긋는다. 어디인지 말하지 않았으면 get_active_editor의 선택한 글과 화면에 보이는 줄(visible_first_line~visible_last_line)로 짐작하고, 그래도 모르면 묻는다. 고친 메모는 set_checkbox로 표시한다.",
+             required: ["comment"],
+             ("comment", "string", "걸린 까닭. 사용자의 말을 그대로 살려 쓴다"),
+             ("quote", "string", "메모를 붙일 글자. 글의 한 줄 안에서 글자 그대로, 한 곳만 맞게 고른다 (기본: 앱에서 고른 글, 없으면 글 전체에 대한 메모)"),
+             ("path", "string", "읽는 글의 경로 (기본: 앱에서 지금 보는 글)")),
+        tool("find_setting",
+             "원고에 나온 단어를 설정 노트에서 찾아 항목의 이름·설명·줄 번호를 반환한다. 읽는 글과 가장 가까운 폴더에서 이름에 설정·세계관·용어·인물이 든 노트를 보고, 제목·표의 첫 칸·굵은 글로 시작하는 목록을 항목으로 본다. 원고의 설정이나 까닭을 물으면 짐작하기 전에 먼저 쓴다.",
+             required: ["word"],
+             ("word", "string", "찾을 단어 (조사가 붙어도 됨)"),
+             ("path", "string", "원고의 경로 (기본: 앱에서 지금 보는 글)")),
+        tool("save_version",
+             "장면의 지금 글이나 초안을 버전으로 남긴다. 사용자의 장면을 고쳐 쓰기 전에, 그리고 대화에서 장면 초안을 새로 쓸 때마다 부탁이 없어도 남겨 앞의 초안을 잃지 않게 한다. 원래 글은 고치지 않는다. 버전은 글 옆의 _버전/글이름/ 폴더에 쌓이고, 마지막 버전과 같으면 새로 만들지 않는다.",
+             ("path", "string", "장면이 든 글의 경로. 초안을 아직 글에 넣지 않았으면 그 이야기의 노트 (기본: 앱에서 지금 보는 글)"),
+             ("heading", "string", "남길 장면의 제목 (기본: 앱에서 커서가 있는 장면, 앱에서 보는 글이 아니면 글 전체)"),
+             ("text", "string", "아직 글에 넣지 않은 초안을 남길 때 그 글"),
+             ("title", "string", "text를 남길 때 장면의 제목. 같은 장면은 늘 같은 제목으로 쓴다")),
+        tool("list_versions",
+             "글에 남겨 둔 버전의 경로·시각·장면 제목을 새것부터 반환한다. 내용은 read_note로 읽는다.",
+             ("path", "string", "글의 경로 (기본: 앱에서 지금 보는 글)")),
+        tool("compare_version",
+             "실행 중인 MdPad에서 지금 글과 남겨 둔 버전을 좌우로 띄우고 다른 곳을 칠한다. 사용자가 앞의 초안과 견주어 보고 싶어 할 때 쓴다.",
+             required: ["path"],
+             ("path", "string", "list_versions나 save_version이 준 버전의 경로")),
+        tool("get_writing_rules",
+             "글과 가장 가까운 글쓰기 규칙 노트(이름에 '규칙'이 든 노트)에서 규칙과 설명을 구역(section)과 규칙이 나온 노트의 링크(sources)까지 읽는다. 장면을 쓸 때는 문장 규칙, 줄거리를 짤 때는 이야기 규칙처럼 하는 일에 맞는 구역을 따른다. 사용자의 글이나 장면을 쓰거나 고치기 전에 읽고 따른다.",
+             ("path", "string", "쓰려는 글의 경로 (기본: 앱에서 지금 보는 글)")),
+        tool("record_idea",
+             "글이나 작품을 두고 대화하다가 사용자가 정한 것, 떠올린 생각, 답하지 않은 질문이 나오면 적어 달라고 하지 않아도 그때마다 한 줄씩 '아이디어_모음.md'에 쌓는다. 날짜별로 모이고 같은 줄은 다시 적지 않는다. 글쓰기와 상관없는 말, 회사 일, 다른 사람의 사적인 일은 적지 않는다. 적은 뒤에는 무엇을 적었는지 짧게 알린다.",
+             required: ["text", "speaker"],
+             ("text", "string", "적을 생각 한 가지. 사용자의 말을 그대로 살리고, 하지 않은 말을 보태지 않는다"),
+             ("speaker", "string", "꺼낸 사람: 'user' 또는 'ai'. ai면 줄에 (AI)가 붙는다. AI가 꺼냈고 사용자가 분명히 받아들이지 않은 말은 ai다"),
+             ("kind", "string", "'idea'(기본), 'decision'(사용자가 분명히 정한 것), 'question'(아직 답하지 않은 질문, 빈 체크박스로 적음)"),
+             ("about", "string", "이야기하는 글이나 작품 폴더의 경로. 그 폴더에 쌓는다 (기본: 글 폴더의 맨 위)")),
         tool("get_active_editor",
-             "실행 중인 MdPad 창에 현재 열려 있는 문서, 커서 위치, 선택한 텍스트, 열린 탭 목록을 실시간으로 읽는다."),
+             "실행 중인 MdPad 창에 현재 열려 있는 문서, 커서 위치, 선택한 텍스트, 화면에 보이는 줄, 열린 탭 목록을 실시간으로 읽는다."),
         tool("insert_in_editor",
              "실행 중인 MdPad 편집기에 텍스트나 렌더링된 템플릿을 실시간으로 넣는다. 실행 취소 1회로 복구 가능하며, split_draft 모드는 오른쪽 분할 칸에 초안을 띄운다. 띄운 초안을 문서에 적용했거나 쓰지 않게 되면 close_draft로 닫는다.",
              ("text", "string", "삽입할 마크다운 텍스트 (선택)"),
              ("template", "string", "렌더링해 삽입할 _templates/ 템플릿 이름 (선택)"),
              ("mode", "string", "'cursor'(커서/선택 위치 삽입, 기본), 'append'(문서 끝 --- 추가), 'split_draft'(오른쪽 분할 칸에 새 초안 문서로 열기)")),
         tool("open_note_in_app",
-             "실행 중인 MdPad 창에서 지정한 노트(또는 'today')를 연다.",
+             "실행 중인 MdPad 창에서 지정한 노트(또는 'today')를 연다. heading을 주면 그 제목으로 간다.",
              required: ["path"],
              ("path", "string", "글 폴더 기준 상대 경로 또는 'today'"),
-             ("split_pane", "boolean", "오른쪽 분할 칸으로 열지 여부 (기본 false)")),
+             ("split_pane", "boolean", "오른쪽 분할 칸으로 열지 여부 (기본 false)"),
+             ("heading", "string", "연 뒤 커서를 옮길 제목 텍스트 (선택)")),
         tool("close_draft",
              "insert_in_editor의 split_draft로 오른쪽 칸에 띄운 초안과 그 칸을 닫는다. 초안을 원래 문서에 적용한 직후에 부른다. 사용자가 초안을 고쳤으면 거절하므로, 고친 글을 반영했거나 버려도 될 때만 discard_changes를 켠다.",
              ("discard_changes", "boolean", "사용자가 고친 초안도 버리고 닫을지 여부 (기본 false)")),

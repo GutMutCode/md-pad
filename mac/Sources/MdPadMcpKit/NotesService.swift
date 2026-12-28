@@ -21,13 +21,24 @@ public final class NotesService {
     let socketPath: String
     let fixedNotesRoot: String?
     let now: () -> Date
+    public let backgroundSync: BackgroundSync
 
     // 확인 프로그램은 폴더와 소켓, 시각을 정해서 만든다.
-    public init(dataFolder: URL = AppBridge.dataFolder, notesRoot: String? = nil, socketPath: String? = nil, now: @escaping () -> Date = Date.init) {
+    public init(dataFolder: URL = AppBridge.dataFolder, notesRoot: String? = nil, socketPath: String? = nil, pushDelay: TimeInterval = 60, isSyncEnabled: (() -> Bool)? = nil, now: @escaping () -> Date = Date.init) {
         self.dataFolder = dataFolder
         self.fixedNotesRoot = notesRoot
-        self.socketPath = socketPath ?? AppBridge.socketPath(in: dataFolder)
+        let resolvedSocket = socketPath ?? AppBridge.socketPath(in: dataFolder)
+        self.socketPath = resolvedSocket
         self.now = now
+        self.backgroundSync = BackgroundSync(dataFolder: dataFolder, socketPath: resolvedSocket, delay: pushDelay, isSyncEnabled: isSyncEnabled)
+    }
+
+    // 노트를 고친 뒤에 부른다. 앱이 켜져 있으면 다시 읽고 올리게 하고, 꺼져 있으면 여기서 올린다. 앱이 다시 읽었으면 true.
+    @discardableResult
+    func notifyChanged(_ path: String) -> Bool {
+        if let response = send(BridgeRequest("reload_if_clean", path: path)) { return response.reloaded ?? false }
+        backgroundSync.later(notesRoot)
+        return false
     }
 
     // 앱이 쓰는 글 폴더. 사용자가 설정에서 고른 폴더는 앱의 설정에서 읽는다. 앱에서 바꾸면 다음 요청부터 따라간다.
@@ -105,6 +116,8 @@ public final class NotesService {
             "templates_folder": .string(relative(templatesRoot)),
             "template_count": .int(Templates.list(notesRoot).count),
             "git_sync_available": .bool(GitSync.at(notesRoot) != nil),
+            "background_push_pending": .bool(backgroundSync.isPending),
+            "background_push_error": JSON(backgroundSync.lastError),
             "app_running": .bool(running),
             "active_document": running ? [
                 "path": JSON(live?.path.map(relative)),
@@ -244,12 +257,13 @@ public final class NotesService {
         }
 
         try write(note.path, body)
-        let notice = send(BridgeRequest(openInApp ? "open" : "reload_if_clean", path: note.path))
+        _ = notifyChanged(note.path)
+        let opened = openInApp && send(BridgeRequest("open", path: note.path))?.ok == true
         return [
             "path": .string(relative(note.path)),
             "full_path": .string(note.path),
             "title": .string(note.title),
-            "opened_in_app": .bool(openInApp && notice?.ok == true),
+            "opened_in_app": .bool(opened),
         ]
     }
 
@@ -282,7 +296,7 @@ public final class NotesService {
         let insertion = withDivider || place.start == 0 ? place.insertion : newline + newline + block
         try write(full, text.replacingCharacters(in: NSRange(location: place.start, length: place.length), with: insertion) + newline)
 
-        let reloaded = send(BridgeRequest("reload_if_clean", path: full))?.reloaded ?? false
+        let reloaded = notifyChanged(full)
         return ["path": .string(relative(full)), "appended_length": .int((block as NSString).length), "reloaded_in_app": .bool(reloaded)]
     }
 
@@ -296,17 +310,7 @@ public final class NotesService {
         let newline = text.contains("\r\n") ? "\r\n" : "\n"
         let lines = NotesService.lines(text)
         let headings = NotesService.headings(text)
-        let wanted = NotesService.headingTitle(query)
-        var matches = headings.filter { $0.title.compare(wanted, options: .caseInsensitive) == .orderedSame }
-        if matches.isEmpty { matches = headings.filter { $0.title.range(of: wanted, options: .caseInsensitive) != nil } }
-        if matches.isEmpty {
-            throw ToolError("'\(query)' 제목을 찾지 못했습니다. 문서 제목: \(headings.map(\.title).joined(separator: ", "))")
-        }
-        if matches.count > 1 {
-            throw ToolError("'\(query)'에 맞는 제목이 여러 개입니다: \(matches.map { "L\($0.line) \($0.title)" }.joined(separator: ", ")). 정확한 제목을 지정하세요.")
-        }
-
-        let target = matches[0]
+        let target = try NotesService.findHeading(headings, query: query)
         let start = target.line - 1
         let end = headings.first { $0.line > target.line && $0.level <= target.level }.map { $0.line - 1 } ?? lines.count
 
@@ -322,7 +326,7 @@ public final class NotesService {
         let updated = Array(lines[..<start]) + replacement + Array(lines[end...])
         try write(full, updated.joined(separator: newline))
 
-        let reloaded = send(BridgeRequest("reload_if_clean", path: full))?.reloaded ?? false
+        let reloaded = notifyChanged(full)
         return ["path": .string(relative(full)), "heading": .string(target.title), "line": .int(target.line), "reloaded_in_app": .bool(reloaded)]
     }
 
@@ -348,6 +352,8 @@ public final class NotesService {
             "selection_start": .int(live.selectionStart ?? 0),
             "selection_length": .int(live.selectionLength ?? 0),
             "selected_text": JSON(live.selectedText),
+            "visible_first_line": .int(live.visibleFirstLine ?? 0),
+            "visible_last_line": .int(live.visibleLastLine ?? 0),
             "text_length": .int(live.textLength ?? 0),
             "content": JSON(live.content),
             "open_documents": .array((live.openDocuments ?? []).map {
@@ -383,9 +389,9 @@ public final class NotesService {
         ]
     }
 
-    public func openNoteInApp(path input: String, splitPane: Bool) throws -> JSON {
+    public func openNoteInApp(path input: String, splitPane: Bool, heading: String? = nil) throws -> JSON {
         let full = try resolve(input)
-        let answer = send(BridgeRequest("open", path: full, splitPane: splitPane), timeout: 2)
+        let answer = send(BridgeRequest("open", path: full, splitPane: splitPane, heading: heading), timeout: 2)
         guard let answer, answer.ok else {
             throw ToolError(answer?.error ?? "실행 중인 MdPad 창에서 열지 못했습니다. MdPad가 실행 중인지 확인하세요.")
         }
