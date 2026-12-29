@@ -42,6 +42,7 @@ extension AppDelegate {
         let panel = color("panel", .windowBackgroundColor)
         window.backgroundColor = panel
         mainSplit.lineColor = color("border", .separatorColor)
+        mainSplit.panelColor = panel
         sidebarPane.scroll.backgroundColor = panel
         sidebarPane.table.backgroundColor = panel
         applyDashboardTheme()

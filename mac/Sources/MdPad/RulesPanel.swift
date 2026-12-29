@@ -123,7 +123,6 @@ extension AppDelegate {
 
     func showRules(_ shown: Bool) {
         rulesPanel.isHidden = !shown
-        rulesDivider.isHidden = !shown
         rulesMenuItem.state = shown ? .on : .off
         rulesDocument = nil
         if shown { refreshRules() }
@@ -140,7 +139,6 @@ extension AppDelegate {
         let fg = color("foreground", .labelColor)
         let muted = color("muted", .secondaryLabelColor)
         rulesPanel.layer?.backgroundColor = panel.cgColor
-        rulesDivider.fillColor = border
         rulesPanel.headerDivider.fillColor = border
         rulesPanel.titleLabel.textColor = fg
         for button in [rulesPanel.resetButton, rulesPanel.openButton, rulesPanel.closeButton] {

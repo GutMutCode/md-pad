@@ -751,12 +751,24 @@ final class SelfTest {
                 let hits = (-3...3).map { app.mainSplit.hitTest(NSPoint(x: dividerX + CGFloat($0), y: 100)) === app.mainSplit }
                 check("끌어서 폭을 바꾸는 자리는 5pt", hits == [false, true, true, true, true, true, false], "\(hits)")
                 check("경계 색은 테마의 border 색", app.mainSplit.dividerColor == app.color("border", .separatorColor))
-                // 경계선이 투명하게 비지 않고 실제로 그려지는지 화면 픽셀로 확인한다.
+                // 평소에는 경계선이 숨고(패널 색으로 이어짐), 마우스를 올리면 1pt 경계선이 그려진다.
+                func pixelMatches(_ color: NSColor?, _ expected: NSColor?) -> Bool {
+                    guard let c = color?.usingColorSpace(.sRGB), let e = expected?.usingColorSpace(.sRGB) else { return false }
+                    return abs(c.redComponent - e.redComponent) < 0.05
+                        && abs(c.greenComponent - e.greenComponent) < 0.05
+                        && abs(c.blueComponent - e.blueComponent) < 0.05
+                }
                 if let rep = app.mainSplit.bitmapImageRepForCachingDisplay(in: app.mainSplit.bounds) {
                     app.mainSplit.cacheDisplay(in: app.mainSplit.bounds, to: rep)
                     let scale = CGFloat(rep.pixelsWide) / app.mainSplit.bounds.width
-                    let color = rep.colorAt(x: Int(dividerX * scale), y: Int(100 * scale))?.usingColorSpace(.sRGB)
-                    check("경계선이 실제로 그려짐", (color?.alphaComponent ?? 0) > 0.9, "\(String(describing: color))")
+                    let idle = rep.colorAt(x: Int(dividerX * scale), y: Int(100 * scale))
+                    check("평소에는 경계선 없이 패널 색으로 이어짐", !app.mainSplit.showsDivider && pixelMatches(idle, app.color("panel", .windowBackgroundColor)), "\(String(describing: idle))")
+
+                    app.mainSplit.setHoveringDivider(true)
+                    app.mainSplit.cacheDisplay(in: app.mainSplit.bounds, to: rep)
+                    let hovered = rep.colorAt(x: Int(dividerX * scale), y: Int(100 * scale))
+                    check("마우스를 올리면 경계선이 그려짐", app.mainSplit.showsDivider && pixelMatches(hovered, app.color("border", .separatorColor)), "\(String(describing: hovered))")
+                    app.mainSplit.setHoveringDivider(false)
                 }
             }
             app.toggleSidebarPane()

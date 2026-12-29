@@ -39,7 +39,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
     lazy var mainSplit = SidebarSplitView(sidebar: sidebarPane, content: paneHost)
     // 글쓰기 규칙 사이드 패널(RulesPanel).
     let rulesPanel = RulesPanelView(frame: .zero)
-    let rulesDivider = NSBox()
     var fontSize = AppDelegate.fontSizes.clamped(UserDefaults.standard.object(forKey: AppDelegate.fontSizeKey) as? Int ?? AppDelegate.defaultFontSize)
     // 편집 칸(EditorPane). 편집 명령은 모두 지금 칸(focused)의 편집기와 문서를 쓴다.
     var panes: [EditorPane] = []
@@ -244,13 +243,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         let split = mainSplit
         split.translatesAutoresizingMaskIntoConstraints = false
         sidebarPane.isHidden = true
-        rulesDivider.boxType = .custom
-        rulesDivider.borderWidth = 0
-        rulesDivider.translatesAutoresizingMaskIntoConstraints = false
-        rulesDivider.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        rulesDivider.isHidden = true
         rulesPanel.isHidden = true
-        let bodyArea = NSStackView(views: [split, rulesDivider, rulesPanel])
+        let bodyArea = NSStackView(views: [split, rulesPanel])
         bodyArea.orientation = .horizontal
         bodyArea.alignment = .top
         bodyArea.spacing = 0
@@ -296,12 +290,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextViewDelegate, NS
         NSLayoutConstraint.activate([
             titleStrip.topAnchor.constraint(equalTo: content.topAnchor),
             titleStrip.leadingAnchor.constraint(equalTo: paneHost.leadingAnchor),
-            titleStrip.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            titleStrip.trailingAnchor.constraint(equalTo: paneHost.trailingAnchor),
             tabArea.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tabArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             bodyArea.widthAnchor.constraint(equalTo: tabArea.widthAnchor),
             split.heightAnchor.constraint(equalTo: bodyArea.heightAnchor),
-            rulesDivider.heightAnchor.constraint(equalTo: bodyArea.heightAnchor),
             rulesPanel.heightAnchor.constraint(equalTo: bodyArea.heightAnchor),
             dashboard.topAnchor.constraint(equalTo: paneHost.topAnchor),
             dashboard.bottomAnchor.constraint(equalTo: paneHost.bottomAnchor),

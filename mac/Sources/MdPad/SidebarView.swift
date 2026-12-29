@@ -312,7 +312,8 @@ extension NSFont {
     }
 }
 
-// 사이드바와 편집기를 나누는 칸. 보이는 경계는 1pt 줄(테마의 border 색)이고, 끌어서 폭을 바꾸는 자리는 양옆 2pt씩 5pt다.
+// 사이드바와 편집기를 나누는 칸. 평소에는 사이드바와 편집기의 배경 색 차이로만 나누고,
+// 경계(양옆 2pt씩 5pt)에 마우스를 올리거나 끌 때만 1pt 줄(테마의 border 색)을 보여 준다.
 // 사이드바를 닫으면 경계선과 끄는 자리를 모두 그리지 않고 편집기가 전체 폭을 채운다.
 final class SidebarSplitView: NSView {
     static let dividerWidth: CGFloat = 1
@@ -325,8 +326,13 @@ final class SidebarSplitView: NSView {
     var lineColor: NSColor = .separatorColor {
         didSet { needsDisplay = true }
     }
+    var panelColor: NSColor = .windowBackgroundColor {
+        didSet { needsDisplay = true }
+    }
+    private(set) var hovering = false
     private var dragging = false
     private var dragOffset: CGFloat = 0
+    private var dividerTrackingArea: NSTrackingArea?
 
     init(sidebar: NSView, content: NSView) {
         self.sidebar = sidebar
@@ -349,6 +355,13 @@ final class SidebarSplitView: NSView {
     var isSidebarOpen: Bool { !sidebar.isHidden }
     var dividerThickness: CGFloat { isSidebarOpen ? SidebarSplitView.dividerWidth : 0 }
     var dividerColor: NSColor { lineColor }
+    var showsDivider: Bool { isSidebarOpen && (hovering || dragging) }
+
+    func setHoveringDivider(_ on: Bool) {
+        guard hovering != on else { return }
+        hovering = on
+        needsDisplay = true
+    }
 
     func clampedWidth(_ width: CGFloat) -> CGFloat {
         let available = bounds.width - SidebarSplitView.dividerWidth
@@ -359,8 +372,13 @@ final class SidebarSplitView: NSView {
 
     func setSidebarOpen(_ open: Bool) {
         sidebar.isHidden = !open
+        if !open {
+            hovering = false
+            dragging = false
+        }
         needsLayout = true
         layoutSubtreeIfNeeded()
+        updateTrackingAreas()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
     }
@@ -369,6 +387,7 @@ final class SidebarSplitView: NSView {
         sidebarWidth = clampedWidth(position)
         needsLayout = true
         layoutSubtreeIfNeeded()
+        updateTrackingAreas()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
     }
@@ -377,12 +396,14 @@ final class SidebarSplitView: NSView {
         super.layout()
         guard isSidebarOpen else {
             content.frame = bounds
+            updateTrackingAreas()
             return
         }
         let left = clampedWidth(sidebarWidth)
         sidebar.frame = NSRect(x: 0, y: 0, width: left, height: bounds.height)
         content.frame = NSRect(x: left + SidebarSplitView.dividerWidth, y: 0,
                                width: max(0, bounds.width - left - SidebarSplitView.dividerWidth), height: bounds.height)
+        updateTrackingAreas()
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -391,8 +412,12 @@ final class SidebarSplitView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard isSidebarOpen else { return }
-        lineColor.setFill()
+        (showsDivider ? lineColor : panelColor).setFill()
         NSRect(x: sidebar.frame.maxX, y: 0, width: SidebarSplitView.dividerWidth, height: bounds.height).fill()
+    }
+
+    private var dividerHitRect: NSRect {
+        NSRect(x: sidebar.frame.maxX - 2, y: 0, width: 5, height: bounds.height)
     }
 
     private func hitsDivider(_ local: NSPoint) -> Bool {
@@ -407,16 +432,36 @@ final class SidebarSplitView: NSView {
         return super.hitTest(point)
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = dividerTrackingArea {
+            removeTrackingArea(existing)
+            dividerTrackingArea = nil
+        }
+        guard isSidebarOpen, bounds.height > 0 else { return }
+        let area = NSTrackingArea(rect: dividerHitRect, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        dividerTrackingArea = area
+    }
+
     override func resetCursorRects() {
         guard isSidebarOpen else { return }
-        let rect = NSRect(x: sidebar.frame.maxX - 2, y: 0, width: 5, height: bounds.height)
-        addCursorRect(rect, cursor: .resizeLeftRight)
+        addCursorRect(dividerHitRect, cursor: .resizeLeftRight)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        setHoveringDivider(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        setHoveringDivider(false)
     }
 
     override func mouseDown(with event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
         dragging = hitsDivider(local)
         dragOffset = local.x - sidebar.frame.maxX
+        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -427,6 +472,9 @@ final class SidebarSplitView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         dragging = false
+        let local = convert(event.locationInWindow, from: nil)
+        hovering = isSidebarOpen && bounds.contains(local) && hitsDivider(local)
+        needsDisplay = true
     }
 }
 
